@@ -16,4 +16,4 @@ export const storage = createStorage({
 	bucket: S3_BUCKET_PHOTOS,
 	backupBucket: S3_BUCKET_BACKUP
 });
-export { UPLOAD_LINK_SECONDS, VIEW_LINK_SECONDS } from './create.ts';
+export { UPLOAD_LINK_SECONDS, VIEW_LINK_SECONDS, viewLinkWindow } from './create.ts';

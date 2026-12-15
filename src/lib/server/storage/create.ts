@@ -31,7 +31,20 @@ export type StorageConfig = {
 /** How long an upload link works. Long enough for a slow part on a poor connection. */
 export const UPLOAD_LINK_SECONDS = 60 * 60;
 /** How long a viewing link works. */
-export const VIEW_LINK_SECONDS = 60 * 60;
+/**
+ * Viewing links are signed as if made at the start of the current hour and last two hours, so
+ * every page load within the hour gets the same URL (browsers can reuse their cached copy) and
+ * a link handed out always has at least an hour left. See photo-links.ts.
+ */
+export const VIEW_LINK_WINDOW_SECONDS = 60 * 60;
+export const VIEW_LINK_SECONDS = 2 * VIEW_LINK_WINDOW_SECONDS;
+
+/** The signing time and expiry shared by every viewing link made at `now`. */
+export function viewLinkWindow(now: Date) {
+	const windowMs = VIEW_LINK_WINDOW_SECONDS * 1000;
+	const signedAt = new Date(Math.floor(now.getTime() / windowMs) * windowMs);
+	return { signedAt, expiresAt: new Date(signedAt.getTime() + VIEW_LINK_SECONDS * 1000) };
+}
 
 export type UploadedPart = { partNumber: number; etag: string };
 
@@ -84,8 +97,10 @@ export function createStorage(config: StorageConfig) {
 				expiresIn: UPLOAD_LINK_SECONDS
 			}),
 
-		viewLink: (key: string) =>
+		/** A link to read one file, valid until viewLinkWindow(now).expiresAt. */
+		viewLink: (key: string, now = new Date()) =>
 			getSignedUrl(client, new GetObjectCommand({ Bucket, Key: key }), {
+				signingDate: viewLinkWindow(now).signedAt,
 				expiresIn: VIEW_LINK_SECONDS
 			}),
 

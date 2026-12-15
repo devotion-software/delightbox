@@ -20,7 +20,7 @@ export const variables = defineEnvVars({
 	// --- Sign-in (step 6) ---
 	ORIGIN: {
 		description:
-			'The public address, e.g. https://example.com (no trailing slash). Also read by adapter-node.',
+			'The public address, https://delightbox.app in production (no trailing slash). Also read by adapter-node.',
 		schema: z.url().regex(/^https?:\/\/[^/]+$/, 'ORIGIN must be scheme://host[:port], no path')
 	},
 	BETTER_AUTH_SECRET: {
@@ -30,7 +30,7 @@ export const variables = defineEnvVars({
 	},
 	APP_NAME: {
 		description: 'Product name, shown in emails and by passkey prompts.',
-		schema: (v) => v || 'Gallery'
+		schema: (v) => v || 'Delightbox'
 	},
 	ADDRESS_HEADER: {
 		description:
@@ -48,7 +48,8 @@ export const variables = defineEnvVars({
 		schema: z.url().optional()
 	},
 	EMAIL_FROM: {
-		description: 'Sender, e.g. "Gallery <hello@example.com>". Must be a domain verified in Resend.',
+		description:
+			'Sender, e.g. "Delightbox <hello@delightbox.app>". Must be a domain verified in Resend.',
 		schema: (v) => v || 'Gallery <hello@localhost>'
 	},
 	EMAIL_DAILY_LIMIT: {

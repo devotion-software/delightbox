@@ -1,7 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { forPhotographer, NotFoundError } from '#lib/server/data/index.ts';
 import { attempt, optionalDate, text } from '#lib/server/form.ts';
-import { coverThumbs } from '#lib/server/photo-links.ts';
+import { coverThumbs } from '#lib/server/served-photos.ts';
 import { albumView, deletedAlbumView } from '#lib/server/views.ts';
 import type { Actions, PageServerLoad } from './$types';
 

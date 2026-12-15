@@ -1,6 +1,6 @@
 [
 	{
-		"AllowedOrigins": ["https://<DOMAIN>"],
+		"AllowedOrigins": ["https://delightbox.app"],
 		"AllowedMethods": ["PUT", "GET", "HEAD"],
 		"AllowedHeaders": ["Content-Type", "Content-MD5"],
 		"ExposeHeaders": ["ETag"],

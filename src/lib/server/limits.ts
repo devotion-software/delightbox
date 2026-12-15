@@ -27,6 +27,10 @@ export const LIMITS = {
 		{ dimension: 'albumIp', limit: 10, windowMs: 15 * MINUTE },
 		{ dimension: 'album', limit: 50, windowMs: HOUR }
 	],
+	/** Client loads a gallery page or a page of its photos. Generous: stops scraping, not browsing. */
+	galleryView: [{ dimension: 'ip', limit: 600, windowMs: 10 * MINUTE }],
+	/** Someone opens a gallery address that does not exist: a guess at an album key. */
+	galleryKeyGuess: [{ dimension: 'ip', limit: 30, windowMs: 10 * MINUTE }],
 	/** Invited client asks for an emailed code. */
 	inviteCodeRequest: [
 		{ dimension: 'email', limit: 5, windowMs: HOUR },

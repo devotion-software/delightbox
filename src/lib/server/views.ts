@@ -1,3 +1,4 @@
+import { galleryPath, type Gallery } from './gallery-access.ts';
 import { RESTORE_WINDOW_DAYS } from './data/context.ts';
 import type { PhotographerData } from './data/layer.ts';
 
@@ -74,3 +75,59 @@ export function pendingUploadView({ photo, upload }: PendingRow) {
 		startedAt: upload.createdAt
 	};
 }
+
+/**
+ * A photo as a client sees it: no sizes, dates or upload details, and links only to the
+ * copies photo-links.ts allows clients.
+ */
+export function clientPhotoView(
+	p: Pick<PhotoRow, 'id' | 'folderId' | 'filename' | 'width' | 'height'>,
+	links: { thumbUrl: string; previewUrl: string }
+) {
+	return {
+		id: p.id,
+		folderId: p.folderId,
+		filename: p.filename,
+		width: p.width,
+		height: p.height,
+		thumbUrl: links.thumbUrl,
+		previewUrl: links.previewUrl
+	};
+}
+
+/** A client gallery: never access secrets, IDs of the photographer or internal settings. */
+export function galleryView(
+	g: Gallery,
+	urlKey: string,
+	extra: {
+		folders: { id: string; name: string }[];
+		photoCount: number;
+		cover: { thumbUrl: string; previewUrl: string } | null;
+	}
+) {
+	return {
+		key: urlKey,
+		path: galleryPath(g.studioSlug, g.slug, urlKey),
+		title: g.title,
+		shootDate: g.shootDate,
+		studio: { name: g.businessName, slug: g.studioSlug, brandColour: g.brandColour },
+		design: g.design,
+		cover: extra.cover && {
+			photoId: g.coverPhotoId,
+			focalX: g.coverFocalX,
+			focalY: g.coverFocalY,
+			...extra.cover
+		},
+		folders: extra.folders.map((f) => ({ id: f.id, name: f.name })),
+		photoCount: extra.photoCount,
+		// Shown to clients; what they do arrives in Phase 2 (downloads, favourites) and 5 (prints).
+		options: {
+			favourites: g.favouritesEnabled,
+			downloads: g.downloadMode,
+			printOrders: g.printOrdersEnabled
+		}
+	};
+}
+
+export type GalleryView = ReturnType<typeof galleryView>;
+export type ClientPhotoView = ReturnType<typeof clientPhotoView>;

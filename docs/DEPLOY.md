@@ -3,18 +3,18 @@
 Production runs on Coolify with MariaDB, and stores files in Cloudflare R2. Do the steps in
 order. Anything in `<ANGLE_BRACKETS>` is a value you choose or copy from a console.
 
-Not decided yet (waiting on the product name): `<REPO>`, `<DOMAIN>`, Cloudflare proxy on or
-off, and the R2 location. See "Decisions to make first".
+The product is Delightbox at `delightbox.app`. Not decided yet: `<REPO>` (suggested:
+`delightbox`), Cloudflare proxy on or off, and the R2 location. See "Decisions to make first".
 
 Secrets (passwords, API keys) are typed into Cloudflare and Coolify by you, never committed.
 
 ## Decisions to make first
 
-| Decision                                      | Suggested                    | Why it matters                                                                                                   |
-| --------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| R2 location                                   | **EU jurisdiction**          | Guarantees photos stay in the EU. **Cannot be changed after a bucket is created.** Changes the endpoint (below). |
-| Cloudflare proxy (orange cloud) on `<DOMAIN>` | **On**                       | DDoS protection. Changes which header holds the visitor's IP (step 3.4).                                         |
-| Git host                                      | Private GitHub repo `<REPO>` | Coolify's GitHub App deploys on every push to `main`.                                                            |
+| Decision                                            | Suggested                    | Why it matters                                                                                                   |
+| --------------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| R2 location                                         | **EU jurisdiction**          | Guarantees photos stay in the EU. **Cannot be changed after a bucket is created.** Changes the endpoint (below). |
+| Cloudflare proxy (orange cloud) on `delightbox.app` | **On**                       | DDoS protection. Changes which header holds the visitor's IP (step 3.4).                                         |
+| Git host                                            | Private GitHub repo `<REPO>` | Coolify's GitHub App deploys on every push to `main`.                                                            |
 
 R2 endpoint, used below as `<R2_ENDPOINT>`:
 
@@ -40,7 +40,7 @@ Leave public access **off** on all three (CLAUDE.md rule 2).
 ### 1.2 CORS on `gallery-photos`
 
 Browsers upload straight to this bucket. Bucket → Settings → CORS Policy → Add CORS policy →
-JSON tab. Paste `docs/r2-cors.json` with `<DOMAIN>` replaced. `ETag` must be exposed: multipart
+JSON tab. Paste `docs/r2-cors.json`. `ETag` must be exposed: multipart
 uploads need each part's ETag to finish. Changes take up to 30 seconds to apply.
 
 Then Bucket → Settings → Object lifecycle rules → Add rule: name `abort-unfinished-uploads`,
@@ -112,7 +112,7 @@ Do **not** publish a host port ("Ports Mappings" empty): Coolify only does rolli
 
 ### 3.2 Domain
 
-General → Domains: `https://<DOMAIN>`. Coolify's proxy issues the certificate.
+General → Domains: `https://delightbox.app`. Coolify's proxy issues the certificate.
 
 If the Cloudflare proxy is on: Cloudflare SSL/TLS mode **Full (strict)**.
 
@@ -136,7 +136,7 @@ the database never replaces a working one.
 | Name             | Value                                                           |
 | ---------------- | --------------------------------------------------------------- |
 | `DATABASE_URL`   | Internal URL from 2.1 (`mysql://...`)                           |
-| `ORIGIN`         | `https://<DOMAIN>`                                              |
+| `ORIGIN`         | `https://delightbox.app`                                        |
 | `ADDRESS_HEADER` | Cloudflare proxy on: `CF-Connecting-IP`. Off: `X-Forwarded-For` |
 | `XFF_DEPTH`      | Only when `ADDRESS_HEADER` is `X-Forwarded-For`: `1`            |
 
@@ -147,13 +147,13 @@ the app sees is the visitor's real one.
 
 Email (step 5):
 
-| Name                                        | Value                                                                   |
-| ------------------------------------------- | ----------------------------------------------------------------------- |
-| `RESEND_API_KEY`                            | From Resend → API Keys, "Sending access" only, limited to `<DOMAIN>`    |
-| `EMAIL_FROM`                                | e.g. `<Product name> <hello@<DOMAIN>>` (must be on the verified domain) |
-| `EMAIL_DAILY_LIMIT` / `EMAIL_MONTHLY_LIMIT` | `100` / `3000` on Resend's free plan; `0` = no limit                    |
+| Name                                        | Value                                                                      |
+| ------------------------------------------- | -------------------------------------------------------------------------- |
+| `RESEND_API_KEY`                            | From Resend → API Keys, "Sending access" only, limited to `delightbox.app` |
+| `EMAIL_FROM`                                | e.g. `Delightbox <hello@delightbox.app>` (must be on the verified domain)  |
+| `EMAIL_DAILY_LIMIT` / `EMAIL_MONTHLY_LIMIT` | `100` / `3000` on Resend's free plan; `0` = no limit                       |
 
-Before sending, verify `<DOMAIN>` in Resend → Domains and add the DNS records it shows
+Before sending, verify `delightbox.app` in Resend → Domains and add the DNS records it shows
 (SPF, DKIM, and a DMARC record). Until then Resend only sends to your own account address.
 
 Sign-in (step 6):
@@ -161,7 +161,7 @@ Sign-in (step 6):
 | Name                 | Value                                                                                               |
 | -------------------- | --------------------------------------------------------------------------------------------------- |
 | `BETTER_AUTH_SECRET` | Generate with `openssl rand -base64 32`. Mark it secret in Coolify. Changing it signs everyone out. |
-| `APP_NAME`           | The product name: shown in emails and by passkey prompts                                            |
+| `APP_NAME`           | `Delightbox` (shown in emails and by passkey prompts)                                               |
 
 Passkeys belong to the host name in `ORIGIN`. Passkeys made on one domain do not work on
 another, so settle the final domain before inviting real photographers.
@@ -200,7 +200,7 @@ A growing `storage_deletion` count with errors means the app cannot delete from 
 Deploy. On start the container applies migrations (`scripts/start.sh`) and then serves. If a
 migration fails, the container never becomes healthy and the previous one keeps serving.
 
-Check: `https://<DOMAIN>/api/v1/health` returns `{"status":"ok","database":"ok"}`.
+Check: `https://delightbox.app/api/v1/health` returns `{"status":"ok","database":"ok"}`.
 
 ### 3.5.1 Invite a photographer
 
@@ -217,7 +217,7 @@ It prints the code once; only its hash is stored. Send the code to the photograp
 Rate limits depend on the app seeing each visitor's real IP.
 
 1. Set `DEBUG_CLIENT_IP=1` and redeploy.
-2. On your phone, using mobile data (not Wi-Fi), open `https://<DOMAIN>/api/v1/debug/client-ip`.
+2. On your phone, using mobile data (not Wi-Fi), open `https://delightbox.app/api/v1/debug/client-ip`.
 3. `address` must match what a "what is my IP" site shows on the same phone. If it shows a
    Cloudflare or private (10.x, 172.16-31.x, 192.168.x) address, fix `ADDRESS_HEADER` /
    `XFF_DEPTH` and repeat.

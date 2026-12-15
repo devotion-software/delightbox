@@ -1,0 +1,95 @@
+import { forPhotographer, type PhotographerData } from './data/index.ts';
+import type { Gallery } from './gallery-access.ts';
+import { createPhotoLinks, inAlbumOrder } from './photo-links.ts';
+import { storage } from './storage/index.ts';
+import { clientPhotoView, galleryView, photoView } from './views.ts';
+
+// Photos with links, for the photographer's pages and API and for client galleries. Each
+// caller has already passed its access check (see photo-links.ts).
+
+const photoLinks = createPhotoLinks(storage);
+
+/** Photos per page of the client gallery API. */
+export const GALLERY_PAGE_SIZE = 200;
+
+/** The owner's photos with links. photos.list fails for anyone but the owner. */
+export async function ownerPhotos(data: PhotographerData, albumId: string) {
+	const { photos, expiresAt } = await photoLinks.links(
+		{ kind: 'owner' },
+		await data.photos.list(albumId)
+	);
+	return {
+		photos: photos.map((p) => photoView(p.photo, p)),
+		linksExpireAt: expiresAt
+	};
+}
+
+/** A thumbnail link for each album's cover (dashboard cards). */
+export async function coverThumbs(data: PhotographerData, coverIds: string[]) {
+	return photoLinks.thumbs({ kind: 'owner' }, await data.photos.thumbKeys(coverIds));
+}
+
+/** Everything a client gallery needs except the photos: album, studio, folders, cover. */
+export async function clientGallery(gallery: Gallery, urlKey: string) {
+	const data = forPhotographer(gallery.photographerId);
+	const [folders, photos] = await Promise.all([
+		data.folders.list(gallery.albumId),
+		data.photos.list(gallery.albumId)
+	]);
+	const coverRow = photos.find((p) => p.id === gallery.coverPhotoId);
+	const cover = coverRow
+		? (await photoLinks.links({ kind: 'client' }, [coverRow])).photos[0]
+		: null;
+	return galleryView(gallery, urlKey, {
+		folders: folders.filter((f) => f.photoCount > 0),
+		photoCount: photos.length,
+		cover: cover && { thumbUrl: cover.thumbUrl, previewUrl: cover.previewUrl }
+	});
+}
+
+/**
+ * One page of a client gallery's photos in album order, with links. `cursor` is the opaque
+ * value from the previous page's `nextCursor`.
+ */
+export async function clientPhotos(
+	gallery: Gallery,
+	cursor: string | null,
+	pageSize = GALLERY_PAGE_SIZE
+) {
+	const start = cursor === null ? 0 : Number.parseInt(cursor, 36);
+	if (!Number.isSafeInteger(start) || start < 0) return null;
+	const data = forPhotographer(gallery.photographerId);
+	const [folders, photos] = await Promise.all([
+		data.folders.list(gallery.albumId),
+		data.photos.list(gallery.albumId)
+	]);
+	const ordered = inAlbumOrder(
+		photos,
+		folders.map((f) => f.id)
+	);
+	const page = ordered.slice(start, start + pageSize);
+	const { photos: withLinks, expiresAt } = await photoLinks.links({ kind: 'client' }, page);
+	const next = start + pageSize;
+	return {
+		photos: withLinks.map((p) => clientPhotoView(p.photo, p)),
+		nextCursor: next < ordered.length ? next.toString(36) : null,
+		linksExpireAt: expiresAt
+	};
+}
+
+/** Every page of a client gallery's photos (the gallery page loads them all at once). */
+export async function allClientPhotos(gallery: Gallery) {
+	const photos: ReturnType<typeof clientPhotoView>[] = [];
+	let cursor: string | null = null;
+	let linksExpireAt: Date | null = null;
+	do {
+		const page: NonNullable<Awaited<ReturnType<typeof clientPhotos>>> = (await clientPhotos(
+			gallery,
+			cursor
+		))!;
+		photos.push(...page.photos);
+		if (!linksExpireAt || page.linksExpireAt < linksExpireAt) linksExpireAt = page.linksExpireAt;
+		cursor = page.nextCursor;
+	} while (cursor);
+	return { photos, linksExpireAt };
+}

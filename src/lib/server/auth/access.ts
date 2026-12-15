@@ -6,6 +6,7 @@ const PUBLIC_API = [
 	'/api/v1/health',
 	'/api/v1/signup',
 	'/api/v1/openapi.json',
+	'/api/v1/galleries/', // client galleries: gallery-access.ts checks every request
 	'/api/v1/debug/' // off unless DEBUG_CLIENT_IP=1
 ];
 

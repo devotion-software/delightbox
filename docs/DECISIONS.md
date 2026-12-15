@@ -6,7 +6,8 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 
 - No target niche. Nothing school-specific.
 - No commission on sales.
-- Working name "gallery" until a product name is chosen.
+- Product name **Delightbox**, domain **delightbox.app** (owner, 2026-12-15). Internal names
+  (database, buckets, containers, code folder) keep "gallery": nobody outside sees them.
 - Sign-up is by invite code until billing ships (Phase 3), then open.
 
 ## Billing and expiry
@@ -205,7 +206,7 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - The first photo to finish uploading becomes the cover; "Use as cover" changes it. Deleting
   the cover makes the album's first remaining photo the cover.
 - The photographer sees thumbnails through links that expire after an hour, issued after the
-  album lookup that only the owner passes (rule 2). Clients get theirs in step 9.
+  album lookup that only the owner passes (rule 2). Clients get theirs from step 9.
 - Deleting photos removes the rows and queues the files for deletion (step 8b).
 - Local development: `npm run dev` creates the SeaweedFS bucket and sets its CORS rule
   (`scripts/storage-setup.js`); the browser tests use their own bucket, `gallery-photos-e2e`.
@@ -235,3 +236,30 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - Signup claims were never cleared before this step; the hourly task now does it.
 - The tasks find work across all photographers (`data.housekeeping`, IDs only) and make every
   change through `forPhotographer(id)`.
+
+## Serving photos (step 9, 2026-12-15)
+
+- One module issues photo links (`photo-links.ts`), after the caller's access check: the
+  owner's album lookup, or `galleryAccess` for clients. It picks the copies a viewer may load:
+  thumbnail and preview only, never the original (downloads are Phase 2, with entitlements).
+  Watermarked copies (rule 3, Phase 2) will be chosen in that one place.
+- Links are signed as if made at the start of the hour and last 2 hours (owner, step 9 plan).
+  The same URL all hour lets browsers reuse cached files; a link always has an hour left.
+  A copied image URL works for up to 2 hours, and unpublishing stops new links at once but
+  not ones already given out.
+- R2 does not document `response-cache-control` on presigned links, so it is not used. Repeat
+  loads revalidate with the file's ETag (a 304 with no body).
+- Client API: `GET /api/v1/galleries/{key}` and `/photos` (200 a page, cursor), no session.
+  Album order for clients: photos without a folder first, then each folder; empty folders
+  are left out. Clients see filename and dimensions, not sizes, dates or upload details.
+- Unknown key, draft, deleted and expired all give the same 404. Other access modes answer
+  401 `locked` with the mode and no album details; step 13 adds unlocking.
+- Rate limits per IP: 600 gallery requests in 10 minutes; 30 unknown keys in 10 minutes
+  (only misses count as guesses).
+- Gallery responses are `private, no-store` and `noindex`.
+- The gallery page at `/{studio}/{album-slug}-{key}` is plain until step 11 designs it. An old
+  slug redirects (308) to the current address. It loads every photo at once; links are
+  fetched again 10 minutes before expiry, when the tab is shown again after that, and when an
+  image fails (at most every 30 seconds).
+- Albums cannot be published from the app until the editor (step 12); tests publish directly.
+  A published album shows an "Open gallery" link on its page.

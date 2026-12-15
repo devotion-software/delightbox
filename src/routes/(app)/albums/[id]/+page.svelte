@@ -177,9 +177,15 @@
 
 		<section aria-labelledby="status-heading" class="panel">
 			<h2 id="status-heading">Sharing</h2>
-			<p class="muted">
-				This album is a draft. Designing and sharing it with clients come in later steps.
-			</p>
+			{#if data.galleryPath}
+				<p class="muted">Clients with the link can open this album.</p>
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a path built on the server -->
+				<a href={data.galleryPath} target="_blank" rel="noopener">Open gallery</a>
+			{:else}
+				<p class="muted">
+					This album is a draft. Designing and sharing it with clients come in later steps.
+				</p>
+			{/if}
 		</section>
 
 		<section aria-labelledby="delete-heading" class="panel">

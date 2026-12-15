@@ -1,4 +1,4 @@
-# Gallery (working name)
+# Delightbox
 
 Photographers deliver albums to clients, sell downloads and take print orders.
 Start with `CLAUDE.md`, then `docs/SPEC.md`, `docs/PHASES.md` and `docs/DECISIONS.md`.
@@ -64,6 +64,13 @@ starts the upload and checks the files before the photo goes live. See `docs/DEC
 - `src/lib/server/storage/`: the bucket (presigned links, multipart, deletes).
 - `npm run storage:setup`: CORS and lifecycle rules on the bucket (`npm run dev` runs it with
   `--create` against SeaweedFS).
+
+## Client galleries
+
+Clients open `/{studio}/{album-slug}-{key}` without an account. `src/lib/server/gallery-access.ts`
+decides whether a visitor may open a gallery; `src/lib/server/photo-links.ts` is the only code
+that issues photo links; `src/lib/gallery/photos.svelte.ts` keeps links fresh in the browser.
+The public API is `GET /api/v1/galleries/{key}` and `/photos` (see `docs/DECISIONS.md`, step 9).
 
 ## Background tasks
 

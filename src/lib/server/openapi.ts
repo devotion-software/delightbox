@@ -72,8 +72,61 @@ const SCHEMAS = {
 			originalBytes: { type: 'integer' },
 			takenAt: { type: ['string', 'null'], format: 'date-time' },
 			createdAt: { type: 'string', format: 'date-time' },
-			thumbUrl: { type: 'string', description: 'Expires after linksExpireIn seconds' },
-			previewUrl: { type: 'string' }
+			thumbUrl: { type: 'string', description: 'Valid until linksExpireAt' },
+			previewUrl: { type: 'string', description: 'Up to 2560 px on the long edge' }
+		}
+	},
+	ClientPhoto: {
+		type: 'object',
+		properties: {
+			id: { type: 'string' },
+			folderId: { type: ['string', 'null'] },
+			filename: { type: 'string' },
+			width: { type: 'integer' },
+			height: { type: 'integer' },
+			thumbUrl: { type: 'string', description: '800 px; valid until linksExpireAt' },
+			previewUrl: { type: 'string', description: '2560 px; valid until linksExpireAt' }
+		}
+	},
+	Gallery: {
+		type: 'object',
+		properties: {
+			key: { type: 'string' },
+			path: { type: 'string', description: 'The gallery page address' },
+			title: { type: 'string' },
+			shootDate: { type: ['string', 'null'], format: 'date' },
+			studio: {
+				type: 'object',
+				properties: {
+					name: { type: 'string' },
+					slug: { type: 'string' },
+					brandColour: { type: ['string', 'null'] }
+				}
+			},
+			design: { type: 'object', description: 'GalleryDesign (step 11)' },
+			cover: {
+				type: ['object', 'null'],
+				properties: {
+					photoId: { type: 'string' },
+					focalX: { type: 'integer' },
+					focalY: { type: 'integer' },
+					thumbUrl: { type: 'string' },
+					previewUrl: { type: 'string' }
+				}
+			},
+			folders: {
+				type: 'array',
+				items: { type: 'object', properties: { id: { type: 'string' }, name: { type: 'string' } } }
+			},
+			photoCount: { type: 'integer' },
+			options: {
+				type: 'object',
+				properties: {
+					favourites: { type: 'boolean' },
+					downloads: { enum: ['free', 'paid', 'off'] },
+					printOrders: { type: 'boolean' }
+				}
+			}
 		}
 	},
 	UploadInstructions: {
@@ -375,7 +428,7 @@ const UPLOAD_PATHS = {
 					type: 'object',
 					properties: {
 						photos: { type: 'array', items: ref('Photo') },
-						linksExpireIn: { type: 'integer', description: 'Seconds' }
+						linksExpireAt: { type: 'string', format: 'date-time' }
 					}
 				}),
 				404: notFound
@@ -408,6 +461,62 @@ const UPLOAD_PATHS = {
 			responses: {
 				200: okWith('Album', { type: 'object', properties: { album: ref('Album') } }),
 				404: notFound
+			}
+		}
+	}
+};
+
+const keyParam = {
+	name: 'key',
+	in: 'path',
+	required: true,
+	schema: { type: 'string', pattern: '^[0-9a-z]{8}$' },
+	description: "The 8 characters at the end of the gallery's address"
+};
+const galleryErrors = {
+	401: error('locked (with mode): the visitor must unlock the album first (step 13)'),
+	404: error('not_found: no such key, or the album is a draft, deleted or expired'),
+	429: error('too_many_requests (with retryAfterSeconds)')
+};
+
+/** Client galleries: no account, no session; checked on every request. */
+const GALLERY_PATHS = {
+	'/api/v1/galleries/{key}': {
+		parameters: [keyParam],
+		get: {
+			tags: ['Client galleries'],
+			summary: 'A published gallery: album, studio, design, folders and cover',
+			security: [],
+			responses: { 200: okWith('Gallery', ref('Gallery')), ...galleryErrors }
+		}
+	},
+	'/api/v1/galleries/{key}/photos': {
+		parameters: [
+			keyParam,
+			{
+				name: 'cursor',
+				in: 'query',
+				required: false,
+				schema: { type: 'string' },
+				description: 'nextCursor from the previous page'
+			}
+		],
+		get: {
+			tags: ['Client galleries'],
+			summary:
+				'Photos in album order (no folder first, then each folder), 200 a page. Fetch again for fresh links before linksExpireAt.',
+			security: [],
+			responses: {
+				200: okWith('Photos', {
+					type: 'object',
+					properties: {
+						photos: { type: 'array', items: ref('ClientPhoto') },
+						nextCursor: { type: ['string', 'null'] },
+						linksExpireAt: { type: 'string', format: 'date-time' }
+					}
+				}),
+				400: error('invalid_input: a bad cursor'),
+				...galleryErrors
 			}
 		}
 	}
@@ -505,7 +614,7 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 	return {
 		openapi: '3.1.0',
 		info: {
-			title: 'Gallery API',
+			title: 'Delightbox API',
 			version: '1',
 			description:
 				'Used by the web app (session cookie) and native apps (Authorization: Bearer <token>; ' +
@@ -521,6 +630,6 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			}
 		},
 		security: [{ bearerAuth: [] }, { cookieAuth: [] }],
-		paths: { ...OWN_PATHS, ...ALBUM_PATHS, ...UPLOAD_PATHS, ...authPaths }
+		paths: { ...OWN_PATHS, ...ALBUM_PATHS, ...UPLOAD_PATHS, ...GALLERY_PATHS, ...authPaths }
 	};
 }

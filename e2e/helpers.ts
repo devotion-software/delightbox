@@ -13,7 +13,7 @@ let counter = 0;
 export const uniqueEmail = (label = 'e2e') =>
 	`${label}-${Date.now().toString(36)}-${++counter}@example.com`;
 
-async function query<T = unknown>(sql: string, params: unknown[] = []): Promise<T[]> {
+export async function query<T = unknown>(sql: string, params: unknown[] = []): Promise<T[]> {
 	const connection = await mysql.createConnection({ uri: E2E.databaseUrl, timezone: 'Z' });
 	try {
 		const [rows] = await connection.query(sql, params);

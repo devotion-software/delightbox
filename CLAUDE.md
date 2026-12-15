@@ -1,4 +1,4 @@
-# Photo gallery platform (name not yet chosen)
+# Delightbox (delightbox.app)
 
 A usage-billed SaaS where photographers deliver albums to clients, sell digital downloads and take print orders.
 
