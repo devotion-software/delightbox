@@ -175,6 +175,52 @@ export const photographer = mysqlTable('photographer', {
 	...timestamps
 });
 
+export const WATERMARK_POSITIONS = [
+	'top-left',
+	'top',
+	'top-right',
+	'left',
+	'centre',
+	'right',
+	'bottom-left',
+	'bottom',
+	'bottom-right',
+	'tiled'
+] as const;
+
+/**
+ * A photographer's watermark (step 19): their logo or a line of text, drawn onto the copies
+ * clients see of a watermarked album. `version` is random and changes with every edit, so
+ * copies made with an older version are found and made again.
+ */
+export const watermark = mysqlTable(
+	'watermark',
+	{
+		id: id(),
+		photographerId: ref('photographer_id')
+			.notNull()
+			.references(() => photographer.id, { onDelete: 'cascade' }),
+		name: varchar('name', { length: 60 }).notNull(),
+		kind: mysqlEnum('kind', ['text', 'logo']).notNull(),
+		text: varchar('text', { length: 60 }),
+		// A library font's name, or `upload:{id}` for an uploaded font.
+		font: varchar('font', { length: 60 }),
+		colour: char('colour', { length: 7 }),
+		// The watermark's own copy of the logo, so a new Branding logo changes nothing here.
+		logoKey: varchar('logo_key', { length: 255 }),
+		position: mysqlEnum('position', WATERMARK_POSITIONS).notNull(),
+		// Width as a percentage of the photo's width, and opacity as a percentage.
+		size: tinyint('size', { unsigned: true }).notNull(),
+		opacity: tinyint('opacity', { unsigned: true }).notNull(),
+		version: char('version', { length: 12 }).notNull(),
+		...timestamps
+	},
+	(t) => [
+		uniqueIndex('watermark_id_photographer').on(t.id, t.photographerId),
+		index('watermark_photographer').on(t.photographerId, t.createdAt)
+	]
+);
+
 export const album = mysqlTable(
 	'album',
 	{
@@ -223,6 +269,9 @@ export const album = mysqlTable(
 		// Off by default: location data is stripped in the browser before upload.
 		keepLocation: boolean('keep_location').notNull().default(false),
 
+		// Clients see copies with this watermark (step 19). Null: no watermark.
+		watermarkId: ref('watermark_id'),
+
 		publishedAt: utc('published_at'),
 		expiresAt: utc('expires_at'),
 		// Deleted albums are kept for 30 days so they can be restored.
@@ -231,7 +280,14 @@ export const album = mysqlTable(
 	},
 	(t) => [
 		uniqueIndex('album_id_photographer').on(t.id, t.photographerId),
-		index('album_photographer_created').on(t.photographerId, t.createdAt)
+		index('album_photographer_created').on(t.photographerId, t.createdAt),
+		// The watermark must be this photographer's. A watermark that albums use cannot be
+		// deleted (the data layer refuses first, naming the albums).
+		foreignKey({
+			name: 'album_watermark_fk',
+			columns: [t.watermarkId, t.photographerId],
+			foreignColumns: [watermark.id, watermark.photographerId]
+		})
 	]
 );
 
@@ -281,6 +337,11 @@ export const photo = mysqlTable(
 		// The original's CRC-32, for album zips that can resume (step 18). Filled in by a
 		// background task after upload. Null: not yet.
 		crc32: int('crc32', { unsigned: true }),
+		// The watermarked copies clients of a watermarked album see (step 19), and the
+		// watermark version that made them. Current when it matches the album's watermark.
+		watermarkVersion: char('watermark_version', { length: 12 }),
+		watermarkPreviewKey: varchar('watermark_preview_key', { length: 255 }),
+		watermarkThumbKey: varchar('watermark_thumb_key', { length: 255 }),
 		...timestamps
 	},
 	(t) => [

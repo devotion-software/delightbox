@@ -217,6 +217,29 @@ export function createStorage(config: StorageConfig) {
 			}
 		},
 
+		/** A whole stored file in memory (previews and logos), or null if it is not there. */
+		async read(key: string) {
+			try {
+				const res = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+				if (!res.Body) return null;
+				return new Uint8Array(await res.Body.transformToByteArray());
+			} catch (error) {
+				if ((error as { name?: string }).name === 'NoSuchKey') return null;
+				throw error;
+			}
+		},
+
+		/** Copies a file within the photo bucket (inside storage). */
+		async copy(from: string, to: string) {
+			await client.send(
+				new CopyObjectCommand({
+					Bucket,
+					Key: to,
+					CopySource: `${Bucket}/${encodeURIComponent(from).replaceAll('%2F', '/')}`
+				})
+			);
+		},
+
 		/** Size and type of a stored file, or null if it is not there. */
 		describe: (key: string) => head(Bucket, key),
 

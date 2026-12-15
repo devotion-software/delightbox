@@ -70,6 +70,10 @@ const SCHEMAS = {
 			favouritesEnabled: { type: 'boolean' },
 			downloadMode: { type: 'string', enum: ['free', 'paid', 'off'] },
 			printOrdersEnabled: { type: 'boolean' },
+			watermarkId: {
+				type: ['string', 'null'],
+				description: 'Clients see only copies with this watermark (null: none)'
+			},
 			publishedAt: { type: ['string', 'null'], format: 'date-time' },
 			keepLocation: {
 				type: 'boolean',
@@ -155,6 +159,43 @@ const SCHEMAS = {
 			photoIds: { type: 'array', items: { type: 'string' } }
 		}
 	},
+	Watermark: {
+		type: 'object',
+		properties: {
+			id: { type: 'string' },
+			name: { type: 'string', maxLength: 60 },
+			kind: { type: 'string', enum: ['text', 'logo'] },
+			text: { type: ['string', 'null'], maxLength: 60 },
+			font: {
+				type: ['string', 'null'],
+				description: 'A library font name, or upload:{id} for an uploaded font'
+			},
+			colour: { type: ['string', 'null'], pattern: '^#[0-9a-fA-F]{6}$' },
+			position: ref('WatermarkPosition'),
+			size: { type: 'integer', minimum: 5, maximum: 50, description: "% of the photo's width" },
+			opacity: { type: 'integer', minimum: 10, maximum: 100, description: '%' },
+			version: {
+				type: 'string',
+				description: 'Changes with every edit; copies made with an older one are made again'
+			},
+			albumCount: { type: 'integer', description: 'Albums using it, deleted ones included' }
+		}
+	},
+	WatermarkPosition: {
+		type: 'string',
+		enum: [
+			'top-left',
+			'top',
+			'top-right',
+			'left',
+			'centre',
+			'right',
+			'bottom-left',
+			'bottom',
+			'bottom-right',
+			'tiled'
+		]
+	},
 	UploadedFont: {
 		type: 'object',
 		properties: {
@@ -209,8 +250,19 @@ const SCHEMAS = {
 			width: { type: 'integer' },
 			height: { type: 'integer' },
 			bytes: { type: 'integer', description: "The original's size in bytes" },
-			thumbUrl: { type: 'string', description: '800 px; valid until linksExpireAt' },
-			previewUrl: { type: 'string', description: '2560 px; valid until linksExpireAt' }
+			waiting: {
+				type: 'boolean',
+				description:
+					'Its watermarked copy is still being made: both links show a placeholder. Fetch again in about 20 seconds.'
+			},
+			thumbUrl: {
+				type: 'string',
+				description: '800 px; valid until linksExpireAt. Watermarked on watermarked albums.'
+			},
+			previewUrl: {
+				type: 'string',
+				description: '2560 px; valid until linksExpireAt. Watermarked on watermarked albums.'
+			}
 		}
 	},
 	Gallery: {
@@ -354,7 +406,16 @@ const ALBUM_PATHS = {
 			responses: {
 				200: okWith('Album', {
 					type: 'object',
-					properties: { album: ref('Album'), folders: { type: 'array', items: ref('Folder') } }
+					properties: {
+						album: ref('Album'),
+						folders: { type: 'array', items: ref('Folder') },
+						watermarking: {
+							type: ['object', 'null'],
+							description:
+								"How many photos have copies with the album's current watermark (null: no watermark)",
+							properties: { done: { type: 'integer' }, total: { type: 'integer' } }
+						}
+					}
 				}),
 				404: notFound
 			}
@@ -374,7 +435,12 @@ const ALBUM_PATHS = {
 					keepLocation: { type: 'boolean' },
 					favouritesEnabled: { type: 'boolean' },
 					downloadMode: { type: 'string', enum: ['free', 'off'] },
-					printOrdersEnabled: { type: 'boolean' }
+					printOrdersEnabled: { type: 'boolean' },
+					watermarkId: {
+						type: ['string', 'null'],
+						description:
+							'One of your watermarks, or null. Copies are made in the background; clients see placeholders meanwhile.'
+					}
 				}
 			}),
 			responses: {
@@ -951,6 +1017,139 @@ const FONT_PATHS = {
 					}
 				}),
 				404: notFound
+			}
+		}
+	}
+};
+
+/** Watermarks (step 19). */
+const watermarkBody = okWith('Watermark', {
+	type: 'object',
+	properties: { watermark: ref('Watermark') }
+});
+const markCommon = {
+	name: { type: 'string', maxLength: 60 },
+	position: ref('WatermarkPosition'),
+	size: { type: 'integer', minimum: 5, maximum: 50 },
+	opacity: { type: 'integer', minimum: 10, maximum: 100 }
+};
+const markText = {
+	text: { type: 'string', maxLength: 60 },
+	font: { type: 'string', description: 'A library font name, or upload:{id}' },
+	colour: { type: 'string', pattern: '^#[0-9a-fA-F]{6}$' }
+};
+const WATERMARK_PATHS = {
+	'/api/v1/watermarks': {
+		get: {
+			tags: ['Design'],
+			summary: 'Your watermarks, oldest first',
+			responses: {
+				200: okWith('Watermarks', {
+					type: 'object',
+					properties: { watermarks: { type: 'array', items: ref('Watermark') } }
+				})
+			}
+		},
+		post: {
+			tags: ['Design'],
+			summary:
+				'Make a watermark (20 each). A logo watermark keeps its own copy of your current logo.',
+			requestBody: body({
+				oneOf: [
+					{
+						type: 'object',
+						required: ['kind', 'name', 'text', 'font', 'colour', 'position', 'size', 'opacity'],
+						properties: { kind: { const: 'text' }, ...markCommon, ...markText }
+					},
+					{
+						type: 'object',
+						required: ['kind', 'name', 'position', 'size', 'opacity'],
+						properties: { kind: { const: 'logo' }, ...markCommon }
+					}
+				]
+			}),
+			responses: {
+				201: watermarkBody,
+				400: error('invalid_input, e.g. a character the font does not have, or no logo yet'),
+				409: error('watermark_limit')
+			}
+		}
+	},
+	'/api/v1/watermarks/{id}': {
+		parameters: [idParam('id')],
+		patch: {
+			tags: ['Design'],
+			summary: 'Change a watermark. Every album using it has its copies made again.',
+			requestBody: body({
+				type: 'object',
+				properties: {
+					...markCommon,
+					...markText,
+					newLogo: {
+						const: true,
+						description: 'Logo watermarks: replace its logo copy with your current logo'
+					}
+				}
+			}),
+			responses: { 200: watermarkBody, 400: invalid, 404: notFound }
+		},
+		delete: {
+			tags: ['Design'],
+			summary: 'Delete a watermark no album uses',
+			responses: {
+				204: { description: 'Deleted' },
+				404: notFound,
+				409: {
+					description: 'in_use: albums (deleted ones included) use it',
+					content: json({
+						type: 'object',
+						properties: {
+							error: { const: 'in_use' },
+							message: { type: 'string' },
+							albums: {
+								type: 'array',
+								items: {
+									type: 'object',
+									properties: {
+										id: { type: 'string' },
+										title: { type: 'string' },
+										deleted: { type: 'boolean' }
+									}
+								}
+							}
+						}
+					})
+				}
+			}
+		}
+	},
+	'/api/v1/watermarks/sample': {
+		post: {
+			tags: ['Design'],
+			summary:
+				'A sample photo with unsaved settings, drawn by the same code as the real copies (300 per 10 minutes)',
+			requestBody: body({
+				type: 'object',
+				required: ['kind', 'position', 'size', 'opacity'],
+				properties: {
+					kind: { type: 'string', enum: ['text', 'logo'] },
+					...markText,
+					position: ref('WatermarkPosition'),
+					size: markCommon.size,
+					opacity: markCommon.opacity,
+					watermarkId: {
+						type: 'string',
+						description: "Logo samples: use this watermark's logo copy, not your current logo"
+					}
+				}
+			}),
+			responses: {
+				200: {
+					description: 'The sample',
+					content: { 'image/jpeg': { schema: { type: 'string', format: 'binary' } } }
+				},
+				400: invalid,
+				429: error('too_many_requests')
 			}
 		}
 	}
@@ -1547,6 +1746,7 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			...ACCESS_PATHS,
 			...BRANDING_PATHS,
 			...FONT_PATHS,
+			...WATERMARK_PATHS,
 			...UPLOAD_PATHS,
 			...GALLERY_PATHS,
 			...UNLOCK_PATHS,

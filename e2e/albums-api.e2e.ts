@@ -47,7 +47,8 @@ test('create, read, rename, fold, delete and restore an album', async ({ request
 			'status',
 			'title',
 			'totalBytes',
-			'updatedAt'
+			'updatedAt',
+			'watermarkId'
 		].sort()
 	);
 
@@ -210,6 +211,9 @@ test('the API document lists the album endpoints', async ({ request }) => {
 			'/api/v1/fonts',
 			'/api/v1/fonts/{id}',
 			'/api/v1/fonts/{id}/usage',
+			'/api/v1/watermarks',
+			'/api/v1/watermarks/{id}',
+			'/api/v1/watermarks/sample',
 			'/api/v1/albums/{id}/favourites',
 			'/api/v1/albums/{id}/favourites/{listId}',
 			'/api/v1/albums/{id}/favourites/{listId}/export',

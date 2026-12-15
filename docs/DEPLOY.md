@@ -198,11 +198,18 @@ should show `accept-ranges: bytes` and an `etag`. If Cloudflare drops them, add 
 that bypasses the cache for `/api/v1/galleries/*/zip`. Also open the zip on a phone: iPhone
 saves it to Files, Android to Downloads.
 
+After the first deploy, check watermarks (step 19): make a text watermark on the Branding
+page and choose it for a published album. The gallery shows "Preparing…" tiles, then the
+watermarked photos within a couple of minutes. If the tiles never change, check the
+`watermark-copies` row in `scheduled_task` (below) for an error; image drawing uses sharp,
+whose Alpine build ships inside the image.
+
 ### 3.4.1 Background tasks
 
 Each app container runs the housekeeping tasks (deleting files, purging albums deleted over
 30 days ago, cancelling uploads abandoned for a day, the nightly backup of originals,
-checksumming new originals for album zips, removing expired records). A lock in the `scheduled_task` table means each runs in one container at a
+checksumming new originals for album zips, making watermarked copies, removing expired
+records). A lock in the `scheduled_task` table means each runs in one container at a
 time. To see their last runs (Coolify → database → terminal, or any SQL client):
 
 ```sql

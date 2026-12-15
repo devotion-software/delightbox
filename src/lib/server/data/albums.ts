@@ -11,6 +11,7 @@ import { slugify } from '../slugs.ts';
 import { owned, restoreCutoff, type Context, type Executor } from './context.ts';
 import { ConflictError, ER_DUP_ENTRY, NotFoundError, dbErrno, parseInput } from './errors.ts';
 import { album, designPreset, photo } from './schema.ts';
+import { requireWatermark } from './watermarks.ts';
 
 const title = z.string().trim().min(1).max(200);
 const shootDate = z.iso.date().nullable();
@@ -29,7 +30,9 @@ const updateInput = z.strictObject({
 	favouritesEnabled: z.boolean().optional(),
 	downloadMode: z.enum(['free', 'paid', 'off']).optional(),
 	printOrdersEnabled: z.boolean().optional(),
-	keepLocation: z.boolean().optional()
+	keepLocation: z.boolean().optional(),
+	/** One of this photographer's watermarks, or null for none (step 19). */
+	watermarkId: id.nullable().optional()
 });
 
 const coverInput = z.strictObject({
@@ -136,6 +139,7 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 		async update(albumId: string, input: z.input<typeof updateInput>) {
 			const values = parseInput(updateInput, input);
 			await requireAlbum(db, photographerId, albumId);
+			if (values.watermarkId) await requireWatermark(db, photographerId, values.watermarkId);
 			await db
 				.update(album)
 				.set({ ...values, ...(values.title ? { slug: albumSlug(values.title) } : {}) })

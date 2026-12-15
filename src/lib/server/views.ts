@@ -28,6 +28,8 @@ export function albumView(a: AlbumRow & { photoCount?: number; totalBytes?: numb
 		downloadMode: a.downloadMode,
 		printOrdersEnabled: a.printOrdersEnabled,
 		accessMode: a.accessMode,
+		/** The album's watermark, or null (step 19). */
+		watermarkId: a.watermarkId,
 		publishedAt: a.publishedAt,
 		photoCount: a.photoCount ?? 0,
 		totalBytes: a.totalBytes ?? 0,
@@ -99,11 +101,13 @@ export function pendingUploadView({ photo, upload }: PendingRow) {
  */
 export function clientPhotoView(
 	p: Pick<PhotoRow, 'id' | 'folderId' | 'filename' | 'width' | 'height' | 'originalBytes'>,
-	links: { thumbUrl: string; previewUrl: string }
+	links: { thumbUrl: string; previewUrl: string; waiting?: boolean }
 ) {
 	return {
 		id: p.id,
 		folderId: p.folderId,
+		/** The watermarked copy is still being made; the links show a placeholder (step 19). */
+		waiting: links.waiting ?? false,
 		filename: p.filename,
 		width: p.width,
 		height: p.height,

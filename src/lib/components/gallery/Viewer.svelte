@@ -53,7 +53,11 @@
 	{onkeydown}
 >
 	{#if current}
-		<img src={current.previewUrl} alt={current.filename} onerror={onimageerror} />
+		<img
+			src={current.previewUrl}
+			alt={current.waiting ? `${current.filename}, being prepared` : current.filename}
+			onerror={onimageerror}
+		/>
 		<div class="controls">
 			<button type="button" onclick={() => step(-1)}>Previous</button>
 			<span>{(index ?? 0) + 1} of {photos.length}</span>

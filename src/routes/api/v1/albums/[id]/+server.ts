@@ -1,12 +1,16 @@
 import { api, dataFor, inputs, jsonBody, noContent, ok } from '#lib/server/api.ts';
 import { albumView, folderView } from '#lib/server/views.ts';
+import { watermarkProgress } from '#lib/server/watermarks.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = api(async (event) => {
 	const data = dataFor(event);
 	const album = await data.albums.get(event.params.id);
-	const folders = await data.folders.list(album.id);
-	return ok({ album: albumView(album), folders: folders.map(folderView) });
+	const [folders, watermarking] = await Promise.all([
+		data.folders.list(album.id),
+		watermarkProgress(data, album)
+	]);
+	return ok({ album: albumView(album), folders: folders.map(folderView), watermarking });
 });
 
 export const PATCH: RequestHandler = api(async (event) => {

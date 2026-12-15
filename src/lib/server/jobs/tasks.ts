@@ -12,7 +12,16 @@ type Deps = {
 		DataLayer,
 		'housekeeping' | 'forPhotographer' | 'rateLimits' | 'signup' | 'clientAccess'
 	>;
-	storage: Pick<Storage, 'abortMultipart' | 'remove' | 'backUp' | 'readFrom'>;
+	storage: Pick<Storage, 'abortMultipart' | 'remove' | 'backUp' | 'readFrom' | 'read' | 'put'>;
+	/**
+	 * Draws a photographer's watermark onto a clean preview (watermarks.ts). Returns the
+	 * watermark's current version with the copies, which are stored under that version.
+	 */
+	makeWatermarkCopies?: (
+		photographerId: string,
+		watermarkId: string,
+		preview: Uint8Array
+	) => Promise<{ version: string; preview: Uint8Array; thumb: Uint8Array }>;
 	log?: (message: string) => void;
 };
 
@@ -26,6 +35,10 @@ const BACKUP_BATCH = 100;
 const BACKUP_COPIES_AT_ONCE = 4;
 /** Files that failed to copy in one run before it gives up until tomorrow. */
 const BACKUP_MAX_FAILURES = 50;
+const WATERMARK_BATCH = 20;
+/** sharp uses several threads per image already. */
+const WATERMARKS_AT_ONCE = 2;
+const WATERMARK_MAX_FAILURES = 20;
 const CHECKSUM_BATCH = 20;
 const CHECKSUMS_AT_ONCE = 4;
 /** Files that failed in one run before it waits for the next. */
@@ -40,7 +53,16 @@ async function inParallel<T>(items: T[], limit: number, task: (item: T) => Promi
 	);
 }
 
-export function createTasks({ data, storage, log = console.log }: Deps) {
+/** Where a photo's watermarked copies go: beside its other files, named by version. */
+export function watermarkCopyKeys(previewKey: string, version: string) {
+	const dir = previewKey.slice(0, previewKey.lastIndexOf('/') + 1);
+	return {
+		previewKey: `${dir}wm-${version}-preview.jpg`,
+		thumbKey: `${dir}wm-${version}-thumb.jpg`
+	};
+}
+
+export function createTasks({ data, storage, makeWatermarkCopies, log = console.log }: Deps) {
 	const { housekeeping } = data;
 
 	/** Deletes queued files, batch by batch, until the queue has nothing due. */
@@ -168,6 +190,40 @@ export function createTasks({ data, storage, log = console.log }: Deps) {
 		return `checksummed ${done} originals${failed.length ? `, ${failed.length} failed` : ''}`;
 	}
 
+	/**
+	 * Makes watermarked copies for photos in watermarked albums that lack current ones (step
+	 * 19): new photos, a newly chosen watermark, or an edited one. Clients see a placeholder
+	 * until then, never the clean copy (photo-links.ts).
+	 */
+	async function makeWatermarkedCopies(timeLeft: TimeLeft = always) {
+		if (!makeWatermarkCopies) return 'no watermark renderer';
+		let made = 0;
+		const failed: string[] = [];
+		while (failed.length < WATERMARK_MAX_FAILURES && timeLeft()) {
+			const due = await housekeeping.watermarkCopies.due(WATERMARK_BATCH, failed);
+			if (due.length === 0) break;
+			await inParallel(due, WATERMARKS_AT_ONCE, async (p) => {
+				try {
+					const preview = await storage.read(p.previewKey);
+					if (!preview) throw new Error('preview is missing');
+					const copies = await makeWatermarkCopies(p.photographerId, p.watermarkId, preview);
+					const keys = watermarkCopyKeys(p.previewKey, copies.version);
+					await storage.put(keys.previewKey, copies.preview, 'image/jpeg');
+					await storage.put(keys.thumbKey, copies.thumb, 'image/jpeg');
+					const saved = await housekeeping.watermarkCopies.save(p.photoId, p.madeWith, {
+						version: copies.version,
+						...keys
+					});
+					if (saved) made++;
+				} catch (error) {
+					failed.push(p.photoId);
+					log(`[jobs] watermark copy of ${p.photoId} failed, will retry: ${String(error)}`);
+				}
+			});
+		}
+		return `watermarked ${made} photos${failed.length ? `, ${failed.length} failed` : ''}`;
+	}
+
 	/** Rate-limit windows and sign-up claims past their expiry. */
 	async function removeExpiredRecords() {
 		const limits = await data.rateLimits.purgeExpired();
@@ -182,6 +238,7 @@ export function createTasks({ data, storage, log = console.log }: Deps) {
 		cancelAbandonedUploads,
 		backUpOriginals,
 		checksumOriginals,
+		makeWatermarkedCopies,
 		removeExpiredRecords
 	};
 }

@@ -49,3 +49,9 @@ export async function checkDatabase(): Promise<boolean> {
 export const closeDatabase = () => pool.end();
 export { FONT_FALLBACK, MAX_FONTS } from './fonts.ts';
 export { MAX_LISTS_PER_ALBUM, type ListOwner } from './favourites.ts';
+export {
+	MAX_WATERMARKS,
+	type WatermarkChange,
+	type WatermarkInput,
+	type WatermarkRow
+} from './watermarks.ts';

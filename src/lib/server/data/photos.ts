@@ -1,4 +1,4 @@
-import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
+import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { requireAlbum } from './albums.ts';
 import { owned, type Context } from './context.ts';
@@ -108,6 +108,22 @@ export function photoFunctions(ctx: Context, photographerId: string) {
 			return row;
 		},
 
+		/**
+		 * How many of the album's photos have copies with this watermark version, of how many
+		 * (the album page's "Watermarking 120 of 500").
+		 */
+		async watermarkProgress(albumId: string, version: string) {
+			await requireAlbum(db, photographerId, albumId);
+			const [row] = await db
+				.select({
+					total: sql<number>`count(*)`.mapWith(Number),
+					done: sql<number>`sum(${photo.watermarkVersion} <=> ${version})`.mapWith(Number)
+				})
+				.from(photo)
+				.where(and(owned(photo, photographerId), eq(photo.albumId, albumId), ready));
+			return { done: row.done || 0, total: row.total };
+		},
+
 		/** Thumbnail keys of the given photos that this photographer owns (cover images). */
 		async thumbKeys(photoIds: string[]) {
 			const list = parseInput(ids, photoIds);
@@ -128,12 +144,18 @@ export function photoFunctions(ctx: Context, photographerId: string) {
 				const current = await requireAlbum(tx, photographerId, albumId);
 				const scope = and(owned(photo, photographerId), eq(photo.albumId, albumId), ready);
 				const rows = await tx
-					.select({ o: photo.originalKey, p: photo.previewKey, t: photo.thumbKey })
+					.select({
+						o: photo.originalKey,
+						p: photo.previewKey,
+						t: photo.thumbKey,
+						wp: photo.watermarkPreviewKey,
+						wt: photo.watermarkThumbKey
+					})
 					.from(photo)
 					.where(and(scope, inArray(photo.id, list)));
 				if (rows.length !== new Set(list).size) throw new NotFoundError('Photo');
 				await tx.delete(photo).where(and(scope, inArray(photo.id, list)));
-				const keys = rows.flatMap((r) => [r.o, r.p, r.t]);
+				const keys = rows.flatMap((r) => [r.o, r.p, r.t, r.wp, r.wt].filter((k) => k !== null));
 				await queueDeletions(
 					tx,
 					ctx.now(),

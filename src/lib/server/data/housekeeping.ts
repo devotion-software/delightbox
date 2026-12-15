@@ -7,13 +7,14 @@ import {
 	isNull,
 	lt,
 	lte,
+	ne,
 	notInArray,
 	or,
 	sql
 } from 'drizzle-orm';
 import { newId } from '../ids.ts';
 import { restoreCutoff, type Context, type Executor } from './context.ts';
-import { album, photo, photoUpload, scheduledTask, storageDeletion } from './schema.ts';
+import { album, photo, photoUpload, scheduledTask, storageDeletion, watermark } from './schema.ts';
 
 // System housekeeping (step 8b). Deliberately unscoped: these functions find work across every
 // photographer (albums past their restore window, abandoned uploads, originals to back up).
@@ -187,6 +188,85 @@ export function housekeepingFunctions(ctx: Context) {
 					.update(photo)
 					.set({ crc32 })
 					.where(and(eq(photo.id, photoId), isNull(photo.crc32)));
+			}
+		},
+
+		watermarkCopies: {
+			/**
+			 * Ready photos in live watermarked albums whose copies are missing or were made with
+			 * another watermark version. Albums are taken in turn, each in album order.
+			 */
+			due(limit: number, skip: string[] = []) {
+				return db
+					.select({
+						photoId: photo.id,
+						photographerId: photo.photographerId,
+						previewKey: photo.previewKey,
+						watermarkId: watermark.id,
+						version: watermark.version,
+						madeWith: photo.watermarkVersion
+					})
+					.from(photo)
+					.innerJoin(album, eq(album.id, photo.albumId))
+					.innerJoin(
+						watermark,
+						and(
+							eq(watermark.id, album.watermarkId),
+							eq(watermark.photographerId, album.photographerId)
+						)
+					)
+					.where(
+						and(
+							eq(photo.uploadStatus, 'ready'),
+							isNull(album.deletedAt),
+							or(isNull(photo.watermarkVersion), ne(photo.watermarkVersion, watermark.version)),
+							skip.length ? notInArray(photo.id, skip) : undefined
+						)
+					)
+					.orderBy(asc(photo.albumId), asc(photo.position), asc(photo.id))
+					.limit(limit);
+			},
+
+			/**
+			 * Records a photo's new copies and queues the ones they replace. If the photo changed
+			 * meanwhile (another container got there first, or it is gone), the new files are
+			 * queued instead and false is returned.
+			 */
+			async save(
+				photoId: string,
+				madeWith: string | null,
+				made: { version: string; previewKey: string; thumbKey: string }
+			) {
+				return db.transaction(async (tx) => {
+					const [row] = await tx
+						.select({
+							version: photo.watermarkVersion,
+							previewKey: photo.watermarkPreviewKey,
+							thumbKey: photo.watermarkThumbKey
+						})
+						.from(photo)
+						.where(eq(photo.id, photoId))
+						.for('update');
+					if (!row || row.version !== madeWith) {
+						await queueDeletions(tx, ctx.now(), [{ key: made.previewKey }, { key: made.thumbKey }]);
+						return false;
+					}
+					await tx
+						.update(photo)
+						.set({
+							watermarkVersion: made.version,
+							watermarkPreviewKey: made.previewKey,
+							watermarkThumbKey: made.thumbKey
+						})
+						.where(eq(photo.id, photoId));
+					const old = [row.previewKey, row.thumbKey].filter((k) => k !== null);
+					await queueDeletions(
+						tx,
+						ctx.now(),
+						old.map((key) => ({ key }))
+					);
+					return true;
+				});
 			}
 		},
 

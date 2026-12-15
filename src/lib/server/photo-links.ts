@@ -8,23 +8,36 @@ import { viewLinkWindow } from './storage/create.ts';
 
 /**
  * Who the links are for. Viewing links never point at originals; originals go out only
- * through `download`, after the caller's download check (downloads.ts).
+ * through `download`, after the caller's download check (downloads.ts). `watermarkVersion` is
+ * the album's watermark's (null: no watermark).
  */
-export type Viewer = { kind: 'owner' } | { kind: 'client' };
+export type Viewer =
+	| { kind: 'owner' }
+	/** The editor's preview: the owner, seeing what clients will see where copies are ready. */
+	| { kind: 'preview'; watermarkVersion: string | null }
+	| { kind: 'client'; watermarkVersion: string | null };
 
 type PhotoRow = Awaited<ReturnType<PhotographerData['photos']['list']>>[number];
-type FileKeys = Pick<PhotoRow, 'thumbKey' | 'previewKey'>;
+type FileKeys = Pick<
+	PhotoRow,
+	'thumbKey' | 'previewKey' | 'watermarkVersion' | 'watermarkPreviewKey' | 'watermarkThumbKey'
+>;
+
+/** Shown in place of a photo whose watermarked copy is not made yet. Not a photo of anyone. */
+export const PENDING_IMAGE = '/watermark-pending.svg';
 
 /**
- * Which stored copies a viewer may load. Rule 3: when watermarks arrive (Phase 2), a client of
- * a watermarked album gets the watermarked copies here, and nowhere else changes.
+ * Which stored copies a viewer may load, or null when they must wait for the watermarked ones.
+ * Rule 3: a client of a watermarked album gets only copies made with its current watermark;
+ * a clean copy is never the fallback.
  */
-export function copiesFor(viewer: Viewer, p: FileKeys) {
-	switch (viewer.kind) {
-		case 'owner':
-		case 'client':
-			return { thumb: p.thumbKey, preview: p.previewKey };
-	}
+export function copiesFor(viewer: Viewer, p: FileKeys): { thumb: string; preview: string } | null {
+	const clean = { thumb: p.thumbKey, preview: p.previewKey };
+	if (viewer.kind === 'owner' || viewer.watermarkVersion === null) return clean;
+	const ready =
+		p.watermarkVersion === viewer.watermarkVersion && p.watermarkPreviewKey && p.watermarkThumbKey;
+	if (ready) return { thumb: p.watermarkThumbKey!, preview: p.watermarkPreviewKey! };
+	return viewer.kind === 'preview' ? clean : null;
 }
 
 export function createPhotoLinks(
@@ -38,27 +51,24 @@ export function createPhotoLinks(
 		const withLinks = await Promise.all(
 			photos.map(async (p) => {
 				const copies = copiesFor(viewer, p);
+				if (!copies)
+					return { photo: p, thumbUrl: PENDING_IMAGE, previewUrl: PENDING_IMAGE, waiting: true };
 				return {
 					photo: p,
 					thumbUrl: await storage.viewLink(copies.thumb, at),
-					previewUrl: await storage.viewLink(copies.preview, at)
+					previewUrl: await storage.viewLink(copies.preview, at),
+					waiting: false
 				};
 			})
 		);
 		return { photos: withLinks, expiresAt };
 	}
 
-	/** One thumbnail link per photo ID (dashboard covers). */
-	async function thumbs(viewer: Viewer, rows: { id: string; thumbKey: string }[]) {
+	/** One thumbnail link per photo ID (dashboard covers, the owner's only). */
+	async function thumbs(viewer: { kind: 'owner' }, rows: { id: string; thumbKey: string }[]) {
 		const at = now();
 		const entries = await Promise.all(
-			rows.map(
-				async (r) =>
-					[
-						r.id,
-						await storage.viewLink(copiesFor(viewer, { ...r, previewKey: '' }).thumb, at)
-					] as const
-			)
+			rows.map(async (r) => [r.id, await storage.viewLink(r.thumbKey, at)] as const)
 		);
 		return new Map(entries);
 	}

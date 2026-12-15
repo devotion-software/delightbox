@@ -38,6 +38,28 @@
 	const thumbs = $derived(new Map(data.photos.map((p) => [p.id, p.thumbUrl])));
 	let folderToDelete = $state<{ id: string; name: string; photoCount: number } | null>(null);
 
+	// Watermark copies are made in the background: check how far along every 20 seconds.
+	type Progress = { done: number; total: number } | null;
+	let polled = $state<{ for: Progress; value: Progress } | null>(null);
+	const watermarking = $derived(
+		polled && polled.for === data.watermarking ? polled.value : data.watermarking
+	);
+	$effect(() => {
+		const start = data.watermarking;
+		if (!start || start.done >= start.total) return;
+		const id = data.album.id;
+		const check = async () => {
+			const res = await fetch(`/api/v1/albums/${id}`).catch(() => null);
+			if (!res?.ok) return;
+			const body = (await res.json()) as { watermarking: Progress };
+			polled = { for: start, value: body.watermarking };
+			if (!body.watermarking || body.watermarking.done >= body.watermarking.total)
+				clearInterval(timer);
+		};
+		const timer = setInterval(() => void check(), 20_000);
+		return () => clearInterval(timer);
+	});
+
 	// Arranging: photo and folder moves are saved in order; the page reloads its data after.
 	const saver = new Saver(() => invalidateAll());
 	type FolderItem = (typeof data.folders)[number];
@@ -252,6 +274,39 @@
 				</label>
 				<noscript><Button type="submit">Save</Button></noscript>
 			</form>
+		</section>
+
+		<section aria-labelledby="watermark-heading" class="panel">
+			<h2 id="watermark-heading">Watermark</h2>
+			{#if noticeFor('watermark')}<Notice kind="ok"><p>{noticeFor('watermark')}</p></Notice>{/if}
+			<form
+				method="POST"
+				action="?/watermark"
+				use:enhance
+				onchange={(e) => e.currentTarget.requestSubmit()}
+			>
+				<label class="sr" for="album-watermark">Watermark</label>
+				<select id="album-watermark" name="watermarkId" value={data.album.watermarkId ?? ''}>
+					<option value="">None</option>
+					{#each data.watermarks as w (w.id)}<option value={w.id}>{w.name}</option>{/each}
+				</select>
+				<noscript><Button type="submit">Save</Button></noscript>
+			</form>
+			{#if watermarking && watermarking.total > 0}
+				<p class="muted" role="status">
+					{watermarking.done === watermarking.total
+						? `All ${plural(watermarking.total, 'photo')} watermarked.`
+						: `Watermarking ${watermarking.done} of ${watermarking.total}…`}
+				</p>
+			{/if}
+			{#if data.album.watermarkId && data.album.downloadMode === 'free'}
+				<p class="muted">Downloads are free, so clients can still download the clean originals.</p>
+			{/if}
+			{#if data.watermarks.length === 0}
+				<p class="muted">
+					Make one on the <a href={resolve('/(app)/account/branding')}>Branding</a> page.
+				</p>
+			{/if}
 		</section>
 
 		<section aria-labelledby="status-heading" class="panel">
@@ -543,5 +598,23 @@
 		.layout {
 			grid-template-columns: minmax(0, 1fr);
 		}
+	}
+	#album-watermark {
+		width: 100%;
+		min-height: 48px;
+		padding: 0 12px;
+		border: 1px solid var(--field-line, #8a8a86);
+		border-radius: 12px;
+		background: var(--bg);
+		color: var(--fg);
+		font: inherit;
+	}
+	.sr {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
 	}
 </style>

@@ -2,7 +2,7 @@ import { and, eq } from 'drizzle-orm';
 import { owned, type Context, type Executor } from './context.ts';
 import { NotFoundError } from './errors.ts';
 import { queueDeletions } from './housekeeping.ts';
-import { album, photo, photographer, photoUpload, uploadedFont } from './schema.ts';
+import { album, photo, photographer, photoUpload, uploadedFont, watermark } from './schema.ts';
 
 /** Stored files that were queued for deletion (returned for tests and logs). */
 export type StorageKeys = string[];
@@ -18,17 +18,26 @@ async function queuePhotoFiles(
 			o: photo.originalKey,
 			p: photo.previewKey,
 			t: photo.thumbKey,
+			wp: photo.watermarkPreviewKey,
+			wt: photo.watermarkThumbKey,
 			multipartId: photoUpload.multipartId
 		})
 		.from(photo)
 		.leftJoin(photoUpload, eq(photoUpload.photoId, photo.id))
 		.where(where);
+	const copies = (r: (typeof rows)[number]) =>
+		[r.wp, r.wt].filter((k) => k !== null).map((key) => ({ key }));
 	await queueDeletions(
 		exec,
 		now,
-		rows.flatMap((r) => [{ key: r.o, multipartId: r.multipartId }, { key: r.p }, { key: r.t }])
+		rows.flatMap((r) => [
+			{ key: r.o, multipartId: r.multipartId },
+			{ key: r.p },
+			{ key: r.t },
+			...copies(r)
+		])
 	);
-	return rows.flatMap((r) => [r.o, r.p, r.t]);
+	return rows.flatMap((r) => [r.o, r.p, r.t, ...copies(r).map((c) => c.key)]);
 }
 
 /**
@@ -75,6 +84,18 @@ export function purgeFunctions(ctx: Context, photographerId: string) {
 					await queueDeletions(tx, ctx.now(), fonts);
 					keys.push(...fonts.map((f) => f.key));
 				}
+				// Watermarks' logo copies. Albums let go of their watermark first, so the
+				// cascades from the photographer do not trip over each other.
+				const marks = await tx
+					.select({ key: watermark.logoKey })
+					.from(watermark)
+					.where(owned(watermark, photographerId));
+				const logos = marks.flatMap((m) => (m.key ? [{ key: m.key }] : []));
+				if (logos.length) {
+					await queueDeletions(tx, ctx.now(), logos);
+					keys.push(...logos.map((l) => l.key));
+				}
+				await tx.update(album).set({ watermarkId: null }).where(owned(album, photographerId));
 				await tx.delete(photo).where(photos);
 				const [result] = await tx.delete(photographer).where(eq(photographer.id, photographerId));
 				if (result.affectedRows === 0) throw new NotFoundError('Photographer');

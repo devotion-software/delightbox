@@ -5,7 +5,7 @@ import { deletionBackoffMs } from '../data/housekeeping.ts';
 import { album, photo, photoUpload, scheduledTask, storageDeletion } from '../data/schema.ts';
 import { makeAccount, snapshot, testDataLayer, uploadInput } from '../data/test-fixtures.ts';
 import { createScheduler, nextRun, type TaskDefinition } from './scheduler.ts';
-import { createTasks } from './tasks.ts';
+import { createTasks, watermarkCopyKeys } from './tasks.ts';
 
 const env = testDataLayer();
 afterAll(() => env.pool.end());
@@ -34,13 +34,22 @@ function fakeStorage() {
 		badCopies: new Map<string, 'error' | number>(),
 		sizes: new Map<string, number>(),
 		/** Originals read for checksums; these keys are missing, or this many bytes short. */
-		read: [] as string[],
+		checksummed: [] as string[],
 		missing: new Set<string>(),
+		/** Files written with put, and read back with read. */
+		files: new Map<string, Uint8Array<ArrayBuffer>>(),
+		read(key: string) {
+			return Promise.resolve(s.files.get(key) ?? null);
+		},
+		put(key: string, body: Uint8Array) {
+			s.files.set(key, new Uint8Array(body));
+			return Promise.resolve();
+		},
 		short: new Map<string, number>(),
 		/** Every original reads as zeros of its recorded size. */
 		async readFrom(key: string) {
 			if (s.missing.has(key)) return null;
-			s.read.push(key);
+			s.checksummed.push(key);
 			const [row] = await env.db
 				.select({ bytes: photo.originalBytes })
 				.from(photo)
@@ -371,16 +380,105 @@ describe('checksums', () => {
 		expect(now.get(p.photoIds[1])).toBeNull();
 		// The unfinished upload is not read.
 		expect(now.get(p.pendingPhotoId)).toBeNull();
-		expect(storage.read.some((k) => k.includes(p.pendingPhotoId))).toBe(false);
+		expect(storage.checksummed.some((k) => k.includes(p.pendingPhotoId))).toBe(false);
 
 		storage.missing.clear();
 		storage.short.clear();
-		storage.read = [];
+		storage.checksummed = [];
 		expect(await tasks.checksumOriginals()).toBe('checksummed 2 originals');
-		expect(storage.read.sort()).toEqual([gone, short].sort());
+		expect(storage.checksummed.sort()).toEqual([gone, short].sort());
 		now = await crcs();
 		expect(now.get(p.photoIds[0])).toBe(zeros);
 		expect(now.get(p.photoIds[1])).toBe(zeros);
+	});
+});
+
+describe('watermark copies', () => {
+	it('makes copies with the current watermark, remakes them after an edit, and queues the old', async () => {
+		const p = await makeAccount(env, 'Marks');
+		const storage = fakeStorage();
+		const rows = () =>
+			env.db
+				.select({
+					id: photo.id,
+					previewKey: photo.previewKey,
+					version: photo.watermarkVersion,
+					wp: photo.watermarkPreviewKey,
+					wt: photo.watermarkThumbKey
+				})
+				.from(photo)
+				.where(and(eq(photo.albumId, p.albumId), eq(photo.uploadStatus, 'ready')));
+		for (const r of await rows())
+			storage.files.set(r.previewKey, new TextEncoder().encode('clean'));
+		const tasks = createTasks({
+			data: env.data,
+			storage,
+			log: () => undefined,
+			makeWatermarkCopies: async (photographerId, watermarkId, preview) => {
+				const w = await env.data.forPhotographer(photographerId).watermarks.get(watermarkId);
+				const mark = (what: string) =>
+					new TextEncoder().encode(`${what}:${w.version}:${new TextDecoder().decode(preview)}`);
+				return { version: w.version, preview: mark('preview'), thumb: mark('thumb') };
+			}
+		});
+
+		// No watermark yet: nothing to do for this album.
+		await tasks.makeWatermarkedCopies();
+		expect((await rows()).every((r) => r.version === null)).toBe(true);
+
+		await p.me.albums.update(p.albumId, { watermarkId: p.watermarkId });
+		const first = await p.me.watermarks.get(p.watermarkId);
+		await tasks.makeWatermarkedCopies();
+		let now = await rows();
+		expect(now.filter((r) => r.version === first.version)).toHaveLength(4);
+		for (const r of now) {
+			expect(r.wp).toBe(watermarkCopyKeys(r.previewKey, first.version).previewKey);
+			expect(new TextDecoder().decode(storage.files.get(r.wp!))).toBe(
+				`preview:${first.version}:clean`
+			);
+			expect(new TextDecoder().decode(storage.files.get(r.wt!))).toBe(
+				`thumb:${first.version}:clean`
+			);
+		}
+		const progress = await p.me.photos.watermarkProgress(p.albumId, first.version);
+		expect(progress).toEqual({ done: 4, total: 4 });
+
+		// An edit gives a new version: every copy is made again, and the old ones are queued.
+		const edited = await p.me.watermarks.update(p.watermarkId, { opacity: 80 });
+		expect(edited.version).not.toBe(first.version);
+		expect(await p.me.photos.watermarkProgress(p.albumId, edited.version)).toEqual({
+			done: 0,
+			total: 4
+		});
+		const oldKeys = now.flatMap((r) => [r.wp!, r.wt!]);
+		await tasks.makeWatermarkedCopies();
+		now = await rows();
+		expect(now.every((r) => r.version === edited.version)).toBe(true);
+		expect((await queuedKeys(`${p.id}/`)).filter((k) => oldKeys.includes(k)).sort()).toEqual(
+			oldKeys.sort()
+		);
+
+		// A copy saved by someone else meanwhile wins; the loser's files are queued instead.
+		const [one] = now;
+		const lost = await env.data.housekeeping.watermarkCopies.save(one.id, 'stale0000000', {
+			version: 'zzzzzzzzzzzz',
+			previewKey: `${p.id}/lost-preview.jpg`,
+			thumbKey: `${p.id}/lost-thumb.jpg`
+		});
+		expect(lost).toBe(false);
+		expect(await queuedKeys(`${p.id}/lost-`)).toHaveLength(2);
+
+		// Deleting a photo queues its watermarked copies with its other files.
+		const keys = await p.me.photos.delete(p.albumId, [one.id]);
+		expect(keys).toEqual(expect.arrayContaining([one.wp, one.wt]));
+	});
+
+	it('leaves photos in deleted albums alone', async () => {
+		const p = await makeAccount(env, 'Marks gone');
+		await p.me.albums.update(p.albumId, { watermarkId: p.watermarkId });
+		await p.me.albums.delete(p.albumId);
+		const due = await env.data.housekeeping.watermarkCopies.due(1000);
+		expect(due.some((d) => d.photographerId === p.id)).toBe(false);
 	});
 });
 

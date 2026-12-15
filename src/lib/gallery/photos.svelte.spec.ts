@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { GalleryPhotos, REFRESH_AHEAD_MS, type ClientPhoto } from './photos.svelte.ts';
+import {
+	GalleryPhotos,
+	REFRESH_AHEAD_MS,
+	WAITING_REFRESH_MS,
+	type ClientPhoto
+} from './photos.svelte.ts';
 
 const photo = (id: string, v: string): ClientPhoto => ({
 	id,
@@ -8,6 +13,7 @@ const photo = (id: string, v: string): ClientPhoto => ({
 	width: 3,
 	height: 2,
 	bytes: 1000,
+	waiting: false,
 	thumbUrl: `https://s/${id}/thumb?v=${v}`,
 	previewUrl: `https://s/${id}/preview?v=${v}`
 });
@@ -55,6 +61,35 @@ describe('GalleryPhotos', () => {
 		expect(store.stale).toBe(false);
 		now += 1;
 		expect(store.stale).toBe(true);
+	});
+
+	it('checks every 20 seconds while watermarked copies are being made', async () => {
+		vi.useFakeTimers({ now: Date.parse('2026-12-15T10:00:00Z') });
+		try {
+			const fetch = pages('2', '2026-12-15T12:00:00Z');
+			const store = new GalleryPhotos(
+				'abcd1234',
+				{
+					photos: [{ ...photo('a', '1'), waiting: true }],
+					linksExpireAt: '2026-12-15T12:00:00Z'
+				},
+				{ fetch: fetch as unknown as typeof globalThis.fetch }
+			);
+			expect(store.waiting).toBe(1);
+			const stop = store.start();
+			await vi.advanceTimersByTimeAsync(WAITING_REFRESH_MS - 1);
+			expect(fetch).not.toHaveBeenCalled();
+			await vi.advanceTimersByTimeAsync(1);
+			await vi.waitFor(() => expect(store.photos).toHaveLength(3)); // both pages fetched
+			expect(fetch).toHaveBeenCalledTimes(2);
+			// Nothing waits now: the next fetch is when the links near expiry.
+			expect(store.waiting).toBe(0);
+			await vi.advanceTimersByTimeAsync(10 * WAITING_REFRESH_MS);
+			expect(fetch).toHaveBeenCalledTimes(2);
+			stop();
+		} finally {
+			vi.useRealTimers();
+		}
 	});
 
 	it('refetches after an image fails, but not again straight away', async () => {

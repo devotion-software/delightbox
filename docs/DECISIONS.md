@@ -609,3 +609,47 @@ per container, 30 zip requests an hour per IP; one Download button with a list o
   through the gallery's Download button and checks every entry's name, size and checksum. It
   also waits for the checksum task, then cuts a download off part-way and resumes it to the
   same bytes.
+
+## Watermarks (step 19)
+
+Owner-approved choices: a logo watermark keeps its own copy of the logo; text in the library
+fonts or the photographer's uploaded fonts; a watermark that any album uses (deleted albums
+included) cannot be deleted; placeholder tiles, never clean photos, while copies are made.
+
+- **Watermarks** are a list on the Branding page, like presets (20 each). Each is the
+  photographer's logo, or text of up to 60 characters in a font and colour. It sits in one of
+  9 positions or is tiled across the photo, at 5–50% of the photo's width and 10–100%
+  opacity. The form shows a sample photo drawn by the server with the same code as the real
+  copies (`POST /watermarks/sample`, 300 per 10 minutes per photographer).
+- **Logo copies:** making a logo watermark copies the current Branding logo
+  (`{photographer}/brand/watermark-….png`, not served publicly). A new Branding logo later
+  changes no album until the photographer ticks "Use my current logo" on the watermark.
+- **Text** is drawn without system fonts: fontkit turns the text into outlines from the font
+  files (the same @fontsource files the galleries use, or the uploaded font), and sharp draws
+  those. A character the font lacks is refused when saving ("This font has no "写""), so a
+  watermark never shows boxes. Each library font has its Latin and Latin Extended files.
+- **Choosing one:** None or one per album, in the editor's last step and on the album page
+  (`PATCH /albums/{id}` with `watermarkId`). When downloads are free, both say clients can
+  still download the clean originals (Phase 2 answers).
+- **Copies:** the `watermark-copies` task runs every minute. It draws on each photo's clean
+  2560 px preview and shrinks that to the 800 px thumbnail; it never reads originals. Copies
+  are stored beside the photo's other files as `wm-{version}-preview.jpg` and
+  `-thumb.jpg`, are deleted with the photo, and are not backed up (they can be made again).
+- **Versions:** every edit gives the watermark a new random version. A photo's copies record
+  the version that made them, so after an edit, or when an album switches watermark, the task
+  makes them again and queues the old files for deletion. If the watermark changes while a
+  copy is being drawn, the late copy is thrown away, not saved.
+- **Rule 3:** `photo-links.ts` is still the only place that picks which file a link points
+  at. On a watermarked album a client gets the copies made with the album's current
+  watermark, or a plain placeholder tile (`/watermark-pending.svg`, with "Preparing…") while
+  they are being made; never the clean preview. The photos API marks those photos
+  `waiting: true`, and the gallery checks again every 20 seconds while any are. The album page
+  shows "Watermarking 120 of 500" (also `watermarking` on `GET /albums/{id}`).
+- **The photographer** sees clean photos on the album page. The editor's preview shows
+  watermarked copies where they are ready, and clean ones until then.
+- **Downloads** are unchanged: single downloads and zips give the clean original only when
+  downloads are free (step 17, 18). Paid downloads arrive in Phase 4.
+- **Database** (added in this release; nothing removed): a `watermark` table, `album.watermark_id`,
+  and `photo.watermark_version`, `watermark_preview_key`, `watermark_thumb_key`.
+- **Images:** sharp 0.35 (prebuilt for Alpine's musl; no system packages needed). Copies are
+  JPEG quality 85 (thumbnails 80) without metadata.

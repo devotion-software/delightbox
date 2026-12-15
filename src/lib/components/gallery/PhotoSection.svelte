@@ -50,10 +50,14 @@
 
 {#snippet tile(photo: ClientPhoto, shown: number, cropped: boolean)}
 	<figure class="tile">
-		<button type="button" onclick={() => onopen(photo)} aria-label="Open {photo.filename}">
+		<button
+			type="button"
+			onclick={() => onopen(photo)}
+			aria-label="Open {photo.filename}{photo.waiting ? ' (being prepared)' : ''}"
+		>
 			<img
 				src={photo.thumbUrl}
-				srcset={srcset(photo)}
+				srcset={photo.waiting ? undefined : srcset(photo)}
 				sizes="{Math.ceil(shown)}px"
 				alt=""
 				width={photo.width}
@@ -63,6 +67,7 @@
 				decoding="async"
 				onerror={onimageerror}
 			/>
+			{#if photo.waiting}<span class="preparing" aria-hidden="true">Preparing…</span>{/if}
 		</button>
 		{#if favourites}
 			<div class="heart">
@@ -158,6 +163,7 @@
 		overflow: hidden;
 		background: var(--g-soft);
 		cursor: zoom-in;
+		position: relative;
 	}
 	button:focus-visible {
 		outline: 3px solid var(--g-fg);
@@ -182,5 +188,13 @@
 		font-size: 13px;
 		text-overflow: ellipsis;
 		white-space: nowrap;
+	}
+	/* A watermarked copy still being made (step 19): a plain tile, never the clean photo. */
+	.preparing {
+		position: absolute;
+		inset: auto 0 0.5rem;
+		text-align: center;
+		font-size: 0.8125rem;
+		color: #4a4743;
 	}
 </style>

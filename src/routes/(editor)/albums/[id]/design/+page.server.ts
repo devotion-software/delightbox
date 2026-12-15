@@ -12,14 +12,15 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const data = forPhotographer(locals.photographerId!);
 	try {
 		const album = await data.albums.get(params.id);
-		const [me, folders, photos, presets, access, sending, fonts] = await Promise.all([
+		const [me, folders, photos, presets, access, sending, fonts, watermarks] = await Promise.all([
 			data.photographer.get(),
 			data.folders.list(album.id),
 			ownerPhotos(data, album.id),
 			data.presets.list(),
 			accessView(data, album.id, url.origin),
 			sendDialogData(data, album.id),
-			data.fonts.list()
+			data.fonts.list(),
+			data.watermarks.list()
 		]);
 		return {
 			album: albumView(album),
@@ -36,6 +37,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			})),
 			presets: presets.map(presetView),
 			fonts: fonts.map(fontView),
+			watermarks: watermarks.map((w) => ({ id: w.id, name: w.name })),
 			access: access.access,
 			brandColour: me.brandColour,
 			sending,

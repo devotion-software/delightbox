@@ -16,6 +16,7 @@ import { rateLimitFunctions } from './rate-limit.ts';
 import { signupFunctions } from './signup.ts';
 import { uploadFunctions } from './uploads.ts';
 import { housekeepingFunctions } from './housekeeping.ts';
+import { watermarkFunctions } from './watermarks.ts';
 
 const ID = /^[0-9a-z]{25}$/;
 
@@ -39,6 +40,7 @@ export function createDataLayer(ctx: Context) {
 				presets: presetFunctions(ctx, photographerId),
 				fonts: fontFunctions(ctx, photographerId),
 				favourites: favouriteFunctions(ctx, photographerId),
+				watermarks: watermarkFunctions(ctx, photographerId),
 				purge: purgeFunctions(ctx, photographerId)
 			};
 		},

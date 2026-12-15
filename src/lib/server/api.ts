@@ -87,7 +87,9 @@ export const inputs = {
 		favouritesEnabled: z.boolean().optional(),
 		// Paid downloads arrive with digital sales (Phase 4).
 		downloadMode: z.enum(['free', 'off']).optional(),
-		printOrdersEnabled: z.boolean().optional()
+		printOrdersEnabled: z.boolean().optional(),
+		/** One of the photographer's watermarks, or null for none (step 19). */
+		watermarkId: z.string().nullable().optional()
 	}),
 	/** Checked in full by the data layer (the design schema). */
 	design: z.record(z.string(), z.unknown()),
@@ -140,5 +142,63 @@ export const inputs = {
 		folderId: z.string().nullable(),
 		beforePhotoId: z.string().nullable()
 	}),
-	folderOrder: z.strictObject({ folderIds: z.array(z.string()).max(500) })
+	folderOrder: z.strictObject({ folderIds: z.array(z.string()).max(500) }),
+	/**
+	 * A watermark (step 19). Checked in full by the data layer. A logo watermark copies the
+	 * Branding logo when made, and again only when `newLogo` is sent.
+	 */
+	createWatermark: z.discriminatedUnion('kind', [
+		z.strictObject({
+			kind: z.literal('text'),
+			name: z.string(),
+			text: z.string(),
+			font: z.string(),
+			colour: z.string(),
+			position: z.string(),
+			size: z.number(),
+			opacity: z.number()
+		}),
+		z.strictObject({
+			kind: z.literal('logo'),
+			name: z.string(),
+			position: z.string(),
+			size: z.number(),
+			opacity: z.number()
+		})
+	]),
+	updateWatermark: z.strictObject({
+		name: z.string().optional(),
+		text: z.string().optional(),
+		font: z.string().optional(),
+		colour: z.string().optional(),
+		position: z.string().optional(),
+		size: z.number().optional(),
+		opacity: z.number().optional(),
+		newLogo: z.literal(true).optional()
+	}),
+	/** Unsaved settings to draw on the sample photo; `watermarkId` for its own logo copy. */
+	watermarkSample: z.strictObject({
+		kind: z.enum(['text', 'logo']),
+		text: z.string().max(60).optional(),
+		font: z.string().max(60).optional(),
+		colour: z
+			.string()
+			.regex(/^#[0-9a-f]{6}$/i)
+			.optional(),
+		position: z.enum([
+			'top-left',
+			'top',
+			'top-right',
+			'left',
+			'centre',
+			'right',
+			'bottom-left',
+			'bottom',
+			'bottom-right',
+			'tiled'
+		]),
+		size: z.number().int().min(5).max(50),
+		opacity: z.number().int().min(10).max(100),
+		watermarkId: z.string().optional()
+	})
 };

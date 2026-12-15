@@ -7,11 +7,15 @@ import { ownerPhotos } from './served-photos.ts';
  * owner's own photo links (drafts have no client links). Server only.
  */
 export async function previewData(data: PhotographerData, albumId: string) {
-	const [album, me, folders, photos, fonts] = await Promise.all([
-		data.albums.get(albumId),
+	const album = await data.albums.get(albumId);
+	// Watermarked copies where they are ready (the owner still sees the clean rest).
+	const watermarkVersion = album.watermarkId
+		? (await data.watermarks.get(album.watermarkId)).version
+		: null;
+	const [me, folders, photos, fonts] = await Promise.all([
 		data.photographer.get(),
 		data.folders.list(albumId),
-		ownerPhotos(data, albumId),
+		ownerPhotos(data, albumId, { kind: 'preview', watermarkVersion }),
 		data.fonts.list()
 	]);
 	const coverPhoto = photos.photos.find((p) => p.id === album.coverPhotoId);
@@ -41,7 +45,8 @@ export async function previewData(data: PhotographerData, albumId: string) {
 			height: p.height,
 			bytes: p.originalBytes,
 			thumbUrl: p.thumbUrl,
-			previewUrl: p.previewUrl
+			previewUrl: p.previewUrl,
+			waiting: false
 		}))
 	};
 }

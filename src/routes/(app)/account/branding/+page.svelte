@@ -5,6 +5,7 @@
 	import Field from '#lib/components/admin/Field.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
 	import EmailPreview from '#lib/components/admin/EmailPreview.svelte';
+	import Watermarks from '#lib/components/admin/Watermarks.svelte';
 	import { ApiError, request } from '#lib/editor/request.ts';
 	import type { PageProps } from './$types';
 
@@ -277,6 +278,8 @@
 			/>
 		</div>
 	</section>
+
+	<Watermarks watermarks={data.watermarks} fonts={data.fonts} hasLogo={branding.logo !== null} />
 </div>
 
 <style>

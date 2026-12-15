@@ -10,6 +10,8 @@ export type ClientPhoto = {
 	height: number;
 	/** The original's size. */
 	bytes: number;
+	/** Its watermarked copy is still being made: the links show a placeholder (step 19). */
+	waiting: boolean;
 	thumbUrl: string;
 	previewUrl: string;
 };
@@ -18,6 +20,8 @@ type Page = { photos: ClientPhoto[]; nextCursor: string | null; linksExpireAt: s
 
 /** Fetch again this long before links expire. */
 export const REFRESH_AHEAD_MS = 10 * 60_000;
+/** While watermarked copies are being made, check again this often. */
+export const WAITING_REFRESH_MS = 20_000;
 /** After an image fails, do not refetch more often than this (a broken file would loop). */
 const FAILURE_PAUSE_MS = 30_000;
 
@@ -82,9 +86,15 @@ export class GalleryPhotos {
 		return this.#now() >= this.expiresAt - REFRESH_AHEAD_MS;
 	}
 
+	/** Photos still waiting for their watermarked copy. */
+	get waiting() {
+		return this.photos.filter((p) => p.waiting).length;
+	}
+
 	#schedule() {
 		clearTimeout(this.#timer);
-		const wait = Math.max(0, this.expiresAt - REFRESH_AHEAD_MS - this.#now());
+		const untilStale = Math.max(0, this.expiresAt - REFRESH_AHEAD_MS - this.#now());
+		const wait = this.waiting ? Math.min(untilStale, WAITING_REFRESH_MS) : untilStale;
 		this.#timer = setTimeout(() => void this.refresh().catch(() => undefined), wait);
 	}
 

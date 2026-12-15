@@ -22,7 +22,7 @@ deploy, two real shoots, and real phones.
 
 - [x] Downloads, streamed zips, download control
 - [x] Favourites and file-list export
-- [ ] Custom watermarks, album expiry
+- [ ] Custom watermarks (done, step 19), album expiry
 
 **Done when:** a 500-photo album downloads cleanly.
 

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { galleryAccess, type AccessDeps, type Gallery, type Visitor } from './gallery-access.ts';
 import { sha256 } from './secrets.ts';
-import { copiesFor, createPhotoLinks, inAlbumOrder } from './photo-links.ts';
+import { copiesFor, createPhotoLinks, inAlbumOrder, PENDING_IMAGE } from './photo-links.ts';
 import { createStorage, viewLinkWindow } from './storage/create.ts';
 
 // Signing happens locally, so a storage client with made-up credentials is enough here.
@@ -18,8 +18,19 @@ const photo = {
 	id: 'p1',
 	thumbKey: 'ph/al/p1/thumb.jpg',
 	previewKey: 'ph/al/p1/preview.jpg',
-	originalKey: 'ph/al/p1/original.jpg'
+	originalKey: 'ph/al/p1/original.jpg',
+	watermarkVersion: null as string | null,
+	watermarkPreviewKey: null as string | null,
+	watermarkThumbKey: null as string | null
 };
+const marked = {
+	...photo,
+	watermarkVersion: 'v2v2v2v2v2v2',
+	watermarkPreviewKey: 'ph/al/p1/wm-v2v2v2v2v2v2-preview.jpg',
+	watermarkThumbKey: 'ph/al/p1/wm-v2v2v2v2v2v2-thumb.jpg'
+};
+const clean = { thumb: photo.thumbKey, preview: photo.previewKey };
+const watermarked = { thumb: marked.watermarkThumbKey, preview: marked.watermarkPreviewKey };
 
 describe('viewing links', () => {
 	it('share one signing time per hour and last two hours', () => {
@@ -41,15 +52,55 @@ describe('viewing links', () => {
 
 describe('which copies a viewer gets', () => {
 	it('never gives anyone the original', async () => {
-		for (const kind of ['owner', 'client'] as const) {
-			expect(Object.values(copiesFor({ kind }, photo))).not.toContain(photo.originalKey);
+		for (const viewer of [
+			{ kind: 'owner' },
+			{ kind: 'client', watermarkVersion: null },
+			{ kind: 'preview', watermarkVersion: null }
+		] as const) {
+			expect(Object.values(copiesFor(viewer, photo)!)).not.toContain(photo.originalKey);
 		}
 		const links = createPhotoLinks(storage, () => new Date('2026-12-15T10:30:00Z'));
-		const result = await links.links({ kind: 'client' }, [photo]);
+		const result = await links.links({ kind: 'client', watermarkVersion: null }, [photo]);
 		expect(JSON.stringify({ ...result.photos[0], photo: undefined })).not.toContain('original');
 		expect(result.photos[0].thumbUrl).toContain('/thumb.jpg?');
 		expect(result.photos[0].previewUrl).toContain('/preview.jpg?');
 		expect(result.expiresAt.toISOString()).toBe('2026-12-15T12:00:00.000Z');
+	});
+});
+
+describe('watermarked albums (rule 3)', () => {
+	const client = (watermarkVersion: string | null) =>
+		({ kind: 'client', watermarkVersion }) as const;
+
+	it('give clients the copies made with the current watermark, and never a clean one', () => {
+		expect(copiesFor(client('v2v2v2v2v2v2'), marked)).toEqual(watermarked);
+		// Not made yet, or made with an older version: wait.
+		expect(copiesFor(client('v2v2v2v2v2v2'), photo)).toBeNull();
+		expect(copiesFor(client('v3v3v3v3v3v3'), marked)).toBeNull();
+		// No watermark: the clean copies.
+		expect(copiesFor(client(null), marked)).toEqual(clean);
+	});
+
+	it('show the owner clean copies, and the preview whichever is ready', () => {
+		expect(copiesFor({ kind: 'owner' }, marked)).toEqual(clean);
+		const preview = (v: string) => ({ kind: 'preview', watermarkVersion: v }) as const;
+		expect(copiesFor(preview('v2v2v2v2v2v2'), marked)).toEqual(watermarked);
+		expect(copiesFor(preview('v3v3v3v3v3v3'), marked)).toEqual(clean);
+	});
+
+	it('link a waiting photo to the placeholder, not to storage', async () => {
+		const links = createPhotoLinks(storage, () => new Date('2026-12-15T10:30:00Z'));
+		const result = await links.links(client('v3v3v3v3v3v3'), [photo, marked]);
+		expect(result.photos.map((p) => [p.thumbUrl, p.previewUrl, p.waiting])).toEqual([
+			[PENDING_IMAGE, PENDING_IMAGE, true],
+			[PENDING_IMAGE, PENDING_IMAGE, true]
+		]);
+		const ready = await links.links(client('v2v2v2v2v2v2'), [marked]);
+		expect(ready.photos[0].thumbUrl).toContain('/wm-v2v2v2v2v2v2-thumb.jpg?');
+		expect(ready.photos[0].previewUrl).toContain('/wm-v2v2v2v2v2v2-preview.jpg?');
+		expect(JSON.stringify(ready.photos[0].thumbUrl + ready.photos[0].previewUrl)).not.toMatch(
+			/\/(thumb|preview)\.jpg/
+		);
 	});
 });
 

@@ -6,7 +6,9 @@ export class ApiError extends Error {
 		readonly code: string,
 		message: string,
 		/** For invalid_input: what was wrong with each field. */
-		readonly issues: { path: string[]; message: string }[] = []
+		readonly issues: { path: string[]; message: string }[] = [],
+		/** The whole error body, for codes that carry more (e.g. in_use lists the albums). */
+		readonly body: Record<string, unknown> = {}
 	) {
 		super(message);
 		this.name = 'ApiError';
@@ -49,7 +51,8 @@ export async function request<T = unknown>(
 			res.status,
 			code,
 			MESSAGES[code] ?? json.message ?? `Something went wrong (${code}).`,
-			json.issues ?? []
+			json.issues ?? [],
+			json
 		);
 	}
 	return json as T;

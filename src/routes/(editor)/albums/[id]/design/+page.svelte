@@ -206,6 +206,7 @@
 					settings={data.album}
 					publishedPath={published ? data.galleryPath : null}
 					sending={data.sending}
+					watermarks={data.watermarks}
 					onsaved={changed}
 				/>
 			{/if}

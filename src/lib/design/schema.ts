@@ -19,7 +19,7 @@ export type BlockType = (typeof BLOCK_TYPES)[number];
 const hexColour = z.string().regex(/^#[0-9a-f]{6}$/i, 'Use a 6-digit hex colour, e.g. #1a1a1a');
 
 /** A library font name, or `upload:{id}` for a photographer's uploaded font. */
-const fontRef = z.union([
+export const fontRefSchema = z.union([
 	z.enum(LIBRARY_FONTS),
 	z.string().regex(/^upload:[0-9a-z]{25}$/, 'Unknown font')
 ]);
@@ -30,7 +30,7 @@ export const galleryDesignSchema = z
 	.strictObject({
 		version: z.literal(1),
 		colors: z.strictObject({ background: hexColour, text: hexColour, accent: hexColour }),
-		fonts: z.strictObject({ heading: fontRef, body: fontRef }),
+		fonts: z.strictObject({ heading: fontRefSchema, body: fontRefSchema }),
 		titleSize: int(20, 80),
 		columns: int(1, 5),
 		gap: int(0, 32),

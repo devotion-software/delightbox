@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import { request } from '#lib/editor/request.ts';
 	import type { SendDialogData } from '#lib/server/gallery-mail.ts';
@@ -13,16 +14,26 @@
 		favouritesEnabled: boolean;
 		downloadMode: 'free' | 'paid' | 'off';
 		printOrdersEnabled: boolean;
+		watermarkId: string | null;
 	};
 	type Props = {
 		albumId: string;
 		settings: Settings;
 		publishedPath: string | null;
 		sending: SendDialogData;
+		/** The photographer's watermarks (made on the Branding page). */
+		watermarks: { id: string; name: string }[];
 		/** After a save, so the preview shows the change (hearts on or off). */
 		onsaved?: () => void;
 	};
-	let { albumId, settings, publishedPath, sending, onsaved = () => {} }: Props = $props();
+	let {
+		albumId,
+		settings,
+		publishedPath,
+		sending,
+		watermarks,
+		onsaved = () => {}
+	}: Props = $props();
 	let sendOpen = $state(false);
 	let sentNotice = $state('');
 
@@ -32,6 +43,8 @@
 	let downloads = $state(settings.downloadMode);
 	// svelte-ignore state_referenced_locally
 	let prints = $state<'on' | 'off'>(settings.printOrdersEnabled ? 'on' : 'off');
+	// svelte-ignore state_referenced_locally
+	let watermark = $state(settings.watermarkId ?? '');
 	let status = $state('');
 
 	let first = true;
@@ -39,6 +52,7 @@
 		const body = {
 			favouritesEnabled: favourites === 'on',
 			printOrdersEnabled: prints === 'on',
+			watermarkId: watermark || null,
 			...(downloads === 'paid' ? {} : { downloadMode: downloads })
 		};
 		if (first) {
@@ -90,7 +104,23 @@
 	]}
 	bind:value={prints}
 />
-<p class="muted">Clients will see these as each feature arrives.</p>
+<div class="field">
+	<label for="watermark">Watermark</label>
+	<select id="watermark" bind:value={watermark} aria-describedby="watermark-hint">
+		<option value="">None</option>
+		{#each watermarks as w (w.id)}<option value={w.id}>{w.name}</option>{/each}
+	</select>
+	<p class="muted" id="watermark-hint">
+		{#if watermark && downloads === 'free'}
+			Downloads are free, so clients can still download the clean originals.
+		{:else if watermark}
+			Clients see only watermarked photos. New copies take a few minutes to make.
+		{:else}
+			Make watermarks on the <a href={resolve('/(app)/account/branding')}>Branding</a> page.
+		{/if}
+	</p>
+</div>
+<p class="muted">Clients will see print orders when that feature arrives.</p>
 <p class="status" role="status">{status}</p>
 
 {#if address}
@@ -114,6 +144,25 @@
 {/if}
 
 <style>
+	.field {
+		display: grid;
+		gap: 6px;
+	}
+	.field label {
+		font-weight: 600;
+	}
+	select {
+		min-height: 48px;
+		padding: 0 12px;
+		border: 1px solid var(--field-line, #8a8a86);
+		border-radius: 12px;
+		background: var(--bg);
+		color: var(--fg);
+		font: inherit;
+	}
+	.muted a {
+		color: var(--fg);
+	}
 	.muted {
 		margin: 0;
 		color: var(--muted);

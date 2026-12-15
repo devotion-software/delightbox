@@ -17,7 +17,8 @@ import {
 	photo,
 	photographer,
 	photoUpload,
-	rateLimit
+	rateLimit,
+	watermark
 } from './schema.ts';
 import type { StartUploadInput } from './uploads.ts';
 
@@ -91,6 +92,18 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 	await data.clientFavourites.add(gallery, { email: `guest@${id}.test` }, p1);
 	await data.clientFavourites.add(gallery, { tokenHash: `t${id}`.padEnd(64, '0') }, p3, 'Ann');
 	const [favouriteList] = await me.favourites.list(main.id);
+	// A watermark on the draft album (the published one stays unwatermarked for gallery tests).
+	const mark = await me.watermarks.create({
+		kind: 'text',
+		name: 'Corner',
+		text: `© ${name}`,
+		font: 'Inter',
+		colour: '#ffffff',
+		position: 'bottom-right',
+		size: 30,
+		opacity: 60
+	});
+	await me.albums.update(second.id, { watermarkId: mark.id });
 
 	return {
 		id,
@@ -107,7 +120,8 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 		pendingPhotoId: pendingPhoto.id,
 		presetId,
 		inviteId: invite.id,
-		favouriteListId: favouriteList.id
+		favouriteListId: favouriteList.id,
+		watermarkId: mark.id
 	};
 }
 
@@ -163,7 +177,10 @@ export async function snapshot(db: Db, photographerId: string) {
 			.select()
 			.from(favourite)
 			.where(eq(favourite.photographerId, photographerId))
-			.orderBy(asc(favourite.listId), asc(favourite.photoId))
+			.orderBy(asc(favourite.listId), asc(favourite.photoId)),
+		watermarks: byId(
+			await db.select().from(watermark).where(eq(watermark.photographerId, photographerId))
+		)
 	};
 }
 

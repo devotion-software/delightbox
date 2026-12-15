@@ -1,7 +1,7 @@
 import { fontMap } from './branding.ts';
 import { forPhotographer, type PhotographerData } from './data/index.ts';
 import type { Gallery } from './gallery-access.ts';
-import { createPhotoLinks, inAlbumOrder } from './photo-links.ts';
+import { createPhotoLinks, inAlbumOrder, type Viewer } from './photo-links.ts';
 import { storage } from './storage/index.ts';
 import { clientPhotoView, galleryView, photoView } from './views.ts';
 
@@ -13,12 +13,20 @@ const photoLinks = createPhotoLinks(storage);
 /** Photos per page of the client gallery API. */
 export const GALLERY_PAGE_SIZE = 200;
 
-/** The owner's photos with links. photos.list fails for anyone but the owner. */
-export async function ownerPhotos(data: PhotographerData, albumId: string) {
-	const { photos, expiresAt } = await photoLinks.links(
-		{ kind: 'owner' },
-		await data.photos.list(albumId)
-	);
+/** A client of this gallery: watermarked copies only, when it has a watermark (rule 3). */
+const clientViewer = (gallery: Gallery) =>
+	({ kind: 'client', watermarkVersion: gallery.watermarkVersion }) as const;
+
+/**
+ * The owner's photos with links. photos.list fails for anyone but the owner. The editor's
+ * preview passes its own viewer, to show watermarked copies where they are ready.
+ */
+export async function ownerPhotos(
+	data: PhotographerData,
+	albumId: string,
+	viewer: Viewer = { kind: 'owner' }
+) {
+	const { photos, expiresAt } = await photoLinks.links(viewer, await data.photos.list(albumId));
 	return {
 		photos: photos.map((p) => photoView(p.photo, p)),
 		linksExpireAt: expiresAt
@@ -40,7 +48,7 @@ export async function clientGallery(gallery: Gallery, urlKey: string) {
 	]);
 	const coverRow = photos.find((p) => p.id === gallery.coverPhotoId);
 	const cover = coverRow
-		? (await photoLinks.links({ kind: 'client' }, [coverRow])).photos[0]
+		? (await photoLinks.links(clientViewer(gallery), [coverRow])).photos[0]
 		: null;
 	return galleryView(gallery, urlKey, {
 		folders: folders.filter((f) => f.photoCount > 0),
@@ -71,7 +79,7 @@ export async function clientPhotos(
 		folders.map((f) => f.id)
 	);
 	const page = ordered.slice(start, start + pageSize);
-	const { photos: withLinks, expiresAt } = await photoLinks.links({ kind: 'client' }, page);
+	const { photos: withLinks, expiresAt } = await photoLinks.links(clientViewer(gallery), page);
 	const next = start + pageSize;
 	return {
 		photos: withLinks.map((p) => clientPhotoView(p.photo, p)),

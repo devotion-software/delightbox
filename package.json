@@ -73,8 +73,10 @@
 		"@fontsource/dm-serif-display": "^5.3.1",
 		"better-auth": "~1.7.30",
 		"drizzle-orm": "^0.45.4",
+		"fontkit": "^3.1.1",
 		"mysql2": "^3.26.7",
 		"resend": "^6.45.0",
+		"sharp": "^0.35.6",
 		"svelte-dnd-action": "^0.9.82",
 		"zod": "^4.6.7"
 	},

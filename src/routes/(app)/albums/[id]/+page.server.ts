@@ -9,6 +9,7 @@ import { deleteSoon } from '#lib/server/jobs/index.ts';
 import { storage } from '#lib/server/storage/index.ts';
 import { uploadService } from '#lib/server/uploads.ts';
 import { albumView, folderView, pendingUploadView } from '#lib/server/views.ts';
+import { watermarkProgress } from '#lib/server/watermarks.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Missing, deleted, or another photographer's: all the same 404. */
@@ -25,15 +26,18 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const data = forPhotographer(locals.photographerId!);
 	return orNotFound(async () => {
 		const album = await data.albums.get(params.id);
-		const [me, albums, folders, photos, pending, sending, favourites] = await Promise.all([
-			data.photographer.get(),
-			data.albums.list(),
-			data.folders.list(album.id),
-			ownerPhotos(data, album.id),
-			data.uploads.listPending(album.id),
-			sendDialogData(data, album.id),
-			favouriteLists(data, album.id)
-		]);
+		const [me, albums, folders, photos, pending, sending, favourites, watermarks, watermarking] =
+			await Promise.all([
+				data.photographer.get(),
+				data.albums.list(),
+				data.folders.list(album.id),
+				ownerPhotos(data, album.id),
+				data.uploads.listPending(album.id),
+				sendDialogData(data, album.id),
+				favouriteLists(data, album.id),
+				data.watermarks.list(),
+				watermarkProgress(data, album)
+			]);
 		const withTotals = albums.find((a) => a.id === album.id) ?? album;
 		return {
 			album: albumView(withTotals),
@@ -42,6 +46,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			pendingUploads: pending.map(pendingUploadView),
 			sending,
 			favourites,
+			watermarks: watermarks.map((w) => ({ id: w.id, name: w.name })),
+			watermarking,
 			// Only once published: until then the address opens nothing.
 			galleryPath:
 				album.status === 'published' ? galleryPath(me.slug, album.slug, album.urlKey) : null
@@ -135,6 +141,21 @@ export const actions: Actions = {
 			notice: keep
 				? 'Location data will be kept in photos you upload from now on.'
 				: 'Location data will be removed from photos you upload from now on.'
+		};
+	},
+
+	/** None, or one of the photographer's watermarks (step 19). */
+	watermark: async ({ locals, params, request }) => {
+		const form = await request.formData();
+		const watermarkId = text(form, 'watermarkId') || null;
+		await orNotFound(() =>
+			forPhotographer(locals.photographerId!).albums.update(params.id, { watermarkId })
+		);
+		return {
+			form: 'watermark',
+			notice: watermarkId
+				? 'Saved. Clients see a placeholder for each photo until its watermarked copy is made.'
+				: 'Saved. Clients see your photos without a watermark.'
 		};
 	},
 

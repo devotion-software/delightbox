@@ -429,6 +429,74 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 
+	// Watermarks (step 19)
+	{
+		fn: 'watermarks.get',
+		does: "reads A's watermark",
+		call: (d) => d.watermarks.get(a.watermarkId),
+		error: NotFoundError
+	},
+	{
+		fn: 'watermarks.update',
+		does: "changes A's watermark (and so every copy of A's album)",
+		call: (d) => d.watermarks.update(a.watermarkId, { opacity: 20 }),
+		error: NotFoundError
+	},
+	{
+		fn: 'watermarks.usage',
+		does: "reads which of A's albums use A's watermark",
+		call: (d) => d.watermarks.usage(a.watermarkId),
+		error: NotFoundError
+	},
+	{
+		fn: 'watermarks.delete',
+		does: "deletes A's watermark",
+		call: (d) => d.watermarks.delete(a.watermarkId),
+		error: NotFoundError
+	},
+	{
+		fn: 'watermarks.create',
+		does: "makes a watermark from A's stored logo",
+		call: (d) =>
+			d.watermarks.create({
+				kind: 'logo',
+				name: 'Stolen',
+				logoKey: `${a.id}/brand/watermark-aaaaaaaaaaaaaaaa.png`,
+				position: 'centre',
+				size: 20,
+				opacity: 50
+			}),
+		error: InvalidInputError
+	},
+	{
+		fn: 'watermarks.create',
+		does: "makes a watermark in A's uploaded font",
+		call: (d) =>
+			d.watermarks.create({
+				kind: 'text',
+				name: 'Stolen',
+				text: 'x',
+				font: `upload:${aFont}`,
+				colour: '#ffffff',
+				position: 'centre',
+				size: 20,
+				opacity: 50
+			}),
+		error: InvalidInputError
+	},
+	{
+		fn: 'albums.update',
+		does: "puts A's watermark on B's own album",
+		call: (d) => d.albums.update(b.albumId, { watermarkId: a.watermarkId }),
+		error: NotFoundError
+	},
+	{
+		fn: 'photos.watermarkProgress',
+		does: "reads how far A's album's copies have got",
+		call: (d) => d.photos.watermarkProgress(a.albumId, 'abcdefghijkl'),
+		error: NotFoundError
+	},
+
 	// Purge
 	{
 		fn: 'purge.album',
@@ -458,6 +526,8 @@ const SCOPED_WITHOUT_IDS = [
 	'photographer.setEmailWording',
 	'galleryEmails.countSince',
 	'fonts.list',
+	'watermarks.list',
+	'watermarks.albumCounts',
 	'purge.account'
 ];
 
@@ -495,6 +565,12 @@ describe('isolation between photographers', () => {
 		for (const row of await bData.presets.list()) expect(row.id).not.toBe(a.presetId);
 		expect(await bData.albums.list()).toHaveLength(2);
 		expect(await bData.albums.listDeleted()).toHaveLength(1);
+	});
+
+	it("watermark lists and counts show only the caller's own", async () => {
+		const bData = env.data.forPhotographer(b.id);
+		expect((await bData.watermarks.list()).map((w) => w.id)).toEqual([b.watermarkId]);
+		expect([...(await bData.watermarks.albumCounts()).keys()]).toEqual([b.watermarkId]);
 	});
 
 	it("fonts.forRefs ignores another photographer's fonts", async () => {
