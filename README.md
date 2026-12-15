@@ -65,6 +65,13 @@ starts the upload and checks the files before the photo goes live. See `docs/DEC
 - `npm run storage:setup`: CORS and lifecycle rules on the bucket (`npm run dev` runs it with
   `--create` against SeaweedFS).
 
+## Arranging
+
+Photos and folders are dragged with `svelte-dnd-action` (mouse, touch, keyboard).
+`src/lib/arrange/` holds the layout logic (it mirrors the server's `photos.place`) and the save
+queue; the album page's `PhotoGrid.svelte` and folder list use them. See `docs/DECISIONS.md`
+(step 10).
+
 ## Client galleries
 
 Clients open `/{studio}/{album-slug}-{key}` without an account. `src/lib/server/gallery-access.ts`

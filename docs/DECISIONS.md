@@ -263,3 +263,28 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
   image fails (at most every 30 seconds).
 - Albums cannot be published from the app until the editor (step 12); tests publish directly.
   A published album shows an "Open gallery" link on its page.
+
+## Arranging (step 10, 2026-12-15)
+
+- Drag library: **svelte-dnd-action** (owner, step 10 plan). Chosen over @dnd-kit/svelte
+  (pre-1.0, an Android touch bug), Pragmatic drag and drop and SortableJS (no keyboard
+  dragging). A prototype with 2,000 photos in 31 sections started a drag in about 45 ms, kept
+  pace while crossing sections and had no long tasks.
+- Mouse: drag straight away. Touch: hold 200 ms, so swipes still scroll. Keyboard: Space
+  picks up, arrows move one place, Tab moves to the next section, Space drops, Escape cancels;
+  the library announces each step to screen readers (in English).
+- Several photos: drag any selected photo and the whole selection moves, in album order, to
+  where it is dropped. The others stay in place, dimmed, during the drag, so nothing shifts
+  under the pointer. Pointer only: with the keyboard, use "Move to…".
+- "Move to…" in the selection toolbar: start or end of any section.
+- API: `POST /albums/{id}/photos/place` (photos, folder, before which photo) replaces the data
+  layer's older reorder and move; `PUT /albums/{id}/folders/order` (every folder). A place is
+  relative to another photo, so it cannot undo changes made elsewhere: if that photo has moved,
+  409 `stale_position`. A folder list that is not exactly the current folders is 409
+  `stale_order` (it was 400 before).
+- Each drop is saved at once, in order. "Saved" is shown; on failure the page reloads the
+  server's order and says it was put back. No undo button: drag it back.
+- Empty folders show as drop targets. Folders are dragged by a handle, so their rename and
+  delete buttons still work.
+- Not yet tried on real phones: emulated touch passes in tests; check on an iPhone and an
+  Android phone (DEPLOY.md, after the first deploy).

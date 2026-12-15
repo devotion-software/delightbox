@@ -152,7 +152,7 @@ describe('folders', () => {
 	it('refuses a reorder that leaves a folder out or repeats one', async () => {
 		const p = await makeAccount(env, 'Partial');
 		expect(await fails(p.me.folders.reorder(p.albumId, [p.folderIds[0]]))).toBeInstanceOf(
-			InvalidInputError
+			ConflictError
 		);
 		expect(
 			await fails(p.me.folders.reorder(p.albumId, [p.folderIds[0], p.folderIds[0]]))
@@ -185,40 +185,56 @@ describe('photos', () => {
 			.sort((x, y) => x.position - y.position)
 			.map((x) => x.id);
 
-	it('reorders one group', async () => {
+	const place = (
+		p: Awaited<ReturnType<typeof makeAccount>>,
+		photoIds: string[],
+		folderId: string | null,
+		beforePhotoId: string | null = null
+	) => p.me.photos.place(p.albumId, { photoIds, folderId, beforePhotoId });
+
+	it('reorders within a group', async () => {
 		const p = await makeAccount(env, 'Reorder');
-		const reversed = [...p.folder1Photos].reverse();
-		await p.me.photos.reorder(p.albumId, p.folderIds[0], reversed);
-		expect(await group(p, p.folderIds[0])).toEqual(reversed);
+		const [first, second] = p.folder1Photos;
+		await place(p, [second], p.folderIds[0], first);
+		expect(await group(p, p.folderIds[0])).toEqual([second, first]);
+		await place(p, [second], p.folderIds[0]);
+		expect(await group(p, p.folderIds[0])).toEqual([first, second]);
 	});
 
-	it('refuses a reorder with photos from another group', async () => {
-		const p = await makeAccount(env, 'Mixed');
-		expect(
-			await fails(
-				p.me.photos.reorder(p.albumId, p.folderIds[0], [...p.folder1Photos, ...p.folder2Photos])
-			)
-		).toBeInstanceOf(InvalidInputError);
-	});
-
-	it('moves photos to the end of a folder, in the order given', async () => {
+	it('moves photos into another folder at a given place, in the order given', async () => {
 		const p = await makeAccount(env, 'Move');
-		await p.me.photos.move(p.albumId, [p.loosePhotos[0], p.folder1Photos[1]], p.folderIds[1]);
-		expect(await group(p, p.folderIds[1])).toEqual([
-			...p.folder2Photos,
-			p.loosePhotos[0],
-			p.folder1Photos[1]
-		]);
+		const [only] = p.folder2Photos;
+		await place(p, [p.folder1Photos[1], p.loosePhotos[0]], p.folderIds[1], only);
+		expect(await group(p, p.folderIds[1])).toEqual([p.folder1Photos[1], p.loosePhotos[0], only]);
 		expect(await group(p, null)).toEqual([]);
 		expect(await group(p, p.folderIds[0])).toEqual([p.folder1Photos[0]]);
+		// Out of folders, to the end.
+		await place(p, [only], null);
+		expect(await group(p, null)).toEqual([only]);
+	});
+
+	it('refuses a place next to a photo that has moved meanwhile', async () => {
+		const p = await makeAccount(env, 'Stale');
+		const e = await fails(place(p, [p.loosePhotos[0]], p.folderIds[0], p.folder2Photos[0]));
+		expect(e).toBeInstanceOf(ConflictError);
+		expect((e as ConflictError).code).toBe('stale_position');
+		expect(await group(p, null)).toEqual(p.loosePhotos);
+	});
+
+	it('refuses repeats, placing a photo before itself, and unfinished uploads', async () => {
+		const p = await makeAccount(env, 'PlaceBad');
+		const x = p.folder1Photos[0];
+		expect(await fails(place(p, [x, x], null))).toBeInstanceOf(InvalidInputError);
+		expect(await fails(place(p, [x], p.folderIds[0], x))).toBeInstanceOf(InvalidInputError);
+		expect(await fails(place(p, [], null))).toBeInstanceOf(InvalidInputError);
+		expect(await fails(place(p, [p.pendingPhotoId], null))).toBeInstanceOf(NotFoundError);
+		expect(await fails(place(p, [x], null, p.pendingPhotoId))).toBeInstanceOf(NotFoundError);
 	});
 
 	it("will not move a photo into another album's folder", async () => {
 		const p = await makeAccount(env, 'Albums');
 		const f = await p.me.folders.create(p.secondAlbumId, 'Elsewhere');
-		expect(await fails(p.me.photos.move(p.albumId, [p.photoIds[0]], f.id))).toBeInstanceOf(
-			NotFoundError
-		);
+		expect(await fails(place(p, [p.photoIds[0]], f.id))).toBeInstanceOf(NotFoundError);
 	});
 });
 

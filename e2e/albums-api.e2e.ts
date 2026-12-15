@@ -179,6 +179,8 @@ test('the API document lists the album endpoints', async ({ request }) => {
 			'/api/v1/albums/{id}/uploads/{photoId}/complete',
 			'/api/v1/albums/{id}/photos',
 			'/api/v1/albums/{id}/photos/delete',
+			'/api/v1/albums/{id}/photos/place',
+			'/api/v1/albums/{id}/folders/order',
 			'/api/v1/albums/{id}/cover'
 		])
 	);

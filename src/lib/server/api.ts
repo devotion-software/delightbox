@@ -91,5 +91,12 @@ export const inputs = {
 		partNumbers: z.array(z.number().int().min(1).max(10_000)).min(1).max(100)
 	}),
 	photoIds: z.strictObject({ photoIds: z.array(z.string()).min(1).max(1000) }),
-	cover: z.strictObject({ photoId: z.string() })
+	cover: z.strictObject({ photoId: z.string() }),
+	/** Checked in full by the data layer (photos.place). */
+	placePhotos: z.strictObject({
+		photoIds: z.array(z.string()).min(1).max(2000),
+		folderId: z.string().nullable(),
+		beforePhotoId: z.string().nullable()
+	}),
+	folderOrder: z.strictObject({ folderIds: z.array(z.string()).max(500) })
 };

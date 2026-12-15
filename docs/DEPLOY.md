@@ -177,6 +177,10 @@ Photo storage (step 8), with the `gallery-app` token from 1.3:
 | `S3_BUCKET_PHOTOS`     | `gallery-photos`              |
 | `S3_BUCKET_BACKUP`     | `gallery-photos-backup`       |
 
+After the first deploy, on a real iPhone and Android phone: hold a photo on an album page and
+drag it to another place, and drag a folder by its handle (step 10 was tested only with
+emulated touch).
+
 After the first deploy, upload a photo larger than 16 MB once to check that R2 accepts
 uploads in parts from the browser (see `docs/DECISIONS.md`, step 8a).
 

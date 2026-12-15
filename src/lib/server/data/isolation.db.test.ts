@@ -116,13 +116,13 @@ const cases = (): Case[] => [
 		fn: 'folders.reorder',
 		does: "slips A's folder into B's order",
 		call: (d) => d.folders.reorder(b.albumId, [...b.folderIds, a.folderIds[0]]),
-		error: InvalidInputError
+		error: ConflictError
 	},
 	{
 		fn: 'folders.reorder',
 		does: "swaps one of B's folders for A's",
 		call: (d) => d.folders.reorder(b.albumId, [b.folderIds[0], a.folderIds[0]]),
-		error: InvalidInputError
+		error: ConflictError
 	},
 	{
 		fn: 'folders.delete',
@@ -202,45 +202,54 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 	{
-		fn: 'photos.reorder',
+		fn: 'photos.place',
 		does: "reorders A's photos",
-		call: (d) => d.photos.reorder(a.albumId, a.folderIds[0], [...a.folder1Photos].reverse()),
+		call: (d) =>
+			d.photos.place(a.albumId, {
+				photoIds: [a.folder1Photos[1]],
+				folderId: a.folderIds[0],
+				beforePhotoId: a.folder1Photos[0]
+			}),
 		error: NotFoundError
 	},
 	{
-		fn: 'photos.reorder',
-		does: "reorders A's folder inside B's album",
-		call: (d) => d.photos.reorder(b.albumId, a.folderIds[0], [...a.folder1Photos].reverse()),
-		error: NotFoundError
-	},
-	{
-		fn: 'photos.reorder',
-		does: "slips A's photo into B's order",
-		call: (d) => d.photos.reorder(b.albumId, null, [...b.loosePhotos, a.loosePhotos[0]]),
-		error: InvalidInputError
-	},
-	{
-		fn: 'photos.move',
-		does: "moves A's photo within A's album",
-		call: (d) => d.photos.move(a.albumId, [a.photoIds[0]], null),
-		error: NotFoundError
-	},
-	{
-		fn: 'photos.move',
+		fn: 'photos.place',
 		does: "moves A's photo into B's album",
-		call: (d) => d.photos.move(b.albumId, [a.photoIds[0]], null),
+		call: (d) =>
+			d.photos.place(b.albumId, { photoIds: [a.photoIds[0]], folderId: null, beforePhotoId: null }),
 		error: NotFoundError
 	},
 	{
-		fn: 'photos.move',
+		fn: 'photos.place',
 		does: "moves B's and A's photos together",
-		call: (d) => d.photos.move(b.albumId, [b.photoIds[0], a.photoIds[0]], b.folderIds[1]),
+		call: (d) =>
+			d.photos.place(b.albumId, {
+				photoIds: [b.photoIds[0], a.photoIds[0]],
+				folderId: b.folderIds[1],
+				beforePhotoId: null
+			}),
 		error: NotFoundError
 	},
 	{
-		fn: 'photos.move',
+		fn: 'photos.place',
 		does: "moves B's photo into A's folder",
-		call: (d) => d.photos.move(b.albumId, [b.photoIds[0]], a.folderIds[0]),
+		call: (d) =>
+			d.photos.place(b.albumId, {
+				photoIds: [b.photoIds[0]],
+				folderId: a.folderIds[0],
+				beforePhotoId: null
+			}),
+		error: NotFoundError
+	},
+	{
+		fn: 'photos.place',
+		does: "places B's photo before A's photo",
+		call: (d) =>
+			d.photos.place(b.albumId, {
+				photoIds: [b.photoIds[0]],
+				folderId: null,
+				beforePhotoId: a.loosePhotos[0]
+			}),
 		error: NotFoundError
 	},
 

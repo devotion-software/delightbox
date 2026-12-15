@@ -1,6 +1,10 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
+	import { untrack } from 'svelte';
+	import { dragHandle, dragHandleZone, SOURCES, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
+	import { Saver } from '#lib/arrange/saver.svelte.ts';
 	import Button from '#lib/components/admin/Button.svelte';
 	import Dialog from '#lib/components/admin/Dialog.svelte';
 	import Field from '#lib/components/admin/Field.svelte';
@@ -16,6 +20,35 @@
 	let deleteFolderOpen = $state(false);
 	let deleteAlbumOpen = $state(false);
 	let folderToDelete = $state<{ id: string; name: string; photoCount: number } | null>(null);
+
+	// Arranging: photo and folder moves are saved in order; the page reloads its data after.
+	const saver = new Saver(() => invalidateAll());
+	type FolderItem = (typeof data.folders)[number];
+	let folders = $state<FolderItem[]>([]);
+	let draggingFolder = $state(false);
+	$effect(() => {
+		const fresh = data.folders;
+		untrack(() => {
+			if (!draggingFolder && !saver.busy) folders = fresh;
+		});
+	});
+	function considerFolders(e: CustomEvent<DndEvent<FolderItem>>) {
+		if (e.detail.info.trigger === TRIGGERS.DRAG_STARTED) draggingFolder = true;
+		if (e.detail.info.trigger === TRIGGERS.DRAG_STOPPED) draggingFolder = false;
+		folders = e.detail.items;
+	}
+	function finalizeFolders(e: CustomEvent<DndEvent<FolderItem>>) {
+		const before = folders.map((f) => f.id).join();
+		folders = e.detail.items;
+		if (e.detail.info.source === SOURCES.POINTER) draggingFolder = false;
+		const ids = e.detail.items.map((f) => f.id);
+		if (ids.join() === before && e.detail.info.source === SOURCES.KEYBOARD) return;
+		saver.save({
+			path: `/api/v1/albums/${data.album.id}/folders/order`,
+			method: 'PUT',
+			body: { folderIds: ids }
+		});
+	}
 
 	const errorsFor = (name: string): Record<string, string | undefined> =>
 		form && 'fields' in form && form.form === name ? (form.fields ?? {}) : {};
@@ -51,10 +84,13 @@
 				folders={data.folders}
 				pendingCount={data.pendingUploads.length}
 			/>
+			<p class="save-status" role="status">{saver.message}</p>
 			<PhotoGrid
+				albumId={data.album.id}
 				photos={data.photos}
-				folders={data.folders}
+				{folders}
 				coverPhotoId={data.album.coverPhotoId}
+				{saver}
 			/>
 		</section>
 
@@ -66,10 +102,24 @@
 
 			{#if noticeFor('folders')}<Notice kind="ok"><p>{noticeFor('folders')}</p></Notice>{/if}
 
-			{#if data.folders.length}
-				<ul class="list" aria-label="Folders">
-					{#each data.folders as folder (folder.id)}
-						<li>
+			{#if folders.length}
+				<ul
+					class="list"
+					aria-label="Folders"
+					use:dragHandleZone={{ items: folders, flipDurationMs: 0, delayTouchStart: 200 }}
+					onconsider={considerFolders}
+					onfinalize={finalizeFolders}
+				>
+					{#each folders as folder (folder.id)}
+						<li aria-label={folder.name}>
+							<span class="handle" use:dragHandle aria-label="Drag to reorder {folder.name}">
+								<svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true">
+									<path
+										d="M5 3h2v2H5zm4 0h2v2H9zM5 7h2v2H5zm4 0h2v2H9zm-4 4h2v2H5zm4 0h2v2H9z"
+										fill="currentColor"
+									/>
+								</svg>
+							</span>
 							{#if renaming === folder.id}
 								<form method="POST" action="?/renameFolder" class="inline" use:enhance={keepPlace}>
 									<input type="hidden" name="id" value={folder.id} />
@@ -307,9 +357,33 @@
 		display: flex;
 		flex-wrap: wrap;
 		align-items: center;
-		justify-content: space-between;
 		gap: 8px 16px;
 		padding: 12px 16px;
+	}
+	.list li > div:first-of-type,
+	.list li > form {
+		flex: 1;
+		min-width: 0;
+	}
+	.handle {
+		display: grid;
+		place-items: center;
+		width: 32px;
+		height: 32px;
+		margin-left: -8px;
+		border-radius: 8px;
+		color: var(--muted);
+		cursor: grab;
+	}
+	.handle:focus-visible {
+		outline: 3px solid var(--fg);
+		outline-offset: 2px;
+	}
+	.save-status {
+		min-height: 1.5em;
+		margin: 0;
+		color: var(--muted);
+		font-size: 13px;
 	}
 	.list li + li {
 		border-top: 1px solid var(--line);

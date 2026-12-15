@@ -2,14 +2,20 @@ import { and, asc, eq, inArray, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import { requireAlbum } from './albums.ts';
 import { owned, type Context } from './context.ts';
-import { InvalidInputError, NotFoundError, parseInput } from './errors.ts';
-import { nextPhotoPosition, requireFolder } from './folders.ts';
-import { assertSameSet, writePositions } from './ordering.ts';
+import { ConflictError, InvalidInputError, NotFoundError, parseInput } from './errors.ts';
+import { requireFolder } from './folders.ts';
+import { writePositions } from './ordering.ts';
 import { album, photo } from './schema.ts';
 import { queueDeletions } from './housekeeping.ts';
 import { firstPhoto } from './uploads.ts';
 
-const ids = z.array(z.string().regex(/^[0-9a-z]{25}$/)).max(10_000);
+const id = z.string().regex(/^[0-9a-z]{25}$/);
+const ids = z.array(id).max(10_000);
+const placeInput = z.strictObject({
+	photoIds: ids.min(1),
+	folderId: id.nullable(),
+	beforePhotoId: id.nullable()
+});
 
 // Photos are created by uploads (uploads.ts). Unfinished uploads (pending) are left out of
 // everything here.
@@ -29,35 +35,23 @@ export function photoFunctions(ctx: Context, photographerId: string) {
 		},
 
 		/**
-		 * Reorders one group: the photos in `folderId`, or those in no folder when null.
-		 * `photoIds` must be exactly that group's photos.
+		 * Puts photos, in the order given, into a folder (or no folder when null): just before
+		 * `beforePhotoId`, or at the end when that is null. One call covers reordering within a
+		 * group, moving between groups and moving several photos at once.
+		 *
+		 * The place is given relative to another photo rather than as a full list, so it cannot
+		 * undo changes made meanwhile elsewhere. If `beforePhotoId` is no longer in that group,
+		 * it raises ConflictError 'stale_position' and the caller should reload.
 		 */
-		async reorder(albumId: string, folderId: string | null, photoIds: string[]) {
-			const list = parseInput(ids, photoIds);
-			await db.transaction(async (tx) => {
-				await requireAlbum(tx, photographerId, albumId);
-				if (folderId) {
-					const f = await requireFolder(tx, photographerId, folderId);
-					if (f.albumId !== albumId) throw new NotFoundError('Folder');
-				}
-				const scope = and(owned(photo, photographerId), eq(photo.albumId, albumId), ready);
-				const current = await tx
-					.select({ id: photo.id })
-					.from(photo)
-					.where(and(scope, folderId ? eq(photo.folderId, folderId) : isNull(photo.folderId)));
-				assertSameSet(
-					current.map((r) => r.id),
-					list,
-					'photos'
-				);
-				await writePositions(tx, photo, list, scope);
-			});
-		},
-
-		/** Moves photos (in the given order) to the end of a folder, or out of folders. */
-		async move(albumId: string, photoIds: string[], folderId: string | null) {
-			const list = parseInput(ids.min(1), photoIds);
+		async place(
+			albumId: string,
+			input: { photoIds: string[]; folderId: string | null; beforePhotoId: string | null }
+		) {
+			const { photoIds: list, folderId, beforePhotoId } = parseInput(placeInput, input);
 			if (new Set(list).size !== list.length) throw new InvalidInputError('Duplicate photos');
+			if (beforePhotoId && list.includes(beforePhotoId)) {
+				throw new InvalidInputError('A photo cannot be placed before itself');
+			}
 			await db.transaction(async (tx) => {
 				await requireAlbum(tx, photographerId, albumId);
 				if (folderId) {
@@ -65,18 +59,34 @@ export function photoFunctions(ctx: Context, photographerId: string) {
 					if (f.albumId !== albumId) throw new NotFoundError('Folder');
 				}
 				const scope = and(owned(photo, photographerId), eq(photo.albumId, albumId), ready);
+				const lookup = beforePhotoId ? [...list, beforePhotoId] : list;
 				const found = await tx
+					.select({ id: photo.id, folderId: photo.folderId })
+					.from(photo)
+					.where(and(scope, inArray(photo.id, lookup)));
+				if (found.length !== lookup.length) throw new NotFoundError('Photo');
+				const anchor = found.find((r) => r.id === beforePhotoId);
+				if (anchor && anchor.folderId !== folderId) {
+					throw new ConflictError('stale_position', 'That photo has moved to another folder');
+				}
+
+				const inGroup = folderId ? eq(photo.folderId, folderId) : isNull(photo.folderId);
+				const group = await tx
 					.select({ id: photo.id })
 					.from(photo)
-					.where(and(scope, inArray(photo.id, list)));
-				if (found.length !== list.length) throw new NotFoundError('Photo');
+					.where(and(scope, inGroup))
+					.orderBy(asc(photo.position), asc(photo.id));
+				const moving = new Set(list);
+				const rest = group.map((r) => r.id).filter((id) => !moving.has(id));
+				const at = anchor ? rest.indexOf(anchor.id) : rest.length;
+				const order = [...rest.slice(0, at), ...list, ...rest.slice(at)];
 
-				const start = await nextPhotoPosition(tx, photographerId, albumId, folderId);
 				await tx
 					.update(photo)
 					.set({ folderId })
 					.where(and(scope, inArray(photo.id, list)));
-				await writePositions(tx, photo, list, scope, start);
+				// Groups the photos left keep their order; their gaps in position are harmless.
+				await writePositions(tx, photo, order, scope);
 			});
 		},
 

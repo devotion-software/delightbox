@@ -448,6 +448,55 @@ const UPLOAD_PATHS = {
 			responses: { 204: { description: 'Deleted' }, 404: notFound }
 		}
 	},
+	'/api/v1/albums/{id}/photos/place': {
+		parameters: [idParam('id')],
+		post: {
+			tags: ['Photos'],
+			summary:
+				'Put photos, in the order given, into a folder (null: no folder), just before another photo or at the end',
+			description:
+				'Covers reordering, moving between folders and moving several photos. If beforePhotoId is no longer in that folder (changed elsewhere), the answer is 409 stale_position: reload and try again.',
+			requestBody: body({
+				type: 'object',
+				required: ['photoIds', 'folderId', 'beforePhotoId'],
+				properties: {
+					photoIds: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 2000 },
+					folderId: { type: ['string', 'null'] },
+					beforePhotoId: { type: ['string', 'null'], description: 'null: at the end' }
+				}
+			}),
+			responses: {
+				204: { description: 'Placed' },
+				400: invalid,
+				404: notFound,
+				409: error('stale_position: the photo to place before has moved')
+			}
+		}
+	},
+	'/api/v1/albums/{id}/folders/order': {
+		parameters: [idParam('id')],
+		put: {
+			tags: ['Folders'],
+			summary: "Set the order of the album's folders",
+			requestBody: body({
+				type: 'object',
+				required: ['folderIds'],
+				properties: {
+					folderIds: {
+						type: 'array',
+						items: { type: 'string' },
+						description: 'Every folder in the album, once each, in the new order'
+					}
+				}
+			}),
+			responses: {
+				204: { description: 'Reordered' },
+				400: invalid,
+				404: notFound,
+				409: error('stale_order: the list is not exactly the current folders (reload)')
+			}
+		}
+	},
 	'/api/v1/albums/{id}/cover': {
 		parameters: [idParam('id')],
 		put: {
