@@ -93,6 +93,20 @@ export const inputs = {
 	design: z.record(z.string(), z.unknown()),
 	preset: z.strictObject({ name: z.string(), design: z.record(z.string(), z.unknown()) }),
 	presetName: z.strictObject({ name: z.string() }),
+	/** Checked in full by the data layer (photographer.ts). */
+	branding: z.strictObject({
+		businessName: z.string().optional(),
+		slug: z.string().optional(),
+		brandColour: z.string().nullable().optional()
+	}),
+	emailWording: z.strictObject({ subject: z.string(), message: z.string() }),
+	sendGallery: z.strictObject({
+		recipients: z.array(z.string().max(254)).min(1).max(50),
+		subject: z.string().max(200).optional(),
+		message: z.string().max(5000).optional(),
+		/** Invite-link albums: make a new link to put in the email (the old one stops working). */
+		newInviteLink: z.boolean().optional()
+	}),
 	/** Checked in full by the data layer (access.ts). */
 	access: z.strictObject({
 		mode: z.string(),

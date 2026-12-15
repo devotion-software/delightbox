@@ -16,7 +16,7 @@
 		gallery: {
 			title: string;
 			shootDate: string | null;
-			studio: { name: string };
+			studio: { name: string; logo?: { url: string; width: number; height: number } | null };
 			cover: { previewUrl: string; focalX: number; focalY: number } | null;
 			folders: { id: string; name: string }[];
 		};
@@ -61,7 +61,10 @@
 	);
 	const sideBlocks = $derived(side ? order.filter((t) => SIDE.includes(t)) : []);
 	// The studio name sits on the cover when the title does and the cover comes first.
-	const studioOnCover = $derived(titleOnCover && !side && mainBlocks[0] === 'cover');
+	// A logo always sits in the header, so it is never placed over a photo.
+	const studioOnCover = $derived(
+		titleOnCover && !side && mainBlocks[0] === 'cover' && !gallery.studio.logo
+	);
 
 	const date = $derived(
 		design.showDate && gallery.shootDate
@@ -190,10 +193,25 @@
 	<!-- Buttons: download, favourites and prints arrive with those features (Phase 2 and 5). -->
 {/snippet}
 
+{#snippet studio()}
+	{#if gallery.studio.logo}
+		<p class="studio logo">
+			<img
+				src={gallery.studio.logo.url}
+				width={gallery.studio.logo.width}
+				height={gallery.studio.logo.height}
+				alt={gallery.studio.name}
+			/>
+		</p>
+	{:else}
+		<p class="studio">{gallery.studio.name}</p>
+	{/if}
+{/snippet}
+
 <div class="gallery" class:side style={vars} style:--g-justify={justify} bind:this={root}>
 	{#if side}
 		<aside>
-			<p class="studio">{gallery.studio.name}</p>
+			{@render studio()}
 			{#each sideBlocks as type (type)}{@render block(type)}{/each}
 		</aside>
 		<main>
@@ -201,7 +219,7 @@
 		</main>
 	{:else}
 		{#if !studioOnCover}
-			<header><p class="studio">{gallery.studio.name}</p></header>
+			<header>{@render studio()}</header>
 		{/if}
 		<main>
 			{#each mainBlocks as type (type)}{@render block(type)}{/each}
@@ -232,6 +250,21 @@
 		font-weight: 600;
 		letter-spacing: 0.16em;
 		text-transform: uppercase;
+	}
+	.logo {
+		display: flex;
+		justify-content: var(--g-justify, center);
+		line-height: 0;
+	}
+	.logo img {
+		width: auto;
+		max-width: min(200px, 60vw);
+		height: auto;
+		max-height: 48px;
+		object-fit: contain;
+	}
+	aside .logo img {
+		max-height: 72px;
 	}
 	main {
 		display: flex;

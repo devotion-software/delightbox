@@ -323,6 +323,31 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 
+	// Branding and gallery emails (step 14)
+	{
+		fn: 'photographer.setLogo',
+		does: "points B's logo at A's stored file",
+		call: (d) =>
+			d.photographer.setLogo({
+				key: `${a.id}/brand/logo-${'a'.repeat(16)}.webp`,
+				width: 100,
+				height: 50
+			}),
+		error: InvalidInputError
+	},
+	{
+		fn: 'galleryEmails.record',
+		does: "records a send on A's album",
+		call: (d) => d.galleryEmails.record(a.albumId, [{ email: 'x@example.com', outboxId: a.id }]),
+		error: NotFoundError
+	},
+	{
+		fn: 'galleryEmails.list',
+		does: 'reads who A emailed',
+		call: (d) => d.galleryEmails.list(a.albumId),
+		error: NotFoundError
+	},
+
 	// Purge
 	{
 		fn: 'purge.album',
@@ -347,6 +372,10 @@ const SCOPED_WITHOUT_IDS = [
 	'albums.storedBytes',
 	'presets.list',
 	'presets.create',
+	'photographer.removeLogo',
+	'photographer.emailWording',
+	'photographer.setEmailWording',
+	'galleryEmails.countSince',
 	'purge.account'
 ];
 
@@ -414,7 +443,10 @@ describe('isolation between photographers', () => {
 		const bData = env.data.forPhotographer(b.id);
 		expect((await bData.photographer.get()).id).toBe(b.id);
 		await bData.photographer.update({ businessName: 'Beta Renamed', brandColour: '#123456' });
+		await bData.photographer.setEmailWording({ subject: 'B', message: 'B' });
+		await bData.photographer.removeLogo();
 		expect(await snapshot(env.db, a.id)).toEqual(before);
+		expect((await env.data.forPhotographer(a.id).photographer.emailWording()).custom).toBe(false);
 	});
 
 	it('creating as B never adds rows to A', async () => {

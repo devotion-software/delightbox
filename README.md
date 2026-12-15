@@ -72,7 +72,9 @@ layouts; `src/lib/components/gallery/` draws a gallery from a design. See `docs/
 (step 11). The editor (`src/routes/(editor)/`, `src/lib/components/editor/`) changes a design
 with a live preview and publishes the album (step 12). Who can open a gallery (PIN, password,
 named emails, private link) and client sessions are in `src/lib/server/gallery-access.ts` and
-`client-unlock.ts` (step 13).
+`client-unlock.ts` (step 13). Branding (`branding.ts`, `logo.ts`, the `/account/branding`
+page and the public logo route `src/routes/brand`) and emailing gallery links
+(`gallery-mail.ts`) are step 14.
 
 ## Arranging
 

@@ -163,6 +163,30 @@ export function createStorage(config: StorageConfig) {
 			}
 		},
 
+		/** Stores a small file the server already holds in memory (logos). */
+		async put(key: string, body: Uint8Array, contentType: string) {
+			await client.send(
+				new PutObjectCommand({ Bucket, Key: key, Body: body, ContentType: contentType })
+			);
+		},
+
+		/** A whole stored file as a stream, or null if it is not there. */
+		async get(key: string) {
+			try {
+				const res = await client.send(new GetObjectCommand({ Bucket, Key: key }));
+				if (!res.Body) return null;
+				return {
+					body: res.Body.transformToWebStream(),
+					contentType: res.ContentType ?? 'application/octet-stream',
+					size: res.ContentLength ?? null,
+					etag: res.ETag ?? null
+				};
+			} catch (error) {
+				if ((error as { name?: string }).name === 'NoSuchKey') return null;
+				throw error;
+			}
+		},
+
 		/** Size and type of a stored file, or null if it is not there. */
 		describe: (key: string) => head(Bucket, key),
 

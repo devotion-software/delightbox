@@ -7,6 +7,7 @@
 	import { Saver } from '#lib/arrange/saver.svelte.ts';
 	import Button from '#lib/components/admin/Button.svelte';
 	import Dialog from '#lib/components/admin/Dialog.svelte';
+	import SendDialog from '#lib/components/admin/SendDialog.svelte';
 	import Field from '#lib/components/admin/Field.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
 	import PhotoGrid from '#lib/components/admin/PhotoGrid.svelte';
@@ -20,6 +21,11 @@
 	let deleteFolderOpen = $state(false);
 	let deleteAlbumOpen = $state(false);
 	let unpublishOpen = $state(false);
+	let sendOpen = $state(false);
+	let sentNotice = $state('');
+	const SENT_STATUS = { queued: 'Waiting to send', sent: 'Sent', failed: 'Not delivered' } as const;
+	const shortDate = (iso: string) =>
+		new Date(iso).toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
 
 	const ACCESS_NAMES = {
 		share_link: 'Anyone with the link can open it',
@@ -246,6 +252,24 @@
 				<p class="muted">Published. {ACCESS_NAMES[data.album.accessMode]}.</p>
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a path built on the server -->
 				<a href={data.galleryPath} target="_blank" rel="noopener">Open gallery</a>
+				<Button variant="primary" onclick={() => (sendOpen = true)}>Send by email</Button>
+				{#if sentNotice}<p role="status">{sentNotice}</p>{/if}
+				{#if data.sending.sent.length}
+					<details class="sent">
+						<summary>
+							Sent to {data.sending.sent.length}
+							{data.sending.sent.length === 1 ? 'person' : 'people'}
+						</summary>
+						<ul>
+							{#each data.sending.sent as s (s.id)}
+								<li>
+									<span class="email">{s.email}</span>
+									<span class="muted">{SENT_STATUS[s.status]} · {shortDate(s.createdAt)}</span>
+								</li>
+							{/each}
+						</ul>
+					</details>
+				{/if}
 				<Button onclick={() => (unpublishOpen = true)}>Unpublish</Button>
 			{:else}
 				<p class="muted">This album is a draft: its gallery address opens nothing yet.</p>
@@ -290,6 +314,16 @@
 		</form>
 	{/snippet}
 </Dialog>
+
+<SendDialog
+	albumId={data.album.id}
+	bind:open={sendOpen}
+	info={data.sending}
+	onsent={async (n) => {
+		sentNotice = `Sending to ${n} ${n === 1 ? 'person' : 'people'}.`;
+		await invalidateAll();
+	}}
+/>
 
 <Dialog bind:open={unpublishOpen} title="Unpublish {data.album.title}?">
 	{#snippet children(close)}
@@ -339,6 +373,22 @@
 		justify-content: space-between;
 		gap: 16px;
 		margin-bottom: 32px;
+	}
+	.sent summary {
+		cursor: pointer;
+	}
+	.sent ul {
+		margin: 8px 0 0;
+		padding: 0;
+		list-style: none;
+		display: grid;
+		gap: 6px;
+	}
+	.sent li {
+		display: grid;
+	}
+	.sent .email {
+		overflow-wrap: anywhere;
 	}
 	.design {
 		display: inline-flex;

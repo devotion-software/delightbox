@@ -5,14 +5,24 @@
 	// Step 3: background, text and accent, with quick colour sets from the mockups and a
 	// warning when text or buttons would be hard to read.
 
-	let { design = $bindable() }: { design: GalleryDesign } = $props();
+	let {
+		design = $bindable(),
+		brandColour = null
+	}: { design: GalleryDesign; brandColour?: string | null } = $props();
 
-	const SETS = [
+	const BASE_SETS = [
 		{ name: 'Paper', background: '#ffffff', text: '#161616' },
 		{ name: 'Graphite', background: '#121212', text: '#f2f2f0' },
 		{ name: 'Sand', background: '#f3eee6', text: '#2a241d' },
 		{ name: 'Sage', background: '#eef1ec', text: '#1f2a22' }
 	];
+	// "Your brand": white with the studio's colour for buttons (from the branding page).
+	const SETS = $derived(
+		(brandColour
+			? [{ name: 'Your brand', background: '#ffffff', text: '#161616', accent: brandColour }]
+			: []
+		).concat(BASE_SETS.map((s) => ({ ...s, accent: s.text })))
+	);
 	const ROWS = [
 		{ key: 'background', label: 'Background' },
 		{ key: 'text', label: 'Text' },
@@ -37,9 +47,9 @@
 			<button
 				type="button"
 				onclick={() =>
-					(design.colors = { background: set.background, text: set.text, accent: set.text })}
+					(design.colors = { background: set.background, text: set.text, accent: set.accent })}
 			>
-				<span class="dot" style:background={set.background} style:border-color={set.text}></span>
+				<span class="dot" style:background={set.background} style:border-color={set.accent}></span>
 				{set.name}
 			</button>
 		{/each}

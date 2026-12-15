@@ -2,6 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { forPhotographer, NotFoundError } from '#lib/server/data/index.ts';
 import { attempt, optionalDate, text } from '#lib/server/form.ts';
 import { galleryPath } from '#lib/server/gallery-access.ts';
+import { sendDialogData } from '#lib/server/gallery-mail.ts';
 import { ownerPhotos } from '#lib/server/served-photos.ts';
 import { deleteSoon } from '#lib/server/jobs/index.ts';
 import { storage } from '#lib/server/storage/index.ts';
@@ -23,12 +24,13 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const data = forPhotographer(locals.photographerId!);
 	return orNotFound(async () => {
 		const album = await data.albums.get(params.id);
-		const [me, albums, folders, photos, pending] = await Promise.all([
+		const [me, albums, folders, photos, pending, sending] = await Promise.all([
 			data.photographer.get(),
 			data.albums.list(),
 			data.folders.list(album.id),
 			ownerPhotos(data, album.id),
-			data.uploads.listPending(album.id)
+			data.uploads.listPending(album.id),
+			sendDialogData(data, album.id)
 		]);
 		const withTotals = albums.find((a) => a.id === album.id) ?? album;
 		return {
@@ -36,6 +38,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			folders: folders.map(folderView),
 			photos: photos.photos,
 			pendingUploads: pending.map(pendingUploadView),
+			sending,
 			// Only once published: until then the address opens nothing.
 			galleryPath:
 				album.status === 'published' ? galleryPath(me.slug, album.slug, album.urlKey) : null

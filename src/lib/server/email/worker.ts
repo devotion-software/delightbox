@@ -21,6 +21,22 @@ export type EmailWorkerOptions = {
 	log?: (message: string) => void;
 };
 
+/**
+ * "North Light via Delightbox <hello@delightbox.app>" from the app's own From address. The
+ * photographer's name is stripped of anything that could break the header.
+ */
+export function senderFor(appFrom: string, name: string) {
+	const m = /^\s*"?(.*?)"?\s*<([^>]+)>\s*$/.exec(appFrom);
+	const [appName, address] = m ? [m[1] || 'Delightbox', m[2]] : ['Delightbox', appFrom.trim()];
+	const clean = name
+		.replace(/[\r\n\t]/g, ' ')
+		.replace(/["<>\\]/g, '')
+		.replace(/\s+/g, ' ')
+		.trim()
+		.slice(0, 80);
+	return clean ? `"${clean} via ${appName}" <${address}>` : appFrom;
+}
+
 export function createEmailWorker(o: EmailWorkerOptions) {
 	const log = o.log ?? ((m: string) => console.log(`[email] ${m}`));
 
@@ -31,7 +47,8 @@ export function createEmailWorker(o: EmailWorkerOptions) {
 			return;
 		}
 		const result = await o.sender.send({
-			from: o.from,
+			from: job.fromName ? senderFor(o.from, job.fromName) : o.from,
+			...(job.replyTo ? { replyTo: job.replyTo } : {}),
 			to: job.toAddress,
 			subject: job.subject,
 			html: job.html,

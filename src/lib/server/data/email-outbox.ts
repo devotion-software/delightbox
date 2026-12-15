@@ -13,6 +13,10 @@ export type OutboxMessage = {
 	/** For emails carrying a secret: wipe the body after sending, or at this time if unsent. */
 	wipeAt?: Date;
 	photographerId?: string;
+	/** Sent as "{fromName} via {app}" (gallery emails). */
+	fromName?: string;
+	/** Replies go here (the photographer), not to the app's address. */
+	replyTo?: string;
 };
 
 export type ClaimedEmail = typeof emailOutbox.$inferSelect;
@@ -43,6 +47,8 @@ export function emailOutboxFunctions(ctx: Context) {
 				text: m.text,
 				wipeAt: m.wipeAt ?? null,
 				photographerId: m.photographerId ?? null,
+				fromName: m.fromName ?? null,
+				replyTo: m.replyTo ?? null,
 				nextAttemptAt: ctx.now()
 			});
 			return id;

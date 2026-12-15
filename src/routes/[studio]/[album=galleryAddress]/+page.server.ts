@@ -1,4 +1,6 @@
 import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
+import { textOn } from '#lib/design/colour.ts';
+import { logoView } from '#lib/server/branding.ts';
 import {
 	requestCode,
 	unlockWithSecret,
@@ -25,6 +27,12 @@ export const load: PageServerLoad = async (event) => {
 		return {
 			locked: access.mode,
 			studio: access.gallery.businessName,
+			// Branding only: nothing about the album until it is unlocked.
+			brand: {
+				logo: logoView(access.gallery),
+				colour: access.gallery.brandColour,
+				onColour: textOn(access.gallery.brandColour ?? '#161616')
+			},
 			gallery: null,
 			photos: null,
 			phone: false
@@ -41,6 +49,7 @@ export const load: PageServerLoad = async (event) => {
 	return {
 		locked: null,
 		studio: gallery.studio.name,
+		brand: null,
 		gallery,
 		photos: await allClientPhotos(access.gallery),
 		phone

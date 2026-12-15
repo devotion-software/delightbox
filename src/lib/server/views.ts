@@ -1,3 +1,4 @@
+import { logoView } from './branding.ts';
 import { galleryPath, type Gallery } from './gallery-access.ts';
 import { RESTORE_WINDOW_DAYS } from './data/context.ts';
 import type { PhotographerData } from './data/layer.ts';
@@ -125,7 +126,12 @@ export function galleryView(
 		path: galleryPath(g.studioSlug, g.slug, urlKey),
 		title: g.title,
 		shootDate: g.shootDate,
-		studio: { name: g.businessName, slug: g.studioSlug, brandColour: g.brandColour },
+		studio: {
+			name: g.businessName,
+			slug: g.studioSlug,
+			brandColour: g.brandColour,
+			logo: logoView(g)
+		},
 		design: g.design,
 		cover: extra.cover && {
 			photoId: g.coverPhotoId,

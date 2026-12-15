@@ -11,6 +11,7 @@ export const RESERVED_SLUGS = new Set([
 	'auth',
 	'billing',
 	'blog',
+	'brand', // public logos: /brand/{photographer}/{file}
 	'dashboard',
 	'docs',
 	'download',

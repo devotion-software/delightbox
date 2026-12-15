@@ -5,8 +5,14 @@
 	let {
 		title,
 		open = $bindable(false),
+		wide = false,
 		children
-	}: { title: string; open?: boolean; children: Snippet<[close: () => void]> } = $props();
+	}: {
+		title: string;
+		open?: boolean;
+		wide?: boolean;
+		children: Snippet<[close: () => void]>;
+	} = $props();
 	let dialog = $state<HTMLDialogElement>();
 	const headingId = $props.id();
 
@@ -19,7 +25,7 @@
 	const close = () => (open = false);
 </script>
 
-<dialog bind:this={dialog} aria-labelledby={headingId} closedby="any" onclose={close}>
+<dialog bind:this={dialog} class:wide aria-labelledby={headingId} closedby="any" onclose={close}>
 	<h2 id={headingId}>{title}</h2>
 	{@render children(close)}
 </dialog>
@@ -32,6 +38,9 @@
 		border-radius: 16px;
 		background: var(--bg);
 		color: var(--fg);
+	}
+	dialog.wide {
+		width: min(880px, calc(100vw - 32px));
 	}
 	dialog::backdrop {
 		background: rgb(0 0 0 / 0.45);

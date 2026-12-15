@@ -1,0 +1,141 @@
+import { eq } from 'drizzle-orm';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { ConflictError, InvalidInputError } from './errors.ts';
+import { DEFAULT_EMAIL_SUBJECT } from './photographer.ts';
+import { emailOutbox, photographer, storageDeletion } from './schema.ts';
+import { makeAccount, testDataLayer } from './test-fixtures.ts';
+
+// Branding and gallery emails (step 14).
+
+const env = testDataLayer();
+afterAll(() => env.pool.end());
+
+let a: Awaited<ReturnType<typeof makeAccount>>;
+let b: Awaited<ReturnType<typeof makeAccount>>;
+beforeAll(async () => {
+	a = await makeAccount(env, 'Brand Studio');
+	b = await makeAccount(env, 'Other Studio');
+});
+
+const logoKey = (id: string, n: string) => `${id}/brand/logo-${n.repeat(16)}.webp`;
+const queued = async (key: string) =>
+	(await env.db.select().from(storageDeletion).where(eq(storageDeletion.objectKey, key))).length;
+
+describe('studio details', () => {
+	it('changes the address, lower-cased, refusing reserved, malformed and taken ones', async () => {
+		const p = a.me.photographer;
+		await p.update({ slug: 'North-Light-Photos' });
+		expect((await p.get()).slug).toBe('north-light-photos');
+		for (const slug of [
+			'api',
+			'brand',
+			'i',
+			'ab',
+			'two--dashes',
+			'-start',
+			'spaces here',
+			'x'.repeat(51)
+		])
+			await expect(p.update({ slug }), slug).rejects.toThrow(InvalidInputError);
+		const other = (await b.me.photographer.get()).slug;
+		await expect(p.update({ slug: other })).rejects.toThrow(ConflictError);
+		expect((await p.get()).slug).toBe('north-light-photos');
+	});
+
+	it('stores brand colours lower-cased; null removes it', async () => {
+		await a.me.photographer.update({ brandColour: '#AABBCC' });
+		expect((await a.me.photographer.get()).brandColour).toBe('#aabbcc');
+		await a.me.photographer.update({ brandColour: null });
+		expect((await a.me.photographer.get()).brandColour).toBeNull();
+	});
+});
+
+describe('logo', () => {
+	it('replacing a logo queues the old file for deletion; removing queues the current one', async () => {
+		const p = a.me.photographer;
+		await p.setLogo({ key: logoKey(a.id, 'a'), width: 800, height: 400 });
+		expect(await env.data.isCurrentLogo(logoKey(a.id, 'a'))).toBe(true);
+		await p.setLogo({ key: logoKey(a.id, 'b'), width: 600, height: 200 });
+		expect(await queued(logoKey(a.id, 'a'))).toBe(1);
+		expect(await env.data.isCurrentLogo(logoKey(a.id, 'a'))).toBe(false);
+		expect(await p.get()).toMatchObject({
+			logoKey: logoKey(a.id, 'b'),
+			logoWidth: 600,
+			logoHeight: 200
+		});
+
+		await p.removeLogo();
+		expect(await queued(logoKey(a.id, 'b'))).toBe(1);
+		expect(await p.get()).toMatchObject({ logoKey: null, logoWidth: null, logoHeight: null });
+		expect(await env.data.isCurrentLogo(logoKey(a.id, 'b'))).toBe(false);
+	});
+
+	it('refuses keys outside the brand folder and odd sizes', async () => {
+		const p = a.me.photographer;
+		for (const input of [
+			{ key: `${a.id}/${a.albumId}/x/original.jpg`, width: 100, height: 100 },
+			{ key: `${a.id}/brand/logo-${'c'.repeat(16)}.svg`, width: 100, height: 100 },
+			{ key: logoKey(a.id, 'c'), width: 8, height: 100 }
+		])
+			await expect(p.setLogo(input)).rejects.toThrow(InvalidInputError);
+	});
+
+	it('account deletion queues the logo', async () => {
+		const c = await makeAccount(env, 'Gone Studio');
+		await c.me.photographer.setLogo({ key: logoKey(c.id, 'd'), width: 100, height: 100 });
+		const keys = await c.me.purge.account();
+		expect(keys).toContain(logoKey(c.id, 'd'));
+		expect(await queued(logoKey(c.id, 'd'))).toBe(1);
+	});
+});
+
+describe('email wording', () => {
+	it('defaults, saves, refuses blanks, and resets', async () => {
+		const p = a.me.photographer;
+		expect(await p.emailWording()).toMatchObject({ subject: DEFAULT_EMAIL_SUBJECT, custom: false });
+		await p.setEmailWording({ subject: '  {album} is ready ', message: 'Hello\n\n{studio}' });
+		expect(await p.emailWording()).toEqual({
+			subject: '{album} is ready',
+			message: 'Hello\n\n{studio}',
+			custom: true
+		});
+		await expect(p.setEmailWording({ subject: ' ', message: 'x' })).rejects.toThrow(
+			InvalidInputError
+		);
+		await p.setEmailWording(null);
+		expect((await p.emailWording()).custom).toBe(false);
+		const [row] = await env.db.select().from(photographer).where(eq(photographer.id, a.id));
+		expect(row.emailSubject).toBeNull();
+	});
+});
+
+describe('sent gallery emails', () => {
+	it('lists sends with their delivery status and counts them for the daily cap', async () => {
+		const since = new Date(env.clock.now.getTime() - 1000);
+		const outboxId = await env.data.emailOutbox.enqueue({
+			kind: 'gallery_link',
+			priority: 1,
+			to: 'ada@example.com',
+			subject: 's',
+			html: 'h',
+			text: 't',
+			photographerId: a.id,
+			fromName: 'Brand Studio',
+			replyTo: 'owner@example.com'
+		});
+		const [stored] = await env.db.select().from(emailOutbox).where(eq(emailOutbox.id, outboxId));
+		expect(stored).toMatchObject({ fromName: 'Brand Studio', replyTo: 'owner@example.com' });
+
+		await a.me.galleryEmails.record(a.albumId, [
+			{ email: 'ada@example.com', outboxId },
+			{ email: 'old@example.com', outboxId: 'gone'.padEnd(25, '0') }
+		]);
+		const list = await a.me.galleryEmails.list(a.albumId);
+		expect(list.map((r) => [r.email, r.status]).sort()).toEqual([
+			['ada@example.com', 'queued'],
+			['old@example.com', 'sent']
+		]);
+		expect(await a.me.galleryEmails.countSince(since)).toBe(2);
+		expect(await b.me.galleryEmails.countSince(since)).toBe(0);
+	});
+});

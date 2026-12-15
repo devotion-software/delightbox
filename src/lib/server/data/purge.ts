@@ -59,6 +59,14 @@ export function purgeFunctions(ctx: Context, photographerId: string) {
 			return db.transaction(async (tx) => {
 				const photos = owned(photo, photographerId);
 				const keys = await queuePhotoFiles(tx, ctx.now(), and(photos));
+				const [me] = await tx
+					.select({ logoKey: photographer.logoKey })
+					.from(photographer)
+					.where(eq(photographer.id, photographerId));
+				if (me?.logoKey) {
+					await queueDeletions(tx, ctx.now(), [{ key: me.logoKey }]);
+					keys.push(me.logoKey);
+				}
 				await tx.delete(photo).where(photos);
 				const [result] = await tx.delete(photographer).where(eq(photographer.id, photographerId));
 				if (result.affectedRows === 0) throw new NotFoundError('Photographer');

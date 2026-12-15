@@ -1,3 +1,4 @@
+import { logoView } from './branding.ts';
 import type { PhotographerData } from './data/index.ts';
 import { ownerPhotos } from './served-photos.ts';
 
@@ -18,7 +19,7 @@ export async function previewData(data: PhotographerData, albumId: string) {
 		gallery: {
 			title: album.title,
 			shootDate: album.shootDate,
-			studio: { name: me.businessName },
+			studio: { name: me.businessName, logo: logoView(me) },
 			cover: coverPhoto
 				? {
 						previewUrl: coverPhoto.previewUrl,

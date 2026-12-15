@@ -20,6 +20,7 @@ export function resendSender(apiKey: string): EmailSender {
 					{
 						from: email.from,
 						to: email.to,
+						...(email.replyTo ? { replyTo: email.replyTo } : {}),
 						subject: email.subject,
 						html: email.html,
 						text: email.text

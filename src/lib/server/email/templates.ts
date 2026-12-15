@@ -1,5 +1,8 @@
+import { textOn } from '../../design/colour.ts';
+import { paragraphs } from '../../email/wording.ts';
+
 // Email templates. Every value is escaped; templates are plain functions, not user HTML
-// (CLAUDE.md rule 5). Photographers' editable wording arrives in step 14.
+// (CLAUDE.md rule 5). Photographers' own wording is plain text (src/lib/email/wording.ts).
 
 const ESCAPES: Record<string, string> = {
 	'&': '&amp;',
@@ -36,17 +39,53 @@ export function signinCodeEmail(input: { appName: string; code: string; minutes:
 	};
 }
 
-/** A code for a client invited to a gallery (step 13). No account: the code is the way in. */
+/** How a studio's emails look (step 14): logo or name at the top, buttons in its colour. */
+export type Brand = {
+	name: string;
+	/** Absolute address of the logo, or null to show the name. */
+	logo: { url: string; width: number; height: number } | null;
+	colour: string | null;
+};
+
+const LOGO_BOX = { width: 200, height: 64 };
+
+function brandHeader(brand: Brand) {
+	if (!brand.logo)
+		return `<p style="margin:0 0 24px;font-size:12px;font-weight:600;letter-spacing:2px;text-transform:uppercase">${escapeHtml(brand.name)}</p>`;
+	const scale = Math.min(1, LOGO_BOX.width / brand.logo.width, LOGO_BOX.height / brand.logo.height);
+	const w = Math.round(brand.logo.width * scale);
+	const h = Math.round(brand.logo.height * scale);
+	return `<p style="margin:0 0 24px"><img src="${escapeHtml(brand.logo.url)}" width="${w}" height="${h}" alt="${escapeHtml(brand.name)}" style="display:block;border:0"></p>`;
+}
+
+/** The shared layout with the studio's branding. `bodyHtml` must already be escaped. */
+export function brandedLayout(brand: Brand, heading: string, bodyHtml: string): string {
+	return `<!doctype html><html><body style="margin:0;padding:32px 16px;background:#f3f3f1;font-family:Inter,Arial,sans-serif;color:#161616">
+<div style="max-width:520px;margin:0 auto;background:#ffffff;border-radius:12px;padding:32px">
+${brandHeader(brand)}<h1 style="margin:0 0 16px;font-size:22px;font-weight:600">${escapeHtml(heading)}</h1>
+${bodyHtml}
+</div></body></html>`;
+}
+
+/** A button in the brand colour, with whichever text colour reads on it. */
+export function brandButton(brand: Brand, href: string, label: string) {
+	const bg = brand.colour ?? '#161616';
+	return `<p style="margin:24px 0"><a href="${escapeHtml(href)}" style="display:inline-block;padding:14px 28px;border-radius:999px;background:${bg};color:${textOn(bg)};font-weight:600;text-decoration:none">${escapeHtml(label)}</a></p>`;
+}
+
+/** A code for a client invited to a gallery (step 13), in the studio's branding. */
 export function clientCodeEmail(input: {
+	brand: Brand;
 	studio: string;
 	album: string;
 	code: string;
 	minutes: number;
 }): RenderedEmail {
-	const { studio, album, code, minutes } = input;
+	const { brand, studio, album, code, minutes } = input;
 	return {
 		subject: `${code} is your code for ${album}`,
-		html: layout(
+		html: brandedLayout(
+			brand,
 			`Your code for ${album}`,
 			`<p style="margin:0 0 16px">${escapeHtml(studio)} shared this gallery with you. Enter this code to open it. It works for ${minutes} minutes.</p>
 <p style="margin:0 0 16px;font-size:32px;font-weight:600;letter-spacing:6px;font-family:ui-monospace,Menlo,monospace">${escapeHtml(code)}</p>
@@ -54,6 +93,38 @@ export function clientCodeEmail(input: {
 		),
 		text: `Your code for ${album} is ${code}\n\n${studio} shared this gallery with you. The code works for ${minutes} minutes. If you did not ask for this, you can ignore this email.`
 	};
+}
+
+/** A gallery link sent by a photographer (step 14). */
+export function galleryLinkEmail(input: {
+	brand: Brand;
+	subject: string;
+	message: string;
+	url: string;
+	note: string | null;
+}): RenderedEmail {
+	const { brand, subject, message, url, note } = input;
+	const parts = paragraphs(message);
+	const html = brandedLayout(
+		brand,
+		subject,
+		parts
+			.map(
+				(p) =>
+					`<p style="margin:0 0 16px;line-height:1.5">${escapeHtml(p).replace(/\n/g, '<br>')}</p>`
+			)
+			.join('\n') +
+			brandButton(brand, url, 'Open gallery') +
+			(note ? `<p style="margin:0 0 16px;line-height:1.5">${escapeHtml(note)}</p>` : '') +
+			`<p style="margin:0;color:#6b6b6b;font-size:14px">${escapeHtml(brand.name)} shared this gallery with you. Reply to this email to reach them.</p>`
+	);
+	const text = [
+		...parts,
+		`Open gallery: ${url}`,
+		...(note ? [note] : []),
+		`${brand.name} shared this gallery with you. Reply to this email to reach them.`
+	].join('\n\n');
+	return { subject, html, text };
 }
 
 /** Used by the email tests. */

@@ -388,3 +388,41 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - Photographer API: `GET/PUT /albums/{id}/access`, `GET/POST /albums/{id}/invites`,
   `DELETE /albums/{id}/invites/{inviteId}`, `POST/DELETE /albums/{id}/invite-link`.
 - Housekeeping removes expired sessions and used-up or expired codes every hour.
+
+## Branding and gallery emails (step 14)
+
+- Branding page (`/account/branding`): business name, studio address, brand colour, logo and
+  the default gallery email wording. Everything goes through `GET/PATCH /me/branding`,
+  `PUT/DELETE /me/logo` and `GET/PUT/DELETE /me/email-wording`.
+- Studio address: 3 to 50 characters, lower-case letters, numbers and single dashes; reserved
+  words refused (`brand` and `i` included). A taken address is a 409 (`slug_taken`). Old
+  gallery links redirect, as for any address change.
+- Logos are the one exception to "R2 is private": they are served publicly at
+  `/brand/{photographer}/logo-{random}.{ext}`, so they show in emails. Only the current logo
+  is served (others 404); the address changes with each upload, so it is cached for good.
+  Served with `nosniff` and a CSP that blocks scripts.
+- Logos: PNG, JPEG or WebP only, never SVG (it can carry script). The server reads the type
+  and size from the file's own bytes, whatever it claims to be. Up to 500 KB (adapter-node's
+  request body limit is 512 KB) and 16 to 4000 pixels a side. The web app shrinks logos in
+  the browser to at most 800 × 400 WebP first. Replaced and removed logos are queued for
+  deletion. On dark gallery designs the photographer needs a logo that works there: the page
+  shows it on white and on black. No separate dark logo yet.
+- Where branding shows: galleries (the logo replaces the studio name in the header and side
+  column; the cover keeps the name), locked pages (logo, and the button in the brand colour),
+  gallery emails and client code emails (logo and button colour). The brand colour does not
+  recolour albums: the editor's colour step offers a "Your brand" set.
+- Send by email: from a published album's page or editor step 8. Up to 50 people a send, one
+  email each, from "{Business} via Delightbox" at the app's address, with Reply-To set to
+  the photographer's sign-in email. Subject and message are plain text with `{album}`,
+  `{studio}` and `{date}` filled in.
+- What the email says about access: PINs and passwords are stored hashed so they cannot be
+  included; the email says one is needed. Named-email albums add the recipients to the
+  guest list. Invite-link albums need "make a new link": the old link stops working (the
+  token is hashed, so the existing one cannot be re-sent). Invite-link emails are wiped from
+  the outbox after 7 days so the link is not kept in plain text.
+- At most 200 gallery emails a day per photographer (rolling 24 hours), checked before
+  sending; a send that would pass it is refused (409 `daily_send_limit`). When the app's own
+  email quota is used up, gallery emails wait in the queue and the album page shows them as
+  "Waiting to send".
+- Overlap during a deploy: the new columns are all optional. An old release's worker can
+  send a queued gallery email without the sender name and Reply-To; that window is minutes.

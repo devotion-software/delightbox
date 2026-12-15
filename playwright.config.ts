@@ -17,6 +17,10 @@ export default defineConfig({
 			ORIGIN: E2E.origin,
 			MAILPIT_URL: E2E.mailpitUrl,
 			RESEND_API_KEY: '',
+			// No email quota in browser tests: runs on the same day would otherwise add up and
+			// starve the last tests' sign-in codes. Quotas are covered by unit and database tests.
+			EMAIL_DAILY_LIMIT: '0',
+			EMAIL_MONTHLY_LIMIT: '0',
 			S3_ENDPOINT: E2E.storage.endpoint,
 			S3_REGION: E2E.storage.region,
 			S3_ACCESS_KEY_ID: E2E.storage.accessKeyId,

@@ -32,7 +32,9 @@ export async function findGalleryByKey(ctx: Context, key: string) {
 			studioSlug: photographer.slug,
 			businessName: photographer.businessName,
 			brandColour: photographer.brandColour,
-			logoKey: photographer.logoKey
+			logoKey: photographer.logoKey,
+			logoWidth: photographer.logoWidth,
+			logoHeight: photographer.logoHeight
 		})
 		.from(album)
 		.innerJoin(photographer, eq(photographer.id, album.photographerId))
@@ -40,4 +42,13 @@ export async function findGalleryByKey(ctx: Context, key: string) {
 	if (!row) return null;
 	if (row.expiresAt && row.expiresAt <= ctx.now()) return null;
 	return row;
+}
+
+/** Logos are public (shown in emails opened days later). Only a current logo is served. */
+export async function isCurrentLogo(ctx: Context, key: string) {
+	const [row] = await ctx.db
+		.select({ id: photographer.id })
+		.from(photographer)
+		.where(eq(photographer.logoKey, key));
+	return !!row;
 }

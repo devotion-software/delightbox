@@ -106,6 +106,34 @@ const SCHEMAS = {
 			invites: { type: 'array', items: ref('Invite') }
 		}
 	},
+	Branding: {
+		type: 'object',
+		properties: {
+			businessName: { type: 'string', maxLength: 120 },
+			slug: { type: 'string', description: 'The studio part of gallery addresses' },
+			brandColour: { type: ['string', 'null'], pattern: '^#[0-9a-f]{6}$' },
+			logo: {
+				type: ['object', 'null'],
+				properties: {
+					url: {
+						type: 'string',
+						description: 'Public, cached for good; changes with each new logo'
+					},
+					width: { type: 'integer' },
+					height: { type: 'integer' }
+				}
+			},
+			galleryBase: { type: 'string', format: 'uri' }
+		}
+	},
+	EmailWording: {
+		type: 'object',
+		properties: {
+			subject: { type: 'string', maxLength: 200 },
+			message: { type: 'string', maxLength: 5000 },
+			custom: { type: 'boolean', description: 'false while the default wording is used' }
+		}
+	},
 	DeletedAlbum: {
 		type: 'object',
 		properties: {
@@ -780,6 +808,161 @@ const ACCESS_PATHS = {
 	}
 };
 
+const brandingBody = okWith('Branding', {
+	type: 'object',
+	properties: { branding: ref('Branding') }
+});
+const wordingBody = okWith('Wording', {
+	type: 'object',
+	properties: { wording: ref('EmailWording') }
+});
+
+/** Branding and gallery emails (step 14). */
+const BRANDING_PATHS = {
+	'/api/v1/me/branding': {
+		get: {
+			tags: ['Branding'],
+			summary: 'Business name, studio address, colour and logo',
+			responses: { 200: brandingBody }
+		},
+		patch: {
+			tags: ['Branding'],
+			summary:
+				'Change the business name, studio address (old gallery links redirect) or brand colour (null removes it)',
+			requestBody: body({
+				type: 'object',
+				properties: {
+					businessName: { type: 'string', maxLength: 120 },
+					slug: {
+						type: 'string',
+						pattern: '^[a-z0-9]+(-[a-z0-9]+)*$',
+						minLength: 3,
+						maxLength: 50
+					},
+					brandColour: { type: ['string', 'null'], pattern: '^#[0-9a-fA-F]{6}$' }
+				}
+			}),
+			responses: {
+				200: brandingBody,
+				400: invalid,
+				409: error('slug_taken: another studio uses this address')
+			}
+		}
+	},
+	'/api/v1/me/logo': {
+		put: {
+			tags: ['Branding'],
+			summary:
+				'Upload a logo: the image itself as the body. PNG, JPEG or WebP (never SVG), up to 500 KB, 16 to 4000 pixels a side. The type and size are read from the file.',
+			requestBody: {
+				required: true,
+				content: {
+					'image/png': { schema: { type: 'string', format: 'binary' } },
+					'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+					'image/webp': { schema: { type: 'string', format: 'binary' } }
+				}
+			},
+			responses: {
+				200: brandingBody,
+				413: error('rejected_file with reason too_large'),
+				415: error('unsupported_media_type: the body is not an image type'),
+				422: error('rejected_file, with reason not_an_image or wrong_dimensions')
+			}
+		},
+		delete: {
+			tags: ['Branding'],
+			summary: 'Remove the logo (the business name shows instead)',
+			responses: { 204: { description: 'Removed' } }
+		}
+	},
+	'/api/v1/me/email-wording': {
+		get: {
+			tags: ['Branding'],
+			summary:
+				'The default subject and message for gallery emails. {album}, {studio} and {date} are filled in.',
+			responses: { 200: wordingBody }
+		},
+		put: {
+			tags: ['Branding'],
+			summary: 'Save the wording (plain text; blank lines start paragraphs)',
+			requestBody: body({
+				type: 'object',
+				required: ['subject', 'message'],
+				properties: {
+					subject: { type: 'string', maxLength: 200 },
+					message: { type: 'string', maxLength: 5000 }
+				}
+			}),
+			responses: { 200: wordingBody, 400: invalid }
+		},
+		delete: {
+			tags: ['Branding'],
+			summary: 'Go back to the default wording',
+			responses: { 200: wordingBody }
+		}
+	},
+	'/api/v1/albums/{id}/send': {
+		parameters: [albumId],
+		post: {
+			tags: ['Branding'],
+			summary:
+				'Email the gallery link to up to 50 people, one email each, from "{studio} via Delightbox" with replies to you. 200 gallery emails a day. Invite-only (named emails) albums add the recipients to the guest list. PINs and passwords are never included.',
+			requestBody: body({
+				type: 'object',
+				required: ['recipients'],
+				properties: {
+					recipients: {
+						type: 'array',
+						items: { type: 'string', format: 'email' },
+						minItems: 1,
+						maxItems: 50
+					},
+					subject: { type: 'string', maxLength: 200, description: 'Default: your saved wording' },
+					message: { type: 'string', maxLength: 5000, description: 'Default: your saved wording' },
+					newInviteLink: {
+						type: 'boolean',
+						description:
+							'Required for invite-link albums: makes a new link for the email (the old one stops working)'
+					}
+				}
+			}),
+			responses: {
+				202: okWith('Queued', { type: 'object', properties: { sent: { type: 'integer' } } }),
+				400: invalid,
+				404: notFound,
+				409: error('not_published, invite_link_needed or daily_send_limit (with message)')
+			}
+		}
+	},
+	'/api/v1/albums/{id}/sent': {
+		parameters: [albumId],
+		get: {
+			tags: ['Branding'],
+			summary: 'Who the gallery was emailed to, newest first',
+			responses: {
+				200: okWith('Sent', {
+					type: 'object',
+					properties: {
+						sent: {
+							type: 'array',
+							items: {
+								type: 'object',
+								properties: {
+									id: { type: 'string' },
+									email: { type: 'string' },
+									status: { type: 'string', enum: ['queued', 'sent', 'failed'] },
+									createdAt: { type: 'string', format: 'date-time' }
+								}
+							}
+						}
+					}
+				}),
+				404: notFound
+			}
+		}
+	}
+};
+
 const keyParam = {
 	name: 'key',
 	in: 'path',
@@ -1025,6 +1208,7 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			...ALBUM_PATHS,
 			...PRESET_PATHS,
 			...ACCESS_PATHS,
+			...BRANDING_PATHS,
 			...UPLOAD_PATHS,
 			...GALLERY_PATHS,
 			...UNLOCK_PATHS,

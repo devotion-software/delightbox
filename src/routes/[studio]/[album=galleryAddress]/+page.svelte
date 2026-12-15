@@ -28,8 +28,23 @@
 </svelte:head>
 
 {#if data.locked}
-	<main class="locked">
-		<p class="studio">{data.studio}</p>
+	<main
+		class="locked"
+		style:--brand={data.brand?.colour ?? '#161616'}
+		style:--on-brand={data.brand?.onColour ?? '#ffffff'}
+	>
+		{#if data.brand?.logo}
+			<p class="studio logo">
+				<img
+					src={data.brand.logo.url}
+					width={data.brand.logo.width}
+					height={data.brand.logo.height}
+					alt={data.studio}
+				/>
+			</p>
+		{:else}
+			<p class="studio">{data.studio}</p>
+		{/if}
 		{#if data.locked === 'pin'}
 			<h1>Enter the PIN</h1>
 			<p class="muted">Your photographer gave you a 6-digit PIN with this link.</p>
@@ -155,6 +170,15 @@
 		letter-spacing: 0.16em;
 		text-transform: uppercase;
 	}
+	.logo {
+		line-height: 0;
+	}
+	.logo img {
+		width: auto;
+		max-width: 200px;
+		height: auto;
+		max-height: 64px;
+	}
 	h1 {
 		margin: 0 0 8px;
 		font-size: 26px;
@@ -202,8 +226,8 @@
 		margin-top: 12px;
 		border: 0;
 		border-radius: 999px;
-		background: #161616;
-		color: #fff;
+		background: var(--brand);
+		color: var(--on-brand);
 		font: inherit;
 		font-weight: 600;
 		cursor: pointer;

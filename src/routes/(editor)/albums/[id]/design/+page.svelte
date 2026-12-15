@@ -164,7 +164,7 @@
 			{:else if step.key === 'start'}
 				<StartStep bind:design presets={data.presets} {changed} />
 			{:else if step.key === 'colours'}
-				<ColoursStep bind:design />
+				<ColoursStep bind:design brandColour={data.brandColour} />
 			{:else if step.key === 'fonts'}
 				<FontsStep bind:design title={data.album.title} />
 			{:else if step.key === 'layout'}
@@ -194,6 +194,7 @@
 					{albumId}
 					settings={data.album}
 					publishedPath={published ? data.galleryPath : null}
+					sending={data.sending}
 				/>
 			{/if}
 		</div>

@@ -24,6 +24,7 @@
 			<button class="menu-button" popovertarget="account-menu">Account</button>
 			<div id="account-menu" popover class="menu">
 				<p class="who">{data.email}</p>
+				<a href={resolve('/(app)/account/branding')}>Branding</a>
 				<a href={resolve('account/security')}>Security</a>
 				<form method="POST" action="/signout">
 					<button type="submit">Sign out</button>

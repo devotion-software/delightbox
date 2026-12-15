@@ -9,6 +9,7 @@ import {
 	mediumtext,
 	primaryKey,
 	mysqlEnum,
+	smallint,
 	mysqlTable,
 	tinyint,
 	uniqueIndex,
@@ -163,7 +164,14 @@ export const photographer = mysqlTable('photographer', {
 	slug: varchar('slug', { length: 60 }).notNull().unique(),
 	businessName: varchar('business_name', { length: 120 }).notNull(),
 	brandColour: char('brand_colour', { length: 7 }),
+	// Branding (step 14). The logo's key holds a random name that changes with each new logo,
+	// so its public address can be cached for good.
 	logoKey: varchar('logo_key', { length: 255 }),
+	logoWidth: smallint('logo_width', { unsigned: true }),
+	logoHeight: smallint('logo_height', { unsigned: true }),
+	// The photographer's wording for gallery emails; null means the default.
+	emailSubject: varchar('email_subject', { length: 200 }),
+	emailMessage: text('email_message'),
 	...timestamps
 });
 
@@ -385,6 +393,33 @@ export const clientCode = mysqlTable(
 	(t) => [index('client_code_expires').on(t.expiresAt)]
 );
 
+/**
+ * A gallery link emailed to a client (step 14): who, when, and the queued email, whose
+ * status is read from the outbox while it is kept (90 days).
+ */
+export const galleryEmail = mysqlTable(
+	'gallery_email',
+	{
+		id: id(),
+		photographerId: ref('photographer_id').notNull(),
+		albumId: ref('album_id').notNull(),
+		email: email('email').notNull(),
+		outboxId: ref('outbox_id'),
+		createdAt: utc('created_at')
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(t) => [
+		index('gallery_email_album').on(t.albumId, t.createdAt),
+		index('gallery_email_photographer').on(t.photographerId, t.createdAt),
+		foreignKey({
+			name: 'gallery_email_album_fk',
+			columns: [t.albumId, t.photographerId],
+			foreignColumns: [album.id, album.photographerId]
+		}).onDelete('cascade')
+	]
+);
+
 // --- System tables (not owned by a photographer) --------------------------------------
 
 /**
@@ -431,6 +466,9 @@ export const emailOutbox = mysqlTable(
 		claimToken: ref('claim_token'),
 		lockedUntil: utc('locked_until'),
 		providerId: varchar('provider_id', { length: 100 }),
+		// Gallery emails (step 14): sent as "{fromName} via Delightbox", replies to the photographer.
+		fromName: varchar('from_name', { length: 120 }),
+		replyTo: varchar('reply_to', { length: 254 }),
 		lastError: varchar('last_error', { length: 500 }),
 		// Deleting an account deletes its emails too: they hold client addresses.
 		photographerId: ref('photographer_id').references(() => photographer.id, {

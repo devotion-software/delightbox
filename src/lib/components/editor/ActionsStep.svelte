@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import { request } from '#lib/editor/request.ts';
+	import type { SendDialogData } from '#lib/server/gallery-mail.ts';
 	import Button from '../admin/Button.svelte';
+	import SendDialog from '../admin/SendDialog.svelte';
 	import Choice from './Choice.svelte';
 
 	// Step 8: what clients can do. Saved now; each appears for clients as its feature ships.
@@ -12,8 +14,15 @@
 		downloadMode: 'free' | 'paid' | 'off';
 		printOrdersEnabled: boolean;
 	};
-	type Props = { albumId: string; settings: Settings; publishedPath: string | null };
-	let { albumId, settings, publishedPath }: Props = $props();
+	type Props = {
+		albumId: string;
+		settings: Settings;
+		publishedPath: string | null;
+		sending: SendDialogData;
+	};
+	let { albumId, settings, publishedPath, sending }: Props = $props();
+	let sendOpen = $state(false);
+	let sentNotice = $state('');
 
 	// svelte-ignore state_referenced_locally
 	let favourites = $state<'on' | 'off'>(settings.favouritesEnabled ? 'on' : 'off');
@@ -87,8 +96,16 @@
 			<Button variant="primary" onclick={copy}>{copied ? 'Copied' : 'Copy link'}</Button>
 			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the full public address -->
 			<a class="open" href={address} target="_blank" rel="noopener">Open gallery</a>
+			<Button onclick={() => (sendOpen = true)}>Send by email</Button>
 		</div>
+		{#if sentNotice}<p class="address">{sentNotice}</p>{/if}
 	</div>
+	<SendDialog
+		{albumId}
+		bind:open={sendOpen}
+		info={sending}
+		onsent={(n) => (sentNotice = `Sending to ${n} ${n === 1 ? 'person' : 'people'}.`)}
+	/>
 {/if}
 
 <style>

@@ -43,6 +43,13 @@
       "when": 1797342160637,
       "tag": "0005_client_access",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "5",
+      "when": 1797343767716,
+      "tag": "0006_branding_and_gallery_emails",
+      "breakpoints": true
     }
   ]
 }

@@ -3,7 +3,8 @@ import { accessFunctions } from './access.ts';
 import { albumFunctions } from './albums.ts';
 import { clientAccessFunctions } from './client-access.ts';
 import { folderFunctions } from './folders.ts';
-import { findGalleryByKey } from './gallery.ts';
+import { galleryEmailFunctions } from './gallery-emails.ts';
+import { findGalleryByKey, isCurrentLogo } from './gallery.ts';
 import { createPhotographer, photographerFunctions } from './photographer.ts';
 import { photoFunctions } from './photos.ts';
 import { presetFunctions } from './presets.ts';
@@ -29,6 +30,7 @@ export function createDataLayer(ctx: Context) {
 				photographer: photographerFunctions(ctx, photographerId),
 				albums: albumFunctions(ctx, photographerId),
 				access: accessFunctions(ctx, photographerId),
+				galleryEmails: galleryEmailFunctions(ctx, photographerId),
 				folders: folderFunctions(ctx, photographerId),
 				photos: photoFunctions(ctx, photographerId),
 				uploads: uploadFunctions(ctx, photographerId),
@@ -43,6 +45,9 @@ export function createDataLayer(ctx: Context) {
 
 		/** Clients (no account) opening a gallery by the key in its address. Read-only. */
 		findGalleryByKey: (key: string) => findGalleryByKey(ctx, key),
+
+		/** The public logo route: is this stored file someone's current logo? Read-only. */
+		isCurrentLogo: (key: string) => isCurrentLogo(ctx, key),
 
 		/**
 		 * Clients unlocking an album (step 13): sessions, emailed codes, private links. Unscoped

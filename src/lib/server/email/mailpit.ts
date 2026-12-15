@@ -14,6 +14,7 @@ export function mailpitSender(baseUrl: string): EmailSender {
 					body: JSON.stringify({
 						From: from,
 						To: [{ Email: email.to }],
+						...(email.replyTo ? { ReplyTo: [{ Email: email.replyTo }] } : {}),
 						Subject: email.subject,
 						HTML: email.html,
 						Text: email.text,

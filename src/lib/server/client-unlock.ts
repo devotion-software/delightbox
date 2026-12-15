@@ -1,4 +1,6 @@
+import { ORIGIN } from '$app/env/private';
 import { z } from 'zod';
+import { brandFor } from './branding.ts';
 import { clientAccess } from './data/index.ts';
 import { sendEmail } from './email/index.ts';
 import { clientCodeEmail } from './email/templates.ts';
@@ -125,6 +127,7 @@ export async function requestCode(
 			priority: 0,
 			to: invite.email,
 			...clientCodeEmail({
+				brand: brandFor(gallery, ORIGIN),
 				studio: gallery.businessName,
 				album: gallery.title,
 				code,
