@@ -4,7 +4,9 @@ export class ApiError extends Error {
 	constructor(
 		readonly status: number,
 		readonly code: string,
-		message: string
+		message: string,
+		/** For invalid_input: what was wrong with each field. */
+		readonly issues: { path: string[]; message: string }[] = []
 	) {
 		super(message);
 		this.name = 'ApiError';
@@ -36,13 +38,18 @@ export async function request<T = unknown>(
 		throw new ApiError(0, 'offline', 'Could not reach Delightbox. Check your connection.');
 	}
 	if (res.status === 204) return undefined as T;
-	const json = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
+	const json = (await res.json().catch(() => ({}))) as {
+		error?: string;
+		message?: string;
+		issues?: { path: string[]; message: string }[];
+	};
 	if (!res.ok) {
 		const code = json.error ?? String(res.status);
 		throw new ApiError(
 			res.status,
 			code,
-			MESSAGES[code] ?? json.message ?? `Something went wrong (${code}).`
+			MESSAGES[code] ?? json.message ?? `Something went wrong (${code}).`,
+			json.issues ?? []
 		);
 	}
 	return json as T;

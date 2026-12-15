@@ -36,6 +36,26 @@ export function signinCodeEmail(input: { appName: string; code: string; minutes:
 	};
 }
 
+/** A code for a client invited to a gallery (step 13). No account: the code is the way in. */
+export function clientCodeEmail(input: {
+	studio: string;
+	album: string;
+	code: string;
+	minutes: number;
+}): RenderedEmail {
+	const { studio, album, code, minutes } = input;
+	return {
+		subject: `${code} is your code for ${album}`,
+		html: layout(
+			`Your code for ${album}`,
+			`<p style="margin:0 0 16px">${escapeHtml(studio)} shared this gallery with you. Enter this code to open it. It works for ${minutes} minutes.</p>
+<p style="margin:0 0 16px;font-size:32px;font-weight:600;letter-spacing:6px;font-family:ui-monospace,Menlo,monospace">${escapeHtml(code)}</p>
+<p style="margin:0;color:#6b6b6b;font-size:14px">If you did not ask for this, you can ignore this email.</p>`
+		),
+		text: `Your code for ${album} is ${code}\n\n${studio} shared this gallery with you. The code works for ${minutes} minutes. If you did not ask for this, you can ignore this email.`
+	};
+}
+
 /** Used by the email tests. */
 export function testEmail(name: string): RenderedEmail {
 	return {

@@ -1,5 +1,7 @@
 import type { Context } from './context.ts';
+import { accessFunctions } from './access.ts';
 import { albumFunctions } from './albums.ts';
+import { clientAccessFunctions } from './client-access.ts';
 import { folderFunctions } from './folders.ts';
 import { findGalleryByKey } from './gallery.ts';
 import { createPhotographer, photographerFunctions } from './photographer.ts';
@@ -26,6 +28,7 @@ export function createDataLayer(ctx: Context) {
 			return {
 				photographer: photographerFunctions(ctx, photographerId),
 				albums: albumFunctions(ctx, photographerId),
+				access: accessFunctions(ctx, photographerId),
 				folders: folderFunctions(ctx, photographerId),
 				photos: photoFunctions(ctx, photographerId),
 				uploads: uploadFunctions(ctx, photographerId),
@@ -40,6 +43,12 @@ export function createDataLayer(ctx: Context) {
 
 		/** Clients (no account) opening a gallery by the key in its address. Read-only. */
 		findGalleryByKey: (key: string) => findGalleryByKey(ctx, key),
+
+		/**
+		 * Clients unlocking an album (step 13): sessions, emailed codes, private links. Unscoped
+		 * because clients have no account; each call starts from an album the server found.
+		 */
+		clientAccess: clientAccessFunctions(ctx),
 
 		/**
 		 * Sign-up and the link from a signed-in user to their photographer. Unscoped: it is how

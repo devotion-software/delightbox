@@ -7,7 +7,10 @@ import type { Storage } from '../storage/create.ts';
 // data.forPhotographer(id), the tenancy layer.
 
 type Deps = {
-	data: Pick<DataLayer, 'housekeeping' | 'forPhotographer' | 'rateLimits' | 'signup'>;
+	data: Pick<
+		DataLayer,
+		'housekeeping' | 'forPhotographer' | 'rateLimits' | 'signup' | 'clientAccess'
+	>;
 	storage: Pick<Storage, 'abortMultipart' | 'remove' | 'backUp'>;
 	log?: (message: string) => void;
 };
@@ -124,7 +127,8 @@ export function createTasks({ data, storage, log = console.log }: Deps) {
 	async function removeExpiredRecords() {
 		const limits = await data.rateLimits.purgeExpired();
 		const claims = await data.signup.purgeExpired();
-		return `removed ${limits} rate-limit windows, ${claims} sign-up claims`;
+		const client = await data.clientAccess.purgeExpired();
+		return `removed ${limits} rate-limit windows, ${claims} sign-up claims, ${client.sessions} client sessions, ${client.codes} client codes`;
 	}
 
 	return {

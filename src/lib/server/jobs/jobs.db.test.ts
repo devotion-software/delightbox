@@ -313,10 +313,10 @@ describe('backups', () => {
 });
 
 describe('expired records', () => {
-	it('runs both clean-ups', async () => {
+	it('runs every clean-up', async () => {
 		const tasks = createTasks({ data: env.data, storage: fakeStorage() });
 		expect(await tasks.removeExpiredRecords()).toMatch(
-			/^removed \d+ rate-limit windows, \d+ sign-up claims$/
+			/^removed \d+ rate-limit windows, \d+ sign-up claims, \d+ client sessions, \d+ client codes$/
 		);
 	});
 });

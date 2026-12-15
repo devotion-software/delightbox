@@ -3,9 +3,10 @@
 	import { GalleryPhotos } from '#lib/gallery/photos.svelte.ts';
 	import type { PageProps } from './$types';
 
-	let { data }: PageProps = $props();
+	let { data, form }: PageProps = $props();
 
-	// The page's data only changes on navigation, which remounts this component.
+	// The page's data only changes on navigation, which remounts this component. Unlocking
+	// posts a plain form, so the unlocked gallery arrives as a new page load.
 	// svelte-ignore state_referenced_locally
 	const gallery = data.gallery;
 	// svelte-ignore state_referenced_locally
@@ -15,17 +16,110 @@
 
 	// Photo area width before measuring: a phone, or a computer with or without a side column.
 	const initialWidth = $derived(data.phone ? 366 : gallery?.design.menu === 'side' ? 900 : 1232);
+
+	const sent = $derived(form && 'sent' in form ? form.sent : null);
+	const error = $derived(form && 'error' in form ? form.error : null);
 </script>
 
 <svelte:head>
-	<title>{gallery ? `${gallery.title} · ${gallery.studio.name}` : 'Protected gallery'}</title>
+	<title>{gallery ? `${gallery.title} · ${gallery.studio.name}` : `Gallery · ${data.studio}`}</title
+	>
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
 {#if data.locked}
 	<main class="locked">
-		<h1>This gallery is protected</h1>
-		<p>Opening protected galleries is not available yet. Please ask your photographer.</p>
+		<p class="studio">{data.studio}</p>
+		{#if data.locked === 'pin'}
+			<h1>Enter the PIN</h1>
+			<p class="muted">Your photographer gave you a 6-digit PIN with this link.</p>
+			<form method="POST" action="?/unlock">
+				<label for="pin">PIN</label>
+				<input
+					id="pin"
+					name="pin"
+					inputmode="numeric"
+					autocomplete="off"
+					maxlength="9"
+					required
+					aria-invalid={error ? 'true' : undefined}
+					aria-describedby={error ? 'unlock-error' : undefined}
+				/>
+				{#if error}<p id="unlock-error" class="error" role="alert">{error}</p>{/if}
+				<button type="submit">Open gallery</button>
+			</form>
+		{:else if data.locked === 'password'}
+			<h1>Enter the password</h1>
+			<p class="muted">Your photographer gave you a password with this link.</p>
+			<form method="POST" action="?/unlock">
+				<label for="password">Password</label>
+				<input
+					id="password"
+					name="password"
+					type="password"
+					autocomplete="current-password"
+					maxlength="200"
+					required
+					aria-invalid={error ? 'true' : undefined}
+					aria-describedby={error ? 'unlock-error' : undefined}
+				/>
+				{#if error}<p id="unlock-error" class="error" role="alert">{error}</p>{/if}
+				<button type="submit">Open gallery</button>
+			</form>
+		{:else if data.locked === 'invite_emails' && sent}
+			<h1>Check your email</h1>
+			<p class="muted">
+				If <strong>{sent}</strong> is on the guest list, a 6-digit code is on its way. It works for 10
+				minutes.
+			</p>
+			<form method="POST" action="?/verifyCode">
+				<input type="hidden" name="email" value={sent} />
+				<label for="code">Code</label>
+				<input
+					id="code"
+					name="code"
+					inputmode="numeric"
+					autocomplete="one-time-code"
+					maxlength="9"
+					required
+					aria-invalid={error ? 'true' : undefined}
+					aria-describedby={error ? 'unlock-error' : undefined}
+				/>
+				{#if error}<p id="unlock-error" class="error" role="alert">{error}</p>{/if}
+				<button type="submit">Open gallery</button>
+			</form>
+			<form method="POST" action="?/sendCode" class="again">
+				<input type="hidden" name="email" value={sent} />
+				<button type="submit" class="link">Send a new code</button>
+			</form>
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- this same page, without the form -->
+			<p class="again"><a href="?">Use a different email</a></p>
+		{:else if data.locked === 'invite_emails'}
+			<h1>This gallery is for invited guests</h1>
+			<p class="muted">Enter the email address your photographer invited, and we'll send a code.</p>
+			<form method="POST" action="?/sendCode">
+				<label for="email">Email</label>
+				<input
+					id="email"
+					name="email"
+					type="email"
+					autocomplete="email"
+					maxlength="254"
+					required
+					value={form && 'email' in form ? form.email : ''}
+					aria-invalid={error ? 'true' : undefined}
+					aria-describedby={error ? 'unlock-error' : undefined}
+				/>
+				{#if error}<p id="unlock-error" class="error" role="alert">{error}</p>{/if}
+				<button type="submit">Email me a code</button>
+			</form>
+		{:else}
+			<h1>This gallery opens from a private link</h1>
+			<p class="muted">
+				Please use the invite link your photographer sent you. If it no longer works, ask them for a
+				new one.
+			</p>
+		{/if}
 	</main>
 {:else if gallery && store}
 	<GalleryView
@@ -42,10 +136,93 @@
 		margin: 0;
 	}
 	.locked {
-		max-width: 480px;
+		box-sizing: border-box;
+		max-width: 420px;
+		min-height: 100vh;
 		margin: 0 auto;
-		padding: 64px 16px;
-		font-family: system-ui, sans-serif;
-		text-align: center;
+		padding: 15vh 20px 48px;
+		color: #161616;
+		font-family:
+			system-ui,
+			-apple-system,
+			'Segoe UI',
+			sans-serif;
+	}
+	.studio {
+		margin: 0 0 32px;
+		font-size: 12px;
+		font-weight: 600;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+	}
+	h1 {
+		margin: 0 0 8px;
+		font-size: 26px;
+		font-weight: 600;
+		line-height: 1.25;
+	}
+	.muted {
+		margin: 0 0 28px;
+		color: #5c5c5c;
+		line-height: 1.5;
+	}
+	form {
+		display: grid;
+		gap: 8px;
+	}
+	label {
+		font-weight: 600;
+		font-size: 15px;
+	}
+	input {
+		box-sizing: border-box;
+		width: 100%;
+		min-height: 48px;
+		padding: 0 14px;
+		border: 1px solid #8a8a8a;
+		border-radius: 10px;
+		font: inherit;
+		font-size: 17px;
+	}
+	input:focus-visible,
+	button:focus-visible,
+	a:focus-visible {
+		outline: 3px solid #2f5bd3;
+		outline-offset: 2px;
+	}
+	input[aria-invalid='true'] {
+		border-color: #b3261e;
+	}
+	.error {
+		margin: 0;
+		color: #b3261e;
+	}
+	button[type='submit']:not(.link) {
+		min-height: 48px;
+		margin-top: 12px;
+		border: 0;
+		border-radius: 999px;
+		background: #161616;
+		color: #fff;
+		font: inherit;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.again {
+		margin: 16px 0 0;
+	}
+	.link {
+		justify-self: start;
+		min-height: 44px;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-decoration: underline;
+		cursor: pointer;
+	}
+	a {
+		color: inherit;
 	}
 </style>

@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import { galleryAccess, type AccessDeps, type Gallery } from './gallery-access.ts';
+import { galleryAccess, type AccessDeps, type Gallery, type Visitor } from './gallery-access.ts';
+import { sha256 } from './secrets.ts';
 import { copiesFor, createPhotoLinks, inAlbumOrder } from './photo-links.ts';
 import { createStorage, viewLinkWindow } from './storage/create.ts';
 
@@ -68,44 +69,87 @@ describe('album order for clients', () => {
 });
 
 describe('gallery access', () => {
-	const gallery = { accessMode: 'share_link' } as Gallery;
-	const deps = (found: Gallery | null, over: string[] = []) => {
+	const gallery = {
+		accessMode: 'share_link',
+		albumId: 'album',
+		photographerId: 'owner',
+		accessVersion: 3
+	} as Gallery;
+	const pin = { ...gallery, accessMode: 'pin' } as Gallery;
+	const visitor = (over: Partial<Visitor> = {}): Visitor => ({
+		ip: '1.2.3.4',
+		photographerId: null,
+		sessionToken: undefined,
+		...over
+	});
+	const deps = (found: Gallery | null, over: string[] = [], sessionFor?: string) => {
 		const limit = vi.fn<AccessDeps['limit']>((name) =>
 			Promise.resolve(
 				over.includes(name) ? { allowed: false, retryAfterSeconds: 60 } : { allowed: true }
 			)
 		);
-		return { findGalleryByKey: () => Promise.resolve(found), limit };
+		const findSession = vi.fn<AccessDeps['findSession']>((albumId, hash, version) =>
+			Promise.resolve(
+				sessionFor && albumId === 'album' && hash === sha256(sessionFor) && version === 3
+					? { id: 's', via: 'pin' as const, email: null as string | null }
+					: null
+			)
+		);
+		return { findGalleryByKey: () => Promise.resolve(found), limit, findSession };
 	};
 
 	it('opens a share-link gallery and counts only the visit', async () => {
 		const d = deps(gallery);
-		expect(await galleryAccess(d, 'abcd1234', '1.2.3.4')).toEqual({ status: 'open', gallery });
+		expect(await galleryAccess(d, 'abcd1234', visitor())).toEqual({ status: 'open', gallery });
 		expect(d.limit.mock.calls).toEqual([['galleryView', '1.2.3.4']]);
 	});
 
 	it('counts a miss as a guess, and refuses once there are too many', async () => {
 		const d = deps(null);
-		expect(await galleryAccess(d, 'abcd1234', 'ip')).toEqual({ status: 'missing' });
+		expect(await galleryAccess(d, 'abcd1234', visitor())).toEqual({ status: 'missing' });
 		expect(d.limit.mock.calls.map((c) => c[0])).toEqual(['galleryView', 'galleryKeyGuess']);
-		expect(await galleryAccess(deps(null, ['galleryKeyGuess']), 'abcd1234', 'ip')).toEqual({
+		expect(await galleryAccess(deps(null, ['galleryKeyGuess']), 'abcd1234', visitor())).toEqual({
 			status: 'limited',
 			retryAfterSeconds: 60
 		});
 	});
 
-	it('says a protected gallery is locked, without its details', async () => {
-		const pin = { ...gallery, accessMode: 'pin' } as Gallery;
-		expect(await galleryAccess(deps(pin), 'abcd1234', 'ip')).toEqual({
+	it('locks a protected gallery for a visitor without a session', async () => {
+		const d = deps(pin);
+		expect(await galleryAccess(d, 'abcd1234', visitor())).toMatchObject({
 			status: 'locked',
 			mode: 'pin'
 		});
+		expect(d.findSession).not.toHaveBeenCalled();
+	});
+
+	it('opens it with a session for this album and its current access version', async () => {
+		const d = deps(pin, [], 'token');
+		expect((await galleryAccess(d, 'abcd1234', visitor({ sessionToken: 'token' }))).status).toBe(
+			'open'
+		);
+		expect((await galleryAccess(d, 'abcd1234', visitor({ sessionToken: 'other' }))).status).toBe(
+			'locked'
+		);
+		const changed = deps({ ...pin, accessVersion: 4 }, [], 'token');
+		expect(
+			(await galleryAccess(changed, 'abcd1234', visitor({ sessionToken: 'token' }))).status
+		).toBe('locked');
+	});
+
+	it('opens it for the photographer who owns it, and no other', async () => {
+		expect(
+			(await galleryAccess(deps(pin), 'abcd1234', visitor({ photographerId: 'owner' }))).status
+		).toBe('open');
+		expect(
+			(await galleryAccess(deps(pin), 'abcd1234', visitor({ photographerId: 'someone' }))).status
+		).toBe('locked');
 	});
 
 	it('stops heavy browsing before looking anything up', async () => {
 		const d = deps(gallery, ['galleryView']);
 		const find = vi.spyOn(d, 'findGalleryByKey');
-		expect((await galleryAccess(d, 'abcd1234', 'ip')).status).toBe('limited');
+		expect((await galleryAccess(d, 'abcd1234', visitor())).status).toBe('limited');
 		expect(find).not.toHaveBeenCalled();
 	});
 });

@@ -25,6 +25,7 @@ export function albumView(a: AlbumRow & { photoCount?: number; totalBytes?: numb
 		favouritesEnabled: a.favouritesEnabled,
 		downloadMode: a.downloadMode,
 		printOrdersEnabled: a.printOrdersEnabled,
+		accessMode: a.accessMode,
 		publishedAt: a.publishedAt,
 		photoCount: a.photoCount ?? 0,
 		totalBytes: a.totalBytes ?? 0,

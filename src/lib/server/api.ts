@@ -93,6 +93,20 @@ export const inputs = {
 	design: z.record(z.string(), z.unknown()),
 	preset: z.strictObject({ name: z.string(), design: z.record(z.string(), z.unknown()) }),
 	presetName: z.strictObject({ name: z.string() }),
+	/** Checked in full by the data layer (access.ts). */
+	access: z.strictObject({
+		mode: z.string(),
+		pin: z.string().optional(),
+		newPin: z.boolean().optional(),
+		password: z.string().optional()
+	}),
+	invites: z.strictObject({ emails: z.array(z.string()).min(1).max(500) }),
+	unlock: z.union([
+		z.strictObject({ pin: z.string().max(20) }),
+		z.strictObject({ password: z.string().max(200) })
+	]),
+	codeRequest: z.strictObject({ email: z.string().max(254) }),
+	codeVerify: z.strictObject({ email: z.string().max(254), code: z.string().max(20) }),
 	folderName: z.strictObject({ name: z.string() }),
 	/** Checked in full by the data layer (uploads.ts); any object gets that far. */
 	startUpload: z.record(z.string(), z.unknown()),

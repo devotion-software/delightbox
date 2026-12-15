@@ -128,7 +128,7 @@ test('drafts, deleted, expired and unknown galleries all look missing; protected
 	await query(`UPDATE album SET access_mode = 'pin' WHERE id = ?`, [a.albumId]);
 	expect(await status()).toEqual([401, { error: 'locked', mode: 'pin' }]);
 	await page.goto(a.path);
-	await expect(page.getByRole('heading', { name: 'This gallery is protected' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'Enter the PIN' })).toBeVisible();
 	await expect(page.getByText('Ada & Grace')).toHaveCount(0);
 	await query(`UPDATE album SET access_mode = 'share_link' WHERE id = ?`, [a.albumId]);
 

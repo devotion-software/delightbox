@@ -1,19 +1,21 @@
 import { error } from '@sveltejs/kit';
+import { accessView } from '#lib/server/access-view.ts';
 import { forPhotographer, NotFoundError } from '#lib/server/data/index.ts';
 import { galleryPath } from '#lib/server/gallery-access.ts';
 import { ownerPhotos } from '#lib/server/served-photos.ts';
 import { albumView, folderView, presetView } from '#lib/server/views.ts';
 import type { PageServerLoad } from './$types';
 
-export const load: PageServerLoad = async ({ locals, params }) => {
+export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const data = forPhotographer(locals.photographerId!);
 	try {
 		const album = await data.albums.get(params.id);
-		const [me, folders, photos, presets] = await Promise.all([
+		const [me, folders, photos, presets, access] = await Promise.all([
 			data.photographer.get(),
 			data.folders.list(album.id),
 			ownerPhotos(data, album.id),
-			data.presets.list()
+			data.presets.list(),
+			accessView(data, album.id, url.origin)
 		]);
 		return {
 			album: albumView(album),
@@ -29,6 +31,7 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				previewUrl: p.previewUrl
 			})),
 			presets: presets.map(presetView),
+			access: access.access,
 			galleryPath: galleryPath(me.slug, album.slug, album.urlKey)
 		};
 	} catch (e) {

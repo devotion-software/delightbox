@@ -55,7 +55,7 @@
 				class="hex"
 				value={typed[row.key]}
 				oninput={(e) => type(row.key, e.currentTarget.value)}
-				maxlength="7"
+				maxlength="9"
 				spellcheck="false"
 				aria-invalid={!HEX.test(typed[row.key] ?? '')}
 				aria-describedby="hex-help"

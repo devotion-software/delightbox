@@ -66,6 +66,7 @@ const SCHEMAS = {
 			coverFocalX: { type: 'integer', minimum: 0, maximum: 100, description: '% from the left' },
 			coverFocalY: { type: 'integer', minimum: 0, maximum: 100, description: '% from the top' },
 			design: ref('GalleryDesign'),
+			accessMode: ref('AccessMode'),
 			favouritesEnabled: { type: 'boolean' },
 			downloadMode: { type: 'string', enum: ['free', 'paid', 'off'] },
 			printOrdersEnabled: { type: 'boolean' },
@@ -78,6 +79,31 @@ const SCHEMAS = {
 			totalBytes: { type: 'integer', description: 'Original files, in bytes' },
 			createdAt: { type: 'string', format: 'date-time' },
 			updatedAt: { type: 'string', format: 'date-time' }
+		}
+	},
+	AccessMode: {
+		type: 'string',
+		enum: ['share_link', 'pin', 'password', 'invite_emails', 'invite_link'],
+		description:
+			'share_link: anyone with the address. pin / password: the address plus a PIN or password. invite_emails: listed addresses, each confirming with an emailed code. invite_link: only a private link opens it.'
+	},
+	Invite: {
+		type: 'object',
+		properties: {
+			id: { type: 'string' },
+			email: { type: 'string', format: 'email' },
+			createdAt: { type: 'string', format: 'date-time' }
+		}
+	},
+	Access: {
+		type: 'object',
+		description: 'Who can open an album. Secrets are never returned after they are made.',
+		properties: {
+			mode: ref('AccessMode'),
+			pinSet: { type: 'boolean' },
+			passwordSet: { type: 'boolean' },
+			inviteLinkEnabled: { type: 'boolean' },
+			invites: { type: 'array', items: ref('Invite') }
 		}
 	},
 	DeletedAlbum: {
@@ -643,6 +669,117 @@ const PRESET_PATHS = {
 	}
 };
 
+const albumId = idParam('id');
+const invitesBody = okWith('The invited addresses', {
+	type: 'object',
+	properties: { invites: { type: 'array', items: ref('Invite') } }
+});
+
+/** Who can open an album (step 13). Changing the mode or a secret signs every client out. */
+const ACCESS_PATHS = {
+	'/api/v1/albums/{id}/access': {
+		parameters: [albumId],
+		get: {
+			tags: ['Access'],
+			summary: 'The access settings (never a PIN, password or link made earlier)',
+			responses: {
+				200: okWith('Access', { type: 'object', properties: { access: ref('Access') } }),
+				404: notFound
+			}
+		},
+		put: {
+			tags: ['Access'],
+			summary:
+				'Choose the access mode. A PIN is generated when PIN access has none, or with newPin. Choosing invite_link makes a link if there is none. New PINs and links are returned once.',
+			requestBody: body({
+				type: 'object',
+				required: ['mode'],
+				properties: {
+					mode: ref('AccessMode'),
+					pin: { type: 'string', pattern: '^[0-9 -]{6,9}$', description: 'Your own 6-digit PIN' },
+					newPin: { type: 'boolean', description: 'Replace the PIN with a generated one' },
+					password: {
+						type: 'string',
+						minLength: 8,
+						maxLength: 100,
+						description: 'Required the first time password access is chosen'
+					}
+				}
+			}),
+			responses: {
+				200: okWith('Saved', {
+					type: 'object',
+					properties: {
+						access: ref('Access'),
+						pin: { type: 'string', description: 'Only when a PIN was made or set just now' },
+						inviteLink: {
+							type: 'string',
+							format: 'uri',
+							description: 'Only when a link was made just now'
+						}
+					}
+				}),
+				400: invalid,
+				404: notFound
+			}
+		}
+	},
+	'/api/v1/albums/{id}/invites': {
+		parameters: [albumId],
+		get: {
+			tags: ['Access'],
+			summary: 'Addresses allowed into an invite_emails album',
+			responses: { 200: invitesBody, 404: notFound }
+		},
+		post: {
+			tags: ['Access'],
+			summary:
+				'Add addresses (lower-cased; ones already listed are skipped; at most 500 an album). Sends no email.',
+			requestBody: body({
+				type: 'object',
+				required: ['emails'],
+				properties: {
+					emails: {
+						type: 'array',
+						items: { type: 'string', format: 'email' },
+						minItems: 1,
+						maxItems: 500
+					}
+				}
+			}),
+			responses: { 200: invitesBody, 400: invalid, 404: notFound }
+		}
+	},
+	'/api/v1/albums/{id}/invites/{inviteId}': {
+		parameters: [albumId, idParam('inviteId')],
+		delete: {
+			tags: ['Access'],
+			summary: 'Remove an address and sign that person out',
+			responses: { 204: { description: 'Removed' }, 404: notFound }
+		}
+	},
+	'/api/v1/albums/{id}/invite-link': {
+		parameters: [albumId],
+		post: {
+			tags: ['Access'],
+			summary:
+				'Make a new private link, returned once. The old link stops working and its users are signed out.',
+			responses: {
+				201: okWith('The link', {
+					type: 'object',
+					properties: { inviteLink: { type: 'string', format: 'uri' } }
+				}),
+				404: notFound
+			}
+		},
+		delete: {
+			tags: ['Access'],
+			summary: 'Switch the private link off and sign its users out',
+			responses: { 204: { description: 'Switched off' }, 404: notFound }
+		}
+	}
+};
+
 const keyParam = {
 	name: 'key',
 	in: 'path',
@@ -651,7 +788,9 @@ const keyParam = {
 	description: "The 8 characters at the end of the gallery's address"
 };
 const galleryErrors = {
-	401: error('locked (with mode): the visitor must unlock the album first (step 13)'),
+	401: error(
+		'locked (with mode): unlock the album first. The session is a cookie for this album, valid 30 days'
+	),
 	404: error('not_found: no such key, or the album is a draft, deleted or expired'),
 	429: error('too_many_requests (with retryAfterSeconds)')
 };
@@ -695,6 +834,80 @@ const GALLERY_PATHS = {
 				400: error('invalid_input: a bad cursor'),
 				...galleryErrors
 			}
+		}
+	}
+};
+
+const unlockErrors = {
+	401: error('wrong_answer: wrong PIN, password or code (all look the same)'),
+	404: error('not_found: no such key, or the album is a draft, deleted or expired'),
+	429: error('too_many_requests (with retryAfterSeconds)')
+};
+const unlocked = {
+	description: "Unlocked. Sets the album's session cookie (httpOnly, 30 days)",
+	content: json({ type: 'object', properties: { ok: { type: 'boolean' } } })
+};
+
+/** Clients unlocking a protected gallery (step 13). No account. */
+const UNLOCK_PATHS = {
+	'/api/v1/galleries/{key}/unlock': {
+		parameters: [keyParam],
+		post: {
+			tags: ['Client galleries'],
+			summary: 'Unlock a PIN or password gallery. Rate-limited per album and IP, and per album.',
+			security: [],
+			requestBody: body({
+				oneOf: [
+					{
+						type: 'object',
+						required: ['pin'],
+						properties: { pin: { type: 'string', maxLength: 20 } }
+					},
+					{
+						type: 'object',
+						required: ['password'],
+						properties: { password: { type: 'string', maxLength: 200 } }
+					}
+				]
+			}),
+			responses: { 200: unlocked, 400: invalid, ...unlockErrors }
+		}
+	},
+	'/api/v1/galleries/{key}/code': {
+		parameters: [keyParam],
+		post: {
+			tags: ['Client galleries'],
+			summary:
+				'Ask for a 6-digit code (invite_emails albums). Always 202; only invited addresses get an email. The code works for 10 minutes and 5 tries.',
+			security: [],
+			requestBody: body({
+				type: 'object',
+				required: ['email'],
+				properties: { email: { type: 'string', format: 'email' } }
+			}),
+			responses: {
+				202: { description: 'Accepted' },
+				400: invalid,
+				404: unlockErrors[404],
+				429: unlockErrors[429]
+			}
+		}
+	},
+	'/api/v1/galleries/{key}/code/verify': {
+		parameters: [keyParam],
+		post: {
+			tags: ['Client galleries'],
+			summary: 'Unlock with the emailed code',
+			security: [],
+			requestBody: body({
+				type: 'object',
+				required: ['email', 'code'],
+				properties: {
+					email: { type: 'string', format: 'email' },
+					code: { type: 'string', pattern: '^[0-9]{6}$' }
+				}
+			}),
+			responses: { 200: unlocked, 400: invalid, ...unlockErrors }
 		}
 	}
 };
@@ -811,8 +1024,10 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			...OWN_PATHS,
 			...ALBUM_PATHS,
 			...PRESET_PATHS,
+			...ACCESS_PATHS,
 			...UPLOAD_PATHS,
 			...GALLERY_PATHS,
+			...UNLOCK_PATHS,
 			...authPaths
 		}
 	};

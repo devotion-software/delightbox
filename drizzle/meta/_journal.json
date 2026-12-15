@@ -36,6 +36,13 @@
       "when": 1797333980701,
       "tag": "0004_housekeeping",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "5",
+      "when": 1797342160637,
+      "tag": "0005_client_access",
+      "breakpoints": true
     }
   ]
 }

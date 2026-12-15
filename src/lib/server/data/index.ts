@@ -11,6 +11,7 @@ export const {
 	forPhotographer,
 	createPhotographer,
 	findGalleryByKey,
+	clientAccess,
 	signup,
 	rateLimits,
 	emailOutbox,
@@ -29,6 +30,7 @@ export {
 export { RESTORE_WINDOW_DAYS } from './context.ts';
 export type { PhotographerData } from './layer.ts';
 export type { Housekeeping } from './housekeeping.ts';
+export { ACCESS_MODES, MAX_INVITES, type AccessMode } from './access.ts';
 
 export async function checkDatabase(): Promise<boolean> {
 	try {

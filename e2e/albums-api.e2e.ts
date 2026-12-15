@@ -29,6 +29,7 @@ test('create, read, rename, fold, delete and restore an album', async ({ request
 	// Only the documented fields: never PIN or password hashes or access tokens.
 	expect(Object.keys(album).sort()).toEqual(
 		[
+			'accessMode',
 			'coverFocalX',
 			'coverFocalY',
 			'coverPhotoId',
@@ -193,7 +194,14 @@ test('the API document lists the album endpoints', async ({ request }) => {
 			'/api/v1/albums/{id}/publish',
 			'/api/v1/albums/{id}/unpublish',
 			'/api/v1/presets',
-			'/api/v1/presets/{id}'
+			'/api/v1/presets/{id}',
+			'/api/v1/albums/{id}/access',
+			'/api/v1/albums/{id}/invites',
+			'/api/v1/albums/{id}/invites/{inviteId}',
+			'/api/v1/albums/{id}/invite-link',
+			'/api/v1/galleries/{key}/unlock',
+			'/api/v1/galleries/{key}/code',
+			'/api/v1/galleries/{key}/code/verify'
 		])
 	);
 	expect(Object.keys(doc.paths['/api/v1/albums/{id}'])).toEqual(

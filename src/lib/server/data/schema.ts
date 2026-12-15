@@ -307,6 +307,84 @@ export const designPreset = mysqlTable(
 	(t) => [index('design_preset_photographer').on(t.photographerId)]
 );
 
+// --- Client access (step 13) -----------------------------------------------------------
+// Clients have no account. They unlock an album with a PIN, password, emailed code or private
+// link and get a session for that album only. Every secret here is hashed (CLAUDE.md rule 4).
+
+/** An address allowed into an "invite only, named emails" album. Stored lower-cased. */
+export const albumInvite = mysqlTable(
+	'album_invite',
+	{
+		id: id(),
+		photographerId: ref('photographer_id').notNull(),
+		albumId: ref('album_id').notNull(),
+		email: email('email').notNull(),
+		createdAt: utc('created_at')
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(t) => [
+		uniqueIndex('album_invite_album_email').on(t.albumId, t.email),
+		foreignKey({
+			name: 'album_invite_album_fk',
+			columns: [t.albumId, t.photographerId],
+			foreignColumns: [album.id, album.photographerId]
+		}).onDelete('cascade')
+	]
+);
+
+/**
+ * A client's way into one album, for 30 days. The cookie holds a random token; only its
+ * SHA-256 is stored. A session counts only while its access_version matches the album's, so
+ * changing the album's access signs everyone out. Removing an invited email deletes that
+ * person's sessions (cascade).
+ */
+export const clientSession = mysqlTable(
+	'client_session',
+	{
+		id: id(),
+		photographerId: ref('photographer_id').notNull(),
+		albumId: ref('album_id').notNull(),
+		tokenHash: char('token_hash', { length: 64 }).notNull().unique(),
+		accessVersion: int('access_version', { unsigned: true }).notNull(),
+		via: mysqlEnum('via', ['pin', 'password', 'email', 'link']).notNull(),
+		inviteId: ref('invite_id').references(() => albumInvite.id, { onDelete: 'cascade' }),
+		/** The confirmed email, for invited clients (favourites follow it later). */
+		email: email('email'),
+		expiresAt: utc('expires_at').notNull(),
+		createdAt: utc('created_at')
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(t) => [
+		index('client_session_expires').on(t.expiresAt),
+		foreignKey({
+			name: 'client_session_album_fk',
+			columns: [t.albumId, t.photographerId],
+			foreignColumns: [album.id, album.photographerId]
+		}).onDelete('cascade')
+	]
+);
+
+/** A one-time code emailed to an invited address. One live code per invite. */
+export const clientCode = mysqlTable(
+	'client_code',
+	{
+		id: id(),
+		inviteId: ref('invite_id')
+			.notNull()
+			.unique()
+			.references(() => albumInvite.id, { onDelete: 'cascade' }),
+		codeHash: char('code_hash', { length: 64 }).notNull(),
+		attempts: tinyint('attempts', { unsigned: true }).notNull().default(0),
+		expiresAt: utc('expires_at').notNull(),
+		createdAt: utc('created_at')
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(t) => [index('client_code_expires').on(t.expiresAt)]
+);
+
 // --- System tables (not owned by a photographer) --------------------------------------
 
 /**

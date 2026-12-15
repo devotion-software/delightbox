@@ -267,6 +267,62 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 
+	// Access (step 13)
+	{
+		fn: 'access.get',
+		does: "reads A's access settings",
+		call: (d) => d.access.get(a.albumId),
+		error: NotFoundError
+	},
+	{
+		fn: 'access.set',
+		does: "opens A's album to anyone",
+		call: (d) => d.access.set(a.albumId, { mode: 'share_link' }),
+		error: NotFoundError
+	},
+	{
+		fn: 'access.set',
+		does: "sets a PIN on A's album",
+		call: (d) => d.access.set(a.albumId, { mode: 'pin', pin: '123456' }),
+		error: NotFoundError
+	},
+	{
+		fn: 'access.newInviteLink',
+		does: "makes a private link to A's album",
+		call: (d) => d.access.newInviteLink(a.albumId),
+		error: NotFoundError
+	},
+	{
+		fn: 'access.disableInviteLink',
+		does: "switches off A's private link",
+		call: (d) => d.access.disableInviteLink(a.albumId),
+		error: NotFoundError
+	},
+	{
+		fn: 'access.listInvites',
+		does: "lists A's invited addresses",
+		call: (d) => d.access.listInvites(a.albumId),
+		error: NotFoundError
+	},
+	{
+		fn: 'access.addInvites',
+		does: "invites itself to A's album",
+		call: (d) => d.access.addInvites(a.albumId, ['intruder@example.com']),
+		error: NotFoundError
+	},
+	{
+		fn: 'access.removeInvite',
+		does: "removes A's guest from A's album",
+		call: (d) => d.access.removeInvite(a.albumId, a.inviteId),
+		error: NotFoundError
+	},
+	{
+		fn: 'access.removeInvite',
+		does: "removes A's guest through B's own album",
+		call: (d) => d.access.removeInvite(b.albumId, a.inviteId),
+		error: NotFoundError
+	},
+
 	// Purge
 	{
 		fn: 'purge.album',

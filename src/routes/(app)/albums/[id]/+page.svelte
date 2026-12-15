@@ -20,6 +20,14 @@
 	let deleteFolderOpen = $state(false);
 	let deleteAlbumOpen = $state(false);
 	let unpublishOpen = $state(false);
+
+	const ACCESS_NAMES = {
+		share_link: 'Anyone with the link can open it',
+		pin: 'Clients need the link and its PIN',
+		password: 'Clients need the link and its password',
+		invite_emails: 'Only invited email addresses can open it',
+		invite_link: 'It opens only from its private invite link'
+	} as const;
 	let folderToDelete = $state<{ id: string; name: string; photoCount: number } | null>(null);
 
 	// Arranging: photo and folder moves are saved in order; the page reloads its data after.
@@ -235,7 +243,7 @@
 			<h2 id="status-heading">Sharing</h2>
 			{#if noticeFor('sharing')}<Notice kind="ok"><p>{noticeFor('sharing')}</p></Notice>{/if}
 			{#if data.galleryPath}
-				<p class="muted">Published. Clients with the link can open this album.</p>
+				<p class="muted">Published. {ACCESS_NAMES[data.album.accessMode]}.</p>
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a path built on the server -->
 				<a href={data.galleryPath} target="_blank" rel="noopener">Open gallery</a>
 				<Button onclick={() => (unpublishOpen = true)}>Unpublish</Button>

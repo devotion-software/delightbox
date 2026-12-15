@@ -1,6 +1,6 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { apiError } from './auth/access.ts';
-import { findGalleryByKey } from './data/index.ts';
+import { clientAccess, findGalleryByKey } from './data/index.ts';
 import { galleryAccess, type Gallery } from './gallery-access.ts';
 import { tooManyRequests } from './limits.ts';
 import { checkLimit } from './rate-limit.ts';
@@ -8,17 +8,33 @@ import { checkLimit } from './rate-limit.ts';
 /** Client galleries are never cached by shared caches or indexed by search engines. */
 export const GALLERY_HEADERS = { 'cache-control': 'private, no-store', 'x-robots-tag': 'noindex' };
 
-/** The access check for one client gallery request, from the key and the visitor's IP. */
-export const accessFor = (event: Pick<RequestEvent, 'getClientAddress'>, key: string) =>
+/** Client sessions last this long (docs/DECISIONS.md). */
+export const CLIENT_SESSION_DAYS = 30;
+
+/** One cookie per album, so unlocking one album never opens another. */
+export const sessionCookie = (key: string) => `gallery_${key}`;
+
+export type GalleryEvent = Pick<RequestEvent, 'getClientAddress' | 'cookies' | 'locals'>;
+
+/** The access check for one client gallery request: key, IP, sign-in and session cookie. */
+export const accessFor = (event: GalleryEvent, key: string) =>
 	galleryAccess(
-		{ findGalleryByKey, limit: (name, ip) => checkLimit(name, { ip }) },
+		{
+			findGalleryByKey,
+			findSession: (albumId, hash, version) => clientAccess.findSession(albumId, hash, version),
+			limit: (name, ip) => checkLimit(name, { ip })
+		},
 		key,
-		event.getClientAddress()
+		{
+			ip: event.getClientAddress(),
+			photographerId: event.locals.photographerId,
+			sessionToken: event.cookies.get(sessionCookie(key))
+		}
 	);
 
 /** Runs `handler` for an open gallery; any other outcome becomes its error response. */
 export async function withGallery(
-	event: Pick<RequestEvent, 'getClientAddress' | 'params'>,
+	event: GalleryEvent & Pick<RequestEvent, 'params'>,
 	handler: (gallery: Gallery, key: string) => Promise<unknown>
 ) {
 	const key = event.params.key ?? '';

@@ -6,6 +6,8 @@ import { createDb } from './db.ts';
 import { createDataLayer } from './layer.ts';
 import {
 	album,
+	albumInvite,
+	clientSession,
 	designPreset,
 	emailOutbox,
 	folder,
@@ -79,6 +81,7 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 	const gone = await me.albums.create({ title: `${name} old` });
 	await me.albums.delete(gone.id);
 	const presetId = await me.presets.create('Dark', startingDesign('cinematic'));
+	const [invite] = await me.access.addInvites(main.id, [`guest@${id}.test`]);
 	const { photo: pendingPhoto } = await me.uploads.start(main.id, uploadInput('IMG_pending.jpg'));
 	await me.uploads.setMultipart(pendingPhoto.id, `mp-${id}`, 8 * 1024 * 1024);
 
@@ -95,7 +98,8 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 		loosePhotos: [loose],
 		photoIds: [p1, p2, p3, loose],
 		pendingPhotoId: pendingPhoto.id,
-		presetId
+		presetId,
+		inviteId: invite.id
 	};
 }
 
@@ -134,7 +138,13 @@ export async function snapshot(db: Db, photographerId: string) {
 			.select()
 			.from(photoUpload)
 			.where(eq(photoUpload.photographerId, photographerId))
-			.orderBy(asc(photoUpload.photoId))
+			.orderBy(asc(photoUpload.photoId)),
+		invites: byId(
+			await db.select().from(albumInvite).where(eq(albumInvite.photographerId, photographerId))
+		),
+		clientSessions: byId(
+			await db.select().from(clientSession).where(eq(clientSession.photographerId, photographerId))
+		)
 	};
 }
 

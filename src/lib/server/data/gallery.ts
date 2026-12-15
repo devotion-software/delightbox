@@ -8,7 +8,7 @@ const urlKey = z.string().regex(/^[0-9a-z]{8}$/);
 /**
  * Client side: find a published, live gallery by the key in its address. Not scoped to a
  * photographer, because clients have no account. Returns only what the gallery page needs,
- * never access secrets. Whether this visitor may open it is decided in step 13.
+ * never access secrets. Whether this visitor may open it is decided in gallery-access.ts.
  */
 export async function findGalleryByKey(ctx: Context, key: string) {
 	if (!urlKey.safeParse(key).success) return null;
@@ -24,6 +24,7 @@ export async function findGalleryByKey(ctx: Context, key: string) {
 			coverFocalX: album.coverFocalX,
 			coverFocalY: album.coverFocalY,
 			accessMode: album.accessMode,
+			accessVersion: album.accessVersion,
 			favouritesEnabled: album.favouritesEnabled,
 			downloadMode: album.downloadMode,
 			printOrdersEnabled: album.printOrdersEnabled,

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { request } from '#lib/editor/request.ts';
 	import Button from '../admin/Button.svelte';
 	import Choice from './Choice.svelte';
@@ -40,7 +41,7 @@
 		);
 	});
 
-	const address = $derived(publishedPath ? `${location.origin}${publishedPath}` : null);
+	const address = $derived(publishedPath ? `${page.url.origin}${publishedPath}` : null);
 	let copied = $state(false);
 	async function copy() {
 		if (!address) return;

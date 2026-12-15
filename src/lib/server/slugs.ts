@@ -18,6 +18,7 @@ export const RESERVED_SLUGS = new Set([
 	'favicon',
 	'gallery',
 	'help',
+	'i', // private invite links: /i/{token}
 	'invite',
 	'legal',
 	'login',

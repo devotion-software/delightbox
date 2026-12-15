@@ -183,7 +183,12 @@
 					focalMoved={(x: number, y: number) => preview?.send({ type: 'focal', x, y })}
 				/>
 			{:else if step.key === 'access'}
-				<AccessStep path={data.galleryPath} {published} />
+				<AccessStep
+					albumId={data.album.id}
+					path={data.galleryPath}
+					{published}
+					access={data.access}
+				/>
 			{:else}
 				<ActionsStep
 					{albumId}
