@@ -1,0 +1,9 @@
+[
+	{
+		"AllowedOrigins": ["https://<DOMAIN>"],
+		"AllowedMethods": ["PUT", "GET", "HEAD"],
+		"AllowedHeaders": ["Content-Type", "Content-MD5"],
+		"ExposeHeaders": ["ETag"],
+		"MaxAgeSeconds": 3600
+	}
+]

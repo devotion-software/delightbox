@@ -1,0 +1,16 @@
+node_modules
+build
+.svelte-kit
+.git
+.env
+.env.*
+!.env.example
+test-results
+playwright-report
+gallery-handoff.zip
+design
+docs
+e2e
+docker
+*.md
+!README.md

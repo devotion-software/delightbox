@@ -1,0 +1,173 @@
+# Deploying
+
+Production runs on Coolify with MariaDB, and stores files in Cloudflare R2. Do the steps in
+order. Anything in `<ANGLE_BRACKETS>` is a value you choose or copy from a console.
+
+Not decided yet (waiting on the product name): `<REPO>`, `<DOMAIN>`, Cloudflare proxy on or
+off, and the R2 location. See "Decisions to make first".
+
+Secrets (passwords, API keys) are typed into Cloudflare and Coolify by you, never committed.
+
+## Decisions to make first
+
+| Decision                                      | Suggested                    | Why it matters                                                                                                   |
+| --------------------------------------------- | ---------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| R2 location                                   | **EU jurisdiction**          | Guarantees photos stay in the EU. **Cannot be changed after a bucket is created.** Changes the endpoint (below). |
+| Cloudflare proxy (orange cloud) on `<DOMAIN>` | **On**                       | DDoS protection. Changes which header holds the visitor's IP (step 3.4).                                         |
+| Git host                                      | Private GitHub repo `<REPO>` | Coolify's GitHub App deploys on every push to `main`.                                                            |
+
+R2 endpoint, used below as `<R2_ENDPOINT>`:
+
+- EU jurisdiction: `https://<ACCOUNT_ID>.eu.r2.cloudflarestorage.com`
+- Otherwise: `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`
+
+`<ACCOUNT_ID>` is on the R2 overview page under Account Details.
+
+## 1. Cloudflare R2
+
+### 1.1 Buckets
+
+R2 object storage → Create bucket, three times. Choose the same location for all three.
+
+| Bucket                  | Holds                                             |
+| ----------------------- | ------------------------------------------------- |
+| `gallery-photos`        | Originals, previews and thumbnails (private)      |
+| `gallery-photos-backup` | Nightly copy of originals (job arrives in step 8) |
+| `gallery-db-backups`    | Coolify's database backups                        |
+
+Leave public access **off** on all three (CLAUDE.md rule 2).
+
+### 1.2 CORS on `gallery-photos`
+
+Browsers upload straight to this bucket. Bucket → Settings → CORS Policy → Add CORS policy →
+JSON tab. Paste `docs/r2-cors.json` with `<DOMAIN>` replaced. `ETag` must be exposed: multipart
+uploads need each part's ETag to finish. Changes take up to 30 seconds to apply.
+
+### 1.3 API tokens
+
+R2 overview → Account Details → API Tokens → Manage → Create Account API token. Make two, each
+with **Object Read & Write** and limited to specific buckets:
+
+| Token name           | Buckets                                   | Used by          |
+| -------------------- | ----------------------------------------- | ---------------- |
+| `gallery-app`        | `gallery-photos`, `gallery-photos-backup` | The app (step 8) |
+| `gallery-db-backups` | `gallery-db-backups`                      | Coolify backups  |
+
+Each shows an Access Key ID and a Secret Access Key **once**. Put them straight into Coolify
+(below) or your password manager.
+
+## 2. Coolify: database
+
+### 2.1 MariaDB
+
+Project → Create New Resource → MariaDB. Pick the server, review the generated credentials,
+Start. Do **not** make it publicly reachable. From its General page copy the **Internal URL**;
+it becomes the app's `DATABASE_URL`, with `mysql://` as the scheme.
+
+Check the database's character set is `utf8mb4` (MariaDB 11.x default).
+
+### 2.2 R2 as backup storage
+
+Storage (sidebar) → New storage → Type S3:
+
+| Field                   | Value                                                     |
+| ----------------------- | --------------------------------------------------------- |
+| Name                    | `r2-db-backups`                                           |
+| Bucket                  | `gallery-db-backups`                                      |
+| Region                  | `auto`                                                    |
+| Endpoint                | `<R2_ENDPOINT>` (protocol https, host without `https://`) |
+| Access Key / Secret Key | the `gallery-db-backups` token                            |
+
+Validate Connection & Continue.
+
+### 2.3 Scheduled backups
+
+Database → Backups → + Add:
+
+| Field                                 | Value                                       |
+| ------------------------------------- | ------------------------------------------- |
+| Frequency                             | `0 3 * * *` (03:00 daily, server time zone) |
+| Save to S3                            | on, storage `r2-db-backups`                 |
+| Local: backups to keep / days to keep | `7` / `7`                                   |
+| S3: backups to keep / days to keep    | `30` / `30`                                 |
+
+Run one backup now from the same page, so step 5 has a file to test.
+
+## 3. Coolify: app
+
+### 3.1 Create
+
+Project → Create New Resource → Private repository (GitHub App) → `<REPO>`, branch `main`.
+Build pack: **Dockerfile**. Dockerfile Location: `/Dockerfile`. Ports Exposes: `3000`.
+
+Do **not** publish a host port ("Ports Mappings" empty): Coolify only does rolling updates
+(keep the old container until the new one is healthy) when no host port is published.
+
+### 3.2 Domain
+
+General → Domains: `https://<DOMAIN>`. Coolify's proxy issues the certificate.
+
+If the Cloudflare proxy is on: Cloudflare SSL/TLS mode **Full (strict)**.
+
+### 3.3 Health check
+
+Healthcheck (sidebar), Check type HTTP:
+
+| Field                                       | Value                   |
+| ------------------------------------------- | ----------------------- |
+| Method / Scheme / Host                      | GET / http / localhost  |
+| Port                                        | `3000`                  |
+| Path                                        | `/api/v1/health`        |
+| Expected code                               | `200`                   |
+| Interval / Timeout / Retries / Start period | `10` / `5` / `3` / `30` |
+
+The health check returns 503 when the database is unreachable, so a deploy that cannot reach
+the database never replaces a working one.
+
+### 3.4 Environment variables
+
+| Name             | Value                                                           |
+| ---------------- | --------------------------------------------------------------- |
+| `DATABASE_URL`   | Internal URL from 2.1 (`mysql://...`)                           |
+| `ORIGIN`         | `https://<DOMAIN>`                                              |
+| `ADDRESS_HEADER` | Cloudflare proxy on: `CF-Connecting-IP`. Off: `X-Forwarded-For` |
+| `XFF_DEPTH`      | Only when `ADDRESS_HEADER` is `X-Forwarded-For`: `1`            |
+
+`ADDRESS_HEADER` decides which visitor IP the rate limits see (step 5). With the Cloudflare
+proxy on, also restrict the server's firewall to Cloudflare's IP ranges; otherwise someone can
+reach the server directly and send a fake `CF-Connecting-IP`. Step 5 adds a check that the IP
+the app sees is the visitor's real one.
+
+Later steps add R2, Resend and auth variables (see `.env.example`).
+
+### 3.5 Deploy
+
+Deploy. On start the container applies migrations (`scripts/start.sh`) and then serves. If a
+migration fails, the container never becomes healthy and the previous one keeps serving.
+
+Check: `https://<DOMAIN>/api/v1/health` returns `{"status":"ok","database":"ok"}`.
+
+## 4. Migrations and rolling deploys
+
+During a deploy the old and new containers run at the same time against the same database.
+Every migration must work with the previous release: add columns and tables first, start using
+them, and remove old ones in a later release. Never rename or drop in the same release that
+stops using something.
+
+## 5. Restore test
+
+Required before the beta (docs/PHASES.md). Do it once now as well.
+
+1. Download the newest file from `gallery-db-backups` (R2 dashboard, or Coolify → Backups).
+2. Locally: `npm run db:up`, then `sh scripts/restore-test.sh <file>`.
+3. The script accepts `.sql` and `.sql.gz`. If Coolify's backup file is another format,
+   note it here and the script will be updated.
+4. It loads the backup into a throwaway local database, prints row counts, and checks the
+   migrations and that every photo has its album. Record the result below.
+
+| Date | Backup file | Result | By  |
+| ---- | ----------- | ------ | --- |
+|      |             |        |     |
+
+To restore production for real, use Coolify → database → Backups → Import backup. Stop the app
+first and take a fresh backup of the current state.

@@ -62,6 +62,11 @@ await data.albums.list();
 When you add a function to `forPhotographer`, add an isolation case for it in
 `src/lib/server/data/isolation.db.test.ts`. A test fails until you do.
 
+## Deploying
+
+See `docs/DEPLOY.md`. The production image is built from `Dockerfile`; it applies
+migrations on start, then serves on port 3000.
+
 ## Health check
 
 `GET /api/v1/health` returns 200 when the database is reachable and 503 when it is not.

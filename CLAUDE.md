@@ -31,4 +31,6 @@ Check each library's current documentation before using it. Do not rely on remem
 - The owner can code but wants you to write it. Explain choices briefly.
 - Write tests for tenancy, access control, billing arithmetic and order status changes.
 - Keep secrets in environment variables. Maintain `.env.example`.
+- Migrations must work with the previous release still running (Coolify overlaps old and new
+  containers during a deploy). Add columns and tables first; remove old ones in a later release.
 - Ask before building on anything not in the spec or `docs/DECISIONS.md`.

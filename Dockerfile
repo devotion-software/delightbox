@@ -1,0 +1,32 @@
+# Production image. Coolify builds this with the "Dockerfile" build pack.
+
+# --- Build -------------------------------------------------------------------
+FROM node:24-alpine AS build
+WORKDIR /app
+COPY package.json package-lock.json .npmrc ./
+RUN npm ci
+COPY . .
+# SvelteKit validates src/env.ts during the build. These variables are read when the app
+# starts, not baked in, so a placeholder satisfies the build; Coolify supplies real values.
+RUN DATABASE_URL=mysql://build-placeholder/none npm run build && npm prune --omit=dev
+
+# --- Run ---------------------------------------------------------------------
+FROM node:24-alpine
+ENV NODE_ENV=production PORT=3000
+WORKDIR /app
+
+COPY --from=build /app/package.json ./
+COPY --from=build /app/node_modules ./node_modules
+COPY --from=build /app/build ./build
+COPY drizzle ./drizzle
+COPY scripts/migrate.js scripts/start.sh ./scripts/
+
+USER node
+EXPOSE 3000
+
+# Coolify's own health check replaces this; it is here for plain `docker run`.
+# busybox wget ships with Alpine, which Coolify's HTTP check also needs.
+HEALTHCHECK --interval=10s --timeout=3s --start-period=20s --retries=3 \
+  CMD wget -q -O /dev/null http://127.0.0.1:3000/api/v1/health || exit 1
+
+CMD ["sh", "scripts/start.sh"]

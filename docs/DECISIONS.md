@@ -88,3 +88,17 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - Deleted albums cannot be restored after 30 days, even if the purge job has not run yet.
 - `isolation.db.test.ts` fails if any `forPhotographer` function lacks an isolation case, so new
   functions cannot skip one.
+
+## Deploy (step 4, 2026-12-15)
+
+- Production only for now; a staging copy is added in Coolify before the beta.
+- The app container applies migrations as it starts, before serving. Coolify's pre-deployment
+  command is not used: it runs in the old container and is skipped on the first deploy.
+- Coolify keeps the old container serving until the new one passes its health check, so both
+  versions briefly share the database. Every migration must work with the previous release:
+  add first, remove in a later release.
+- Daily database backup at 03:00 to the `gallery-db-backups` R2 bucket, kept 30 days in R2 and
+  7 days on the server. Restore tested with `scripts/restore-test.sh`.
+- **Waiting on the product name:** Git repo (private GitHub, Coolify GitHub App), domain, whether
+  DNS goes through Cloudflare's proxy (suggested: yes), and R2 location (suggested: EU
+  jurisdiction, which cannot be changed after a bucket is created).
