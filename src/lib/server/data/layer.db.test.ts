@@ -285,3 +285,21 @@ describe('client gallery lookup', () => {
 		}
 	});
 });
+
+describe('stored bytes', () => {
+	it('counts every original, including albums in Recently deleted, and only this account', async () => {
+		env.clock.now = new Date();
+		const { id } = await env.data.createPhotographer({ businessName: 'Bytes Studio' });
+		const me = env.data.forPhotographer(id);
+		expect(await me.albums.storedBytes()).toBe(0);
+
+		const kept = await me.albums.create({ title: 'Kept' });
+		const binned = await me.albums.create({ title: 'Binned' });
+		await insertPhoto(env.db, id, kept.id, null, 0);
+		await insertPhoto(env.db, id, binned.id, null, 0);
+		await me.albums.delete(binned.id);
+		await makeAccount(env, 'Someone Else'); // their photos must not count
+
+		expect(await me.albums.storedBytes()).toBe(40_000_000); // 2 × 20 MB fixtures
+	});
+});

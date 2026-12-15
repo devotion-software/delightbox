@@ -2,7 +2,8 @@ import { redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { auth } from '#lib/server/auth/index.ts';
-import { accessFor, apiError } from '#lib/server/auth/access.ts';
+import { ORIGIN } from '$app/env/private';
+import { accessFor, apiError, crossSiteRefused } from '#lib/server/auth/access.ts';
 import { closeDatabase, signup } from '#lib/server/data/index.ts';
 import { startEmailWorker, stopEmailWorker } from '#lib/server/email/index.ts';
 import { isAuthPath, svelteKitHandler } from 'better-auth/svelte-kit';
@@ -31,6 +32,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.user = null;
 	event.locals.photographerId = null;
 	if (building) return resolve(event);
+
+	if (crossSiteRefused(event.request, ORIGIN)) {
+		return apiError(403, 'cross_site_request');
+	}
 
 	// Better Auth's own routes (/api/v1/auth/*) check sessions themselves.
 	if (isAuthPath(event.url.toString(), auth.options)) {

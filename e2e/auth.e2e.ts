@@ -1,26 +1,15 @@
-import AxeBuilder from '@axe-core/playwright';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test } from '@playwright/test';
 import {
 	addVirtualAuthenticator,
 	createAccount,
 	emailedCode,
+	expectAccessible,
+	expectNoSideways,
 	invite,
 	resetRateLimits,
 	signInWithCode,
 	uniqueEmail
 } from './helpers.ts';
-
-async function expectAccessible(page: Page) {
-	const results = await new AxeBuilder({ page }).analyze();
-	expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
-}
-
-async function expectNoSideways(page: Page) {
-	const overflow = await page.evaluate(
-		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
-	);
-	expect(overflow).toBeLessThanOrEqual(0);
-}
 
 test.beforeEach(() => resetRateLimits());
 
@@ -125,6 +114,7 @@ test('passkeys: add after sign-in, sign in with one, rename and remove', async (
 
 	// Sign out. On the sign-in page the browser offers the passkey in the email field's
 	// autofill; Chromium's virtual authenticator picks it at once, as a person would.
+	await page.getByRole('button', { name: 'Account' }).click();
 	await page.getByRole('button', { name: 'Sign out' }).click();
 	await page.waitForURL('/dashboard');
 	await expect(page.getByRole('link', { name: businessName })).toBeVisible();
@@ -133,12 +123,14 @@ test('passkeys: add after sign-in, sign in with one, rename and remove', async (
 	await page.addInitScript(() => {
 		PublicKeyCredential.isConditionalMediationAvailable = () => Promise.resolve(false);
 	});
+	await page.getByRole('button', { name: 'Account' }).click();
 	await page.getByRole('button', { name: 'Sign out' }).click();
 	await page.waitForURL('/signin');
 	await page.getByRole('button', { name: 'Sign in with a passkey' }).click();
 	await page.waitForURL('/dashboard');
 
 	// Manage it.
+	await page.getByRole('button', { name: 'Account' }).click();
 	await page.getByRole('link', { name: 'Security' }).click();
 	const passkeys = page.getByRole('region', { name: 'Passkeys' });
 	await expect(passkeys.getByRole('listitem')).toHaveCount(1);

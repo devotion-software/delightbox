@@ -1,4 +1,10 @@
-import { expect, type BrowserContext, type Page } from '@playwright/test';
+import AxeBuilder from '@axe-core/playwright';
+import {
+	expect,
+	request as playwrightRequest,
+	type BrowserContext,
+	type Page
+} from '@playwright/test';
 import mysql from 'mysql2/promise';
 import { createInvite } from '../scripts/invite.js';
 import { E2E } from './env.ts';
@@ -91,4 +97,42 @@ export async function addVirtualAuthenticator(context: BrowserContext, page: Pag
 		}
 	});
 	return cdp;
+}
+
+/**
+ * A bearer token for an account, signing in through the API as a native app would. Uses its own
+ * request context so no session cookie leaks into the test's requests.
+ */
+export async function apiToken(email: string): Promise<string> {
+	await resetRateLimits();
+	const request = await playwrightRequest.newContext({ baseURL: E2E.origin });
+	const sentAfter = Date.now() - 1000;
+	const headers = { origin: E2E.origin };
+	const sent = await request.post('/api/v1/auth/email-otp/send-verification-otp', {
+		headers,
+		data: { email, type: 'sign-in' }
+	});
+	expect(sent.status()).toBe(200);
+	const otp = await emailedCode(email, sentAfter);
+	const res = await request.post('/api/v1/auth/sign-in/email-otp', {
+		headers,
+		data: { email, otp }
+	});
+	expect(res.status()).toBe(200);
+	const token = res.headers()['set-auth-token'];
+	expect(token).toBeTruthy();
+	await request.dispose();
+	return token;
+}
+
+export async function expectAccessible(page: Page) {
+	const results = await new AxeBuilder({ page }).analyze();
+	expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+}
+
+export async function expectNoSideways(page: Page) {
+	const overflow = await page.evaluate(
+		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
+	);
+	expect(overflow).toBeLessThanOrEqual(0);
 }

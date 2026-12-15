@@ -1,0 +1,315 @@
+<script lang="ts">
+	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
+	import Button from '#lib/components/admin/Button.svelte';
+	import Dialog from '#lib/components/admin/Dialog.svelte';
+	import Field from '#lib/components/admin/Field.svelte';
+	import Notice from '#lib/components/admin/Notice.svelte';
+	import { albumMeta, plural } from '#lib/format.ts';
+	import type { PageProps } from './$types';
+
+	let { data, form }: PageProps = $props();
+
+	let renaming = $state<string | null>(null);
+	let deleteFolderOpen = $state(false);
+	let deleteAlbumOpen = $state(false);
+	let folderToDelete = $state<{ id: string; name: string; photoCount: number } | null>(null);
+
+	const errorsFor = (name: string): Record<string, string | undefined> =>
+		form && 'fields' in form && form.form === name ? (form.fields ?? {}) : {};
+	const noticeFor = (name: string) =>
+		form && 'notice' in form && form.form === name ? form.notice : null;
+
+	/** Keeps the page as it is (no scroll jump) and clears the field after adding. */
+	const keepPlace =
+		() =>
+		async ({ update }: { update: (o?: { reset?: boolean }) => Promise<void> }) => {
+			await update({ reset: true });
+			renaming = null;
+		};
+</script>
+
+<svelte:head><title>{data.album.title} · {data.businessName}</title></svelte:head>
+
+<p class="back"><a href={resolve('dashboard')}>← Albums</a></p>
+
+<header class="title">
+	<h1>{data.album.title}</h1>
+	<p class="muted">{albumMeta(data.album)}</p>
+</header>
+
+<div class="layout">
+	<div class="main">
+		<section aria-labelledby="photos-heading" class="photos">
+			<h2 id="photos-heading">Photos</h2>
+			<div class="dropzone">
+				<p><strong>No photos yet</strong></p>
+				<p class="muted">Uploading arrives in the next step.</p>
+			</div>
+		</section>
+
+		<section aria-labelledby="folders-heading">
+			<h2 id="folders-heading">Folders</h2>
+			<p class="muted">
+				Clients see each folder as a section of the gallery. Photos without a folder come first.
+			</p>
+
+			{#if noticeFor('folders')}<Notice kind="ok"><p>{noticeFor('folders')}</p></Notice>{/if}
+
+			{#if data.folders.length}
+				<ul class="list" aria-label="Folders">
+					{#each data.folders as folder (folder.id)}
+						<li>
+							{#if renaming === folder.id}
+								<form method="POST" action="?/renameFolder" class="inline" use:enhance={keepPlace}>
+									<input type="hidden" name="id" value={folder.id} />
+									<Field
+										label="Folder name"
+										name="name"
+										value={folder.name}
+										maxlength={120}
+										required
+										error={errorsFor('renameFolder')._}
+									/>
+									<div class="row-actions">
+										<Button type="submit" variant="primary">Save</Button>
+										<Button variant="quiet" onclick={() => (renaming = null)}>Cancel</Button>
+									</div>
+								</form>
+							{:else}
+								<div>
+									<strong>{folder.name}</strong>
+									<span class="muted">{plural(folder.photoCount, 'photo')}</span>
+								</div>
+								<div class="row-actions">
+									<Button variant="quiet" onclick={() => (renaming = folder.id)}>
+										Rename<span class="visually-hidden"> {folder.name}</span>
+									</Button>
+									<Button
+										variant="quiet"
+										onclick={() => {
+											folderToDelete = folder;
+											deleteFolderOpen = true;
+										}}
+									>
+										<span class="danger">Delete</span><span class="visually-hidden">
+											{folder.name}
+										</span>
+									</Button>
+								</div>
+							{/if}
+						</li>
+					{/each}
+				</ul>
+			{/if}
+
+			<form method="POST" action="?/addFolder" class="add" use:enhance={keepPlace}>
+				<Field
+					label="New folder"
+					name="name"
+					maxlength={120}
+					placeholder="e.g. Getting ready"
+					required
+					autocomplete="off"
+					error={errorsFor('addFolder')._}
+				/>
+				<Button type="submit">Add folder</Button>
+			</form>
+		</section>
+	</div>
+
+	<aside class="side">
+		<section aria-labelledby="details-heading" class="panel">
+			<h2 id="details-heading">Details</h2>
+			{#if noticeFor('details')}<Notice kind="ok"><p>{noticeFor('details')}</p></Notice>{/if}
+			<form method="POST" action="?/details" class="stack" use:enhance>
+				<Field
+					label="Title"
+					name="title"
+					value={data.album.title}
+					maxlength={200}
+					required
+					error={errorsFor('details').title}
+				/>
+				<Field
+					label="Shoot date"
+					hint="Optional"
+					name="shootDate"
+					type="date"
+					value={data.album.shootDate ?? ''}
+					error={errorsFor('details').shootDate}
+				/>
+				<Button type="submit" variant="primary">Save details</Button>
+			</form>
+		</section>
+
+		<section aria-labelledby="status-heading" class="panel">
+			<h2 id="status-heading">Sharing</h2>
+			<p class="muted">
+				This album is a draft. Designing and sharing it with clients come in later steps.
+			</p>
+		</section>
+
+		<section aria-labelledby="delete-heading" class="panel">
+			<h2 id="delete-heading">Delete album</h2>
+			<p class="muted">You can restore it from the Albums page for 30 days.</p>
+			<Button onclick={() => (deleteAlbumOpen = true)}>
+				<span class="danger">Delete album</span>
+			</Button>
+		</section>
+	</aside>
+</div>
+
+<Dialog bind:open={deleteFolderOpen} title="Delete {folderToDelete?.name ?? 'folder'}?">
+	{#snippet children(close)}
+		<p>
+			{#if folderToDelete?.photoCount}
+				Its {plural(folderToDelete.photoCount, 'photo')} will stay in the album, without a folder.
+			{:else}
+				The folder is empty.
+			{/if}
+		</p>
+		<form
+			method="POST"
+			action="?/deleteFolder"
+			class="dialog-actions"
+			use:enhance={() =>
+				async ({ update }) => {
+					deleteFolderOpen = false;
+					await update();
+				}}
+		>
+			<input type="hidden" name="id" value={folderToDelete?.id ?? ''} />
+			<Button onclick={close}>Cancel</Button>
+			<Button type="submit" variant="primary">Delete folder</Button>
+		</form>
+	{/snippet}
+</Dialog>
+
+<Dialog bind:open={deleteAlbumOpen} title="Delete {data.album.title}?">
+	{#snippet children(close)}
+		<p>
+			Clients will no longer be able to open it. You can restore it from the Albums page for 30
+			days; after that it and its photos are removed for good.
+		</p>
+		<form method="POST" action="?/deleteAlbum" class="dialog-actions" use:enhance>
+			<Button onclick={close}>Cancel</Button>
+			<Button type="submit" variant="primary">Delete album</Button>
+		</form>
+	{/snippet}
+</Dialog>
+
+<style>
+	.back {
+		margin: 0 0 16px;
+	}
+	.back a {
+		color: var(--muted);
+		text-decoration: none;
+	}
+	.title {
+		margin-bottom: 32px;
+	}
+	.title h1 {
+		overflow-wrap: anywhere;
+	}
+	.title p {
+		margin: 0;
+	}
+	.layout {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 340px;
+		gap: 40px;
+		align-items: start;
+	}
+	.main,
+	.side {
+		display: grid;
+		gap: 40px;
+	}
+	.side {
+		gap: 16px;
+	}
+	section {
+		display: grid;
+		gap: 16px;
+	}
+	section > :global(*) {
+		margin: 0;
+	}
+	.panel {
+		padding: 20px;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		justify-items: start;
+	}
+	.panel form {
+		width: 100%;
+	}
+	.dropzone {
+		display: grid;
+		place-items: center;
+		gap: 4px;
+		padding: 48px 24px;
+		border: 1px dashed var(--line);
+		border-radius: 12px;
+		text-align: center;
+	}
+	.dropzone p {
+		margin: 0;
+	}
+	.list {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+	}
+	.list li {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px 16px;
+		padding: 12px 16px;
+	}
+	.list li + li {
+		border-top: 1px solid var(--line);
+	}
+	.list strong {
+		display: block;
+		overflow-wrap: anywhere;
+	}
+	.row-actions {
+		display: flex;
+		gap: 4px;
+	}
+	.inline {
+		display: grid;
+		gap: 8px;
+		width: 100%;
+	}
+	.add {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-end;
+		gap: 8px;
+	}
+	.add > :global(:first-child) {
+		flex: 1;
+		min-width: 200px;
+	}
+	.danger {
+		color: var(--danger);
+	}
+	.dialog-actions {
+		display: flex;
+		justify-content: flex-end;
+		gap: 8px;
+	}
+	@media (max-width: 860px) {
+		.layout {
+			grid-template-columns: minmax(0, 1fr);
+		}
+	}
+</style>

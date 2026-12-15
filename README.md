@@ -38,6 +38,19 @@ Mailpit locally. The API is described at `/api/v1/openapi.json`.
 - `locals.photographerId`, set in `src/hooks.server.ts` from the session, is the only source of
   a photographer ID for `forPhotographer()`.
 
+## Albums API
+
+`/api/v1/albums` and `/api/v1/albums/{id}/folders` (listed in `/api/v1/openapi.json`). The
+web pages use form actions that call the same data-layer functions.
+
+- `src/lib/server/api.ts`: JSON body parsing and the error format (`404 not_found`,
+  `400 invalid_input` with `issues`, `415` for anything but `application/json`).
+- `src/lib/server/views.ts`: what the API and pages may show of a row. Fields are listed one
+  by one, so new columns (and PIN or password hashes) never leak by default.
+- Another photographer's album answers 404, the same as a missing one.
+- Requests that change something and carry cookies must come from our own pages (Origin
+  header), checked in `src/hooks.server.ts`; bearer-token requests are exempt.
+
 ## Email
 
 Every email goes through the `email_outbox` table and a worker started with the server

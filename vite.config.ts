@@ -12,7 +12,11 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
-			adapter: adapter()
+			adapter: adapter(),
+			// SvelteKit's own check refuses every body-less POST/DELETE without a matching Origin,
+			// which native apps (bearer tokens, no Origin) cannot send. hooks.server.ts does the
+			// check instead, for requests that carry cookies (see crossSiteRefused in access.ts).
+			csrf: { trustedOrigins: ['*'] }
 		})
 	],
 	test: {

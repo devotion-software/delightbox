@@ -144,7 +144,7 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 ## Sign-in pages and passkeys (step 6b, 2026-12-15)
 
 - Pages: `/signin`, `/signup`, `/welcome/passkey` (offered after a code sign-in),
-  `/dashboard` (placeholder until step 7) and `/account/security`. They call the same
+  `/dashboard` and `/account/security`. They call the same
   `/api/v1/auth` endpoints a native app would.
 - Styling follows `design/admin-dashboard.dc.html` (Manrope, self-hosted from npm). The theme
   follows the system light/dark setting until the dashboard's switch arrives in step 7.
@@ -159,3 +159,25 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - Browser tests run against their own `gallery_e2e` database, wiped and migrated each run, and
   include an accessibility check (axe) on every page. Passkeys are tested with Chromium's
   virtual authenticator.
+
+## Dashboard and albums (step 7, 2026-12-15)
+
+- Dashboard follows the mockup with only "Stored" in the summary; money and orders appear
+  in Phase 3. Orders is not in the nav yet.
+- "Stored" includes albums in Recently deleted: their files are kept, and billed, until
+  the 30-day purge (step 8). Recently deleted says so.
+- Sizes use decimal units (1 GB = 1,000,000,000 bytes), as billing will.
+- "Upload new album" opens a dialog: title, optional shoot date, starting point (Editorial
+  selected). It creates the album and opens its page, where upload arrives in step 8.
+- Albums without a cover photo show the mockup's landscape drawing in one of its three
+  colourways, chosen from the album ID.
+- The album page edits title and shoot date and manages folders (add, rename, delete; deleting
+  asks first and keeps the photos, without a folder). Reordering is step 10; sharing steps 12–13.
+- Deleting an album asks first and is undone from Recently deleted for 30 days.
+- Theme switch ("Dark theme" / "Light theme") is per browser, in a cookie the server reads,
+  so the page never flashes the wrong theme. With no choice made it follows the system.
+- Sign out and Security moved into an Account menu, to keep the header as in the mockup.
+- SvelteKit's built-in forgery check is replaced by ours (`crossSiteRefused` in
+  `src/lib/server/auth/access.ts`): SvelteKit's refuses body-less POST and DELETE requests
+  without an Origin header, which native apps using bearer tokens cannot send. Ours refuses
+  any cookie-carrying request that changes something unless it comes from our own origin.

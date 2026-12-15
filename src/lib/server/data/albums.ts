@@ -83,6 +83,18 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 
 		get: (albumId: string) => requireAlbum(db, photographerId, albumId),
 
+		/**
+		 * Bytes of original files stored, including albums in Recently deleted: their files are
+		 * kept (and billed) until the 30-day purge removes them.
+		 */
+		async storedBytes() {
+			const [row] = await db
+				.select({ total: sql<number>`coalesce(sum(${photo.originalBytes}), 0)`.mapWith(Number) })
+				.from(photo)
+				.where(owned(photo, photographerId));
+			return row.total;
+		},
+
 		async create(input: z.input<typeof createInput>) {
 			const values = parseInput(createInput, input);
 			let design: GalleryDesign;

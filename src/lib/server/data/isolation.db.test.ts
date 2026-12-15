@@ -1,8 +1,10 @@
+import { eq, sum } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startingDesign } from '../../design/starting-points.ts';
 import { InvalidInputError, NotFoundError } from './errors.ts';
 import type { PhotographerData } from './layer.ts';
-import { makeAccount, snapshot, testDataLayer } from './test-fixtures.ts';
+import { photo } from './schema.ts';
+import { insertPhoto, makeAccount, snapshot, testDataLayer } from './test-fixtures.ts';
 
 // CLAUDE.md rule 1: one account cannot read or change another's data.
 // Photographer B calls every data-layer function with photographer A's IDs (or a mix of
@@ -214,6 +216,7 @@ const SCOPED_WITHOUT_IDS = [
 	'photographer.update',
 	'albums.list',
 	'albums.listDeleted',
+	'albums.storedBytes',
 	'presets.list',
 	'presets.create',
 	'purge.account'
@@ -250,6 +253,22 @@ describe('isolation between photographers', () => {
 		for (const row of await bData.presets.list()) expect(row.id).not.toBe(a.presetId);
 		expect(await bData.albums.list()).toHaveLength(2);
 		expect(await bData.albums.listDeleted()).toHaveLength(1);
+	});
+
+	it("albums.storedBytes counts only the caller's photos", async () => {
+		// Give A one more photo, so the two accounts' totals differ.
+		await insertPhoto(env.db, a.id, a.albumId, null, 99);
+		const bytesOf = async (id: string) => {
+			const [row] = await env.db
+				.select({ total: sum(photo.originalBytes).mapWith(Number) })
+				.from(photo)
+				.where(eq(photo.photographerId, id));
+			return row.total;
+		};
+		const [aTotal, bTotal] = [await bytesOf(a.id), await bytesOf(b.id)];
+		expect(aTotal).toBeGreaterThan(bTotal);
+		expect(await env.data.forPhotographer(b.id).albums.storedBytes()).toBe(bTotal);
+		expect(await env.data.forPhotographer(a.id).albums.storedBytes()).toBe(aTotal);
 	});
 
 	it("photographer.get and update touch only the caller's row", async () => {

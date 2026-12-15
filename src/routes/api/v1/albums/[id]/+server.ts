@@ -1,0 +1,22 @@
+import { api, dataFor, inputs, jsonBody, noContent, ok } from '#lib/server/api.ts';
+import { albumView, folderView } from '#lib/server/views.ts';
+import type { RequestHandler } from './$types';
+
+export const GET: RequestHandler = api(async (event) => {
+	const data = dataFor(event);
+	const album = await data.albums.get(event.params.id);
+	const folders = await data.folders.list(album.id);
+	return ok({ album: albumView(album), folders: folders.map(folderView) });
+});
+
+export const PATCH: RequestHandler = api(async (event) => {
+	const input = await jsonBody(event.request, inputs.updateAlbum);
+	const updated = await dataFor(event).albums.update(event.params.id, input);
+	return ok({ album: albumView(updated) });
+});
+
+/** Moves the album to Recently deleted; it can be restored for 30 days. */
+export const DELETE: RequestHandler = api(async (event) => {
+	await dataFor(event).albums.delete(event.params.id);
+	return noContent();
+});

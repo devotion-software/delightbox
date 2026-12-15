@@ -18,6 +18,201 @@ const error = (description: string) => ({
 	}
 });
 
+const ref = (name: string) => ({ $ref: `#/components/schemas/${name}` });
+const json = (schema: object) => ({ 'application/json': { schema } });
+const body = (schema: object) => ({ required: true, content: json(schema) });
+const okWith = (description: string, schema: object) => ({ description, content: json(schema) });
+const notFound = error("not_found: missing, deleted, or another photographer's");
+const invalid = error('invalid_input (with issues) or unsupported_media_type (415)');
+const idParam = (name: string) => ({
+	name,
+	in: 'path',
+	required: true,
+	schema: { type: 'string' }
+});
+
+const SCHEMAS = {
+	Album: {
+		type: 'object',
+		properties: {
+			id: { type: 'string' },
+			title: { type: 'string' },
+			slug: { type: 'string' },
+			status: { type: 'string', enum: ['draft', 'published'] },
+			shootDate: { type: ['string', 'null'], format: 'date' },
+			coverPhotoId: { type: ['string', 'null'] },
+			photoCount: { type: 'integer' },
+			totalBytes: { type: 'integer', description: 'Original files, in bytes' },
+			createdAt: { type: 'string', format: 'date-time' },
+			updatedAt: { type: 'string', format: 'date-time' }
+		}
+	},
+	DeletedAlbum: {
+		type: 'object',
+		properties: {
+			id: { type: 'string' },
+			title: { type: 'string' },
+			deletedAt: { type: 'string', format: 'date-time' },
+			restoreUntil: { type: 'string', format: 'date-time' }
+		}
+	},
+	Folder: {
+		type: 'object',
+		properties: {
+			id: { type: 'string' },
+			name: { type: 'string', maxLength: 120 },
+			position: { type: 'integer' },
+			photoCount: { type: 'integer' }
+		}
+	}
+};
+
+const ALBUM_PATHS = {
+	'/api/v1/albums': {
+		get: {
+			tags: ['Albums'],
+			summary: 'List albums, newest first',
+			responses: {
+				200: okWith('Albums', {
+					type: 'object',
+					properties: { albums: { type: 'array', items: ref('Album') } }
+				})
+			}
+		},
+		post: {
+			tags: ['Albums'],
+			summary: 'Create an album',
+			requestBody: body({
+				type: 'object',
+				required: ['title'],
+				properties: {
+					title: { type: 'string', maxLength: 200 },
+					shootDate: { type: ['string', 'null'], format: 'date' },
+					startingPoint: {
+						type: 'string',
+						enum: ['editorial', 'studio', 'cinematic'],
+						default: 'editorial'
+					}
+				}
+			}),
+			responses: {
+				201: okWith('Created', { type: 'object', properties: { album: ref('Album') } }),
+				400: invalid
+			}
+		}
+	},
+	'/api/v1/albums/deleted': {
+		get: {
+			tags: ['Albums'],
+			summary: 'Deleted albums that can still be restored (30 days)',
+			responses: {
+				200: okWith('Albums', {
+					type: 'object',
+					properties: { albums: { type: 'array', items: ref('DeletedAlbum') } }
+				})
+			}
+		}
+	},
+	'/api/v1/albums/{id}': {
+		parameters: [idParam('id')],
+		get: {
+			tags: ['Albums'],
+			summary: 'An album and its folders',
+			responses: {
+				200: okWith('Album', {
+					type: 'object',
+					properties: { album: ref('Album'), folders: { type: 'array', items: ref('Folder') } }
+				}),
+				404: notFound
+			}
+		},
+		patch: {
+			tags: ['Albums'],
+			summary: 'Rename or re-date an album',
+			description:
+				'Changing the title changes the slug in the gallery address; old links keep working.',
+			requestBody: body({
+				type: 'object',
+				properties: {
+					title: { type: 'string', maxLength: 200 },
+					shootDate: { type: ['string', 'null'], format: 'date' }
+				}
+			}),
+			responses: {
+				200: okWith('Updated', { type: 'object', properties: { album: ref('Album') } }),
+				400: invalid,
+				404: notFound
+			}
+		},
+		delete: {
+			tags: ['Albums'],
+			summary: 'Delete an album (restorable for 30 days)',
+			responses: { 204: { description: 'Deleted' }, 404: notFound }
+		}
+	},
+	'/api/v1/albums/{id}/restore': {
+		parameters: [idParam('id')],
+		post: {
+			tags: ['Albums'],
+			summary: 'Restore a deleted album',
+			responses: {
+				200: okWith('Restored', { type: 'object', properties: { album: ref('Album') } }),
+				404: notFound
+			}
+		}
+	},
+	'/api/v1/albums/{id}/folders': {
+		parameters: [idParam('id')],
+		get: {
+			tags: ['Folders'],
+			summary: "An album's folders, in order",
+			responses: {
+				200: okWith('Folders', {
+					type: 'object',
+					properties: { folders: { type: 'array', items: ref('Folder') } }
+				}),
+				404: notFound
+			}
+		},
+		post: {
+			tags: ['Folders'],
+			summary: 'Add a folder at the end',
+			requestBody: body({
+				type: 'object',
+				required: ['name'],
+				properties: { name: { type: 'string', maxLength: 120 } }
+			}),
+			responses: {
+				201: okWith('Created', { type: 'object', properties: { folder: ref('Folder') } }),
+				400: invalid,
+				404: notFound
+			}
+		}
+	},
+	'/api/v1/albums/{id}/folders/{folderId}': {
+		parameters: [idParam('id'), idParam('folderId')],
+		patch: {
+			tags: ['Folders'],
+			summary: 'Rename a folder',
+			requestBody: body({
+				type: 'object',
+				required: ['name'],
+				properties: { name: { type: 'string', maxLength: 120 } }
+			}),
+			responses: {
+				200: okWith('Renamed', { type: 'object', properties: { folder: ref('Folder') } }),
+				400: invalid,
+				404: notFound
+			}
+		},
+		delete: {
+			tags: ['Folders'],
+			summary: 'Delete a folder; its photos move to the unfoldered section',
+			responses: { 204: { description: 'Deleted' }, 404: notFound }
+		}
+	}
+};
+
 const OWN_PATHS = {
 	'/api/v1/health': {
 		get: {
@@ -119,12 +314,13 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 		servers: [{ url: origin }],
 		components: {
 			...generated.components,
+			schemas: { ...generated.components?.schemas, ...SCHEMAS },
 			securitySchemes: {
 				bearerAuth: { type: 'http', scheme: 'bearer' },
 				cookieAuth: { type: 'apiKey', in: 'cookie', name: 'better-auth.session_token' }
 			}
 		},
 		security: [{ bearerAuth: [] }, { cookieAuth: [] }],
-		paths: { ...OWN_PATHS, ...authPaths }
+		paths: { ...OWN_PATHS, ...ALBUM_PATHS, ...authPaths }
 	};
 }

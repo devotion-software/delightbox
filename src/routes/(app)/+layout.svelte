@@ -1,33 +1,35 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import '#lib/styles/admin.css';
+	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import ThemeSwitch from '#lib/components/admin/ThemeSwitch.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 
-	const links = [
-		{ href: resolve('dashboard'), label: 'Albums' },
-		{ href: resolve('account/security'), label: 'Security' }
-	];
+	// Orders join the nav in Phase 3 (docs/DECISIONS.md).
+	const onAlbums = $derived(
+		page.url.pathname.startsWith('/dashboard') || page.url.pathname.startsWith('/albums')
+	);
 </script>
 
-<div class="admin">
+<div class="admin" data-theme={data.theme}>
 	<header>
 		<a class="brand" href={resolve('dashboard')}>{data.businessName}</a>
 		<nav aria-label="Main">
-			{#each links as link (link.href)}
-				<a
-					href={link.href}
-					aria-current={page.url.pathname.startsWith(link.href) ? 'page' : undefined}
-				>
-					{link.label}
-				</a>
-			{/each}
+			<a href={resolve('dashboard')} aria-current={onAlbums ? 'page' : undefined}>Albums</a>
 		</nav>
-		<form method="POST" action="/signout">
-			<button type="submit" class="signout">Sign out</button>
-		</form>
+		<div class="tools">
+			<ThemeSwitch />
+			<button class="menu-button" popovertarget="account-menu">Account</button>
+			<div id="account-menu" popover class="menu">
+				<p class="who">{data.email}</p>
+				<a href={resolve('account/security')}>Security</a>
+				<form method="POST" action="/signout">
+					<button type="submit">Sign out</button>
+				</form>
+			</div>
+		</div>
 	</header>
 	<main>
 		{@render children()}
@@ -36,15 +38,16 @@
 
 <style>
 	header {
-		display: grid;
-		grid-template-columns: 1fr auto 1fr;
+		display: flex;
+		flex-wrap: wrap;
 		align-items: center;
+		justify-content: space-between;
 		gap: 16px;
 		padding: 12px 40px;
 		border-bottom: 1px solid var(--line);
 	}
 	.brand {
-		font-weight: 700;
+		font-weight: 600;
 		text-decoration: none;
 	}
 	nav {
@@ -52,7 +55,10 @@
 		gap: 4px;
 	}
 	nav a {
-		padding: 10px 16px;
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 18px;
 		border-radius: 999px;
 		color: var(--muted);
 		text-decoration: none;
@@ -61,30 +67,84 @@
 		background: var(--soft);
 		color: var(--fg);
 	}
-	form {
-		justify-self: end;
+	.tools {
+		display: flex;
+		gap: 8px;
 	}
-	.signout {
+	.menu-button {
 		min-height: 44px;
 		padding: 0 18px;
 		border: 1px solid var(--line);
 		border-radius: 999px;
-		background: var(--bg);
+		background: none;
 		color: var(--fg);
 		font: inherit;
 		cursor: pointer;
+		anchor-name: --account;
+	}
+	.menu {
+		/* Browsers without anchor positioning: top right, under the header. */
+		position: fixed;
+		inset: auto;
+		top: 64px;
+		right: 16px;
+		margin: 0;
+		min-width: 220px;
+		padding: 8px;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		background: var(--bg);
+		color: var(--fg);
+		box-shadow: 0 8px 24px rgb(0 0 0 / 0.12);
+	}
+	@supports (anchor-name: --a) {
+		.menu {
+			position-anchor: --account;
+			top: anchor(bottom);
+			right: anchor(right);
+			margin-top: 8px;
+		}
+	}
+	.menu .who {
+		margin: 0;
+		padding: 8px 12px;
+		color: var(--muted);
+		font-size: 13px;
+		overflow-wrap: anywhere;
+	}
+	.menu a,
+	.menu button {
+		display: block;
+		width: 100%;
+		padding: 10px 12px;
+		border: 0;
+		border-radius: 8px;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-align: left;
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.menu a:hover,
+	.menu button:hover {
+		background: var(--soft);
 	}
 	main {
-		padding: 32px 40px;
+		/* The mockup's 1200px content area plus its 24px padding each side. */
+		max-width: 1248px;
+		margin: 0 auto;
+		padding: 32px 24px;
 	}
 	@media (max-width: 640px) {
 		header {
-			grid-template-columns: 1fr auto;
 			padding: 12px 16px;
 		}
-		nav {
-			grid-column: 1 / -1;
-			grid-row: 2;
+		.brand {
+			width: 100%;
+		}
+		.tools {
+			margin-left: auto;
 		}
 		main {
 			padding: 24px 16px;

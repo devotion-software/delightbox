@@ -19,6 +19,7 @@ export const {
 /** Better Auth's adapter on the shared pool (src/lib/server/auth). */
 export const authDatabase = adapterFor(db);
 export { NotFoundError, InvalidInputError } from './errors.ts';
+export { RESTORE_WINDOW_DAYS } from './context.ts';
 export type { PhotographerData } from './layer.ts';
 
 export async function checkDatabase(): Promise<boolean> {
