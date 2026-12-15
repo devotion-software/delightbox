@@ -62,3 +62,16 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - Primary keys are random string IDs made in the app, not auto-increment, so inserts never need
   `RETURNING` and IDs are not guessable.
 - Only the tenancy data layer may import the database client; a lint rule enforces it.
+
+## Schema (step 2, 2026-12-15)
+
+- `photographer` is its own table, linked to Better Auth's `user` table in step 6. Billing and
+  branding stay out of the auth library's tables; studio staff logins stay possible later.
+- Deleted albums are kept for 30 days (`album.deleted_at`) and can be restored.
+- Each feature step adds its own tables (email queue and rate limits in step 5, upload tracking in
+  step 8, invites and client sessions in step 13).
+- IDs: 25 lowercase letters and digits, because MariaDB's default collation ignores case.
+- JSON columns use our own `validatedJson` type: MariaDB returns JSON as text, Drizzle's `json()`
+  does not parse it, and validating on read stops a bad row from reaching a page.
+- A folder holding photos cannot be deleted, and nor can its album, until the photos are moved or
+  deleted. Deletion code always removes photos first (it must delete their files anyway).

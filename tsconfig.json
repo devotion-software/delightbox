@@ -11,6 +11,7 @@
 		"eslint.config.js",
 		"prettier.config.js",
 		"drizzle.config.ts",
-		"e2e"
+		"e2e",
+		"scripts"
 	]
 }

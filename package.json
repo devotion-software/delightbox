@@ -26,6 +26,7 @@
 		"db:down": "docker compose down",
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "drizzle-kit migrate",
+		"db:migrate:deploy": "node --env-file-if-exists=.env scripts/migrate.js",
 		"db:studio": "drizzle-kit studio"
 	},
 	"devDependencies": {

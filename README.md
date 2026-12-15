@@ -32,12 +32,17 @@ The first `test:e2e` needs browsers: `npx playwright install chromium`.
 
 ## Database
 
-Drizzle ORM with the `mysql2` driver. Tables live in `src/lib/server/data/schema.ts`.
+Drizzle ORM with the `mysql2` driver. Tables live in `src/lib/server/data/schema.ts`; the
+gallery design validator and starting points live in `src/lib/design/`.
 
 ```bash
 npm run db:generate   # write a SQL migration from schema changes into drizzle/
-npm run db:migrate    # apply migrations to DATABASE_URL
+npm run db:migrate    # apply migrations to DATABASE_URL (drizzle-kit)
+npm run db:migrate:deploy   # same, with production dependencies only (used at deploy)
 ```
+
+`npm run test:db` empties `gallery_test` and applies every migration before it runs, so the
+tests always use the schema that will be deployed.
 
 Review and commit every generated migration. Do not use `drizzle-kit push`: it has known
 MariaDB bugs (see `docs/DECISIONS.md`).

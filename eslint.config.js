@@ -40,7 +40,14 @@ export default defineConfig(
 		// Tenancy rule (CLAUDE.md rule 1): only the data layer touches the database. Everything
 		// else calls data-layer functions, which require a photographer ID.
 		files: ['**/*.{js,ts,svelte}'],
-		ignores: ['src/lib/server/data/**', 'drizzle.config.ts'],
+		// Exceptions work on the schema itself, never on photographers' data: drizzle-kit's
+		// config, the deploy migration script, and the test-database reset.
+		ignores: [
+			'src/lib/server/data/**',
+			'drizzle.config.ts',
+			'scripts/migrate.js',
+			'src/test/db-global-setup.ts'
+		],
 		rules: {
 			'no-restricted-imports': [
 				'error',
