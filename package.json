@@ -27,6 +27,7 @@
 		"db:generate": "drizzle-kit generate",
 		"db:migrate": "drizzle-kit migrate",
 		"db:migrate:deploy": "node --env-file-if-exists=.env scripts/migrate.js",
+		"invite": "node --env-file-if-exists=.env scripts/invite.js",
 		"db:studio": "drizzle-kit studio"
 	},
 	"devDependencies": {
@@ -56,6 +57,9 @@
 		"vitest-browser-svelte": "^3.1.0"
 	},
 	"dependencies": {
+		"@better-auth/drizzle-adapter": "~1.7.30",
+		"@better-auth/passkey": "~1.7.30",
+		"better-auth": "~1.7.30",
 		"drizzle-orm": "^0.45.4",
 		"mysql2": "^3.26.7",
 		"resend": "^6.45.0",

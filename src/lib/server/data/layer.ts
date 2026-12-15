@@ -8,6 +8,7 @@ import { presetFunctions } from './presets.ts';
 import { purgeFunctions } from './purge.ts';
 import { emailOutboxFunctions } from './email-outbox.ts';
 import { rateLimitFunctions } from './rate-limit.ts';
+import { signupFunctions } from './signup.ts';
 
 const ID = /^[0-9a-z]{25}$/;
 
@@ -31,10 +32,17 @@ export function createDataLayer(ctx: Context) {
 		},
 
 		/** Sign-up (step 6): creates the tenant, so there is no photographer to scope to yet. */
-		createPhotographer: (input: { businessName: string }) => createPhotographer(ctx, input),
+		createPhotographer: (input: { businessName: string; userId?: string }) =>
+			createPhotographer(ctx, input),
 
 		/** Clients (no account) opening a gallery by the key in its address. Read-only. */
 		findGalleryByKey: (key: string) => findGalleryByKey(ctx, key),
+
+		/**
+		 * Sign-up and the link from a signed-in user to their photographer. Unscoped: it is how
+		 * the photographer ID is found in the first place (from the session, never the request).
+		 */
+		signup: signupFunctions(ctx),
 
 		/** System tables, not owned by any photographer. */
 		rateLimits: rateLimitFunctions(ctx),

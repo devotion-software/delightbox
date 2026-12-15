@@ -48,7 +48,7 @@ export default defineConfig({
 				test: {
 					name: 'db',
 					environment: 'node',
-					include: ['src/**/*.db.test.ts'],
+					include: ['src/**/*.db.test.ts', 'scripts/**/*.db.test.ts'],
 					env: loadEnv('test', process.cwd(), ''),
 					globalSetup: ['src/test/db-global-setup.ts'],
 					// Tests share one database, so run files one at a time.

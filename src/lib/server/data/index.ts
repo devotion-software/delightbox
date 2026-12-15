@@ -1,13 +1,23 @@
 import { DATABASE_URL } from '$app/env/private';
 import { createDb, ping } from './db.ts';
+import { authDatabase as adapterFor } from './auth-adapter.ts';
 import { createDataLayer } from './layer.ts';
 
 // One pool and one data layer for the whole server process.
 const { db, pool } = createDb(DATABASE_URL);
 const data = createDataLayer({ db, now: () => new Date() });
 
-export const { forPhotographer, createPhotographer, findGalleryByKey, rateLimits, emailOutbox } =
-	data;
+export const {
+	forPhotographer,
+	createPhotographer,
+	findGalleryByKey,
+	signup,
+	rateLimits,
+	emailOutbox
+} = data;
+
+/** Better Auth's adapter on the shared pool (src/lib/server/auth). */
+export const authDatabase = adapterFor(db);
 export { NotFoundError, InvalidInputError } from './errors.ts';
 export type { PhotographerData } from './layer.ts';
 

@@ -15,6 +15,13 @@
       "when": 1797296766569,
       "tag": "0001_rate_limit_and_email_outbox",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "5",
+      "when": 1797297655660,
+      "tag": "0002_auth_and_invites",
+      "breakpoints": true
     }
   ]
 }

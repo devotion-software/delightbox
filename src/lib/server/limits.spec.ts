@@ -5,9 +5,11 @@ describe('limits', () => {
 	it('limits every code request and guess', () => {
 		expect(Object.keys(LIMITS).sort()).toEqual([
 			'albumSecretGuess',
+			'authOther',
 			'inviteCodeRequest',
 			'signinCodeGuess',
-			'signinCodeRequest'
+			'signinCodeRequest',
+			'signupInviteGuess'
 		]);
 		for (const rules of Object.values(LIMITS)) {
 			for (const r of rules) {

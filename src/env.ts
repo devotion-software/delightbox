@@ -2,7 +2,7 @@ import { defineEnvVars } from '@sveltejs/kit/env';
 import { z } from 'zod';
 
 // Only variables the app reads today are declared here. Each later step adds its own
-// (R2, Resend, auth, Stripe); `.env.example` lists them all in advance.
+// (R2, Stripe); `.env.example` lists them all in advance.
 function nonNegativeInt(value: string | undefined, fallback: number): number {
 	if (value === undefined || value === '') return fallback;
 	const n = Number(value);
@@ -15,6 +15,27 @@ export const variables = defineEnvVars({
 	DATABASE_URL: {
 		description: 'MariaDB connection string, e.g. mysql://user:pass@host:3306/gallery',
 		schema: z.string().regex(/^mysql:\/\//, 'DATABASE_URL must start with mysql://')
+	},
+
+	// --- Sign-in (step 6) ---
+	ORIGIN: {
+		description:
+			'The public address, e.g. https://example.com (no trailing slash). Also read by adapter-node.',
+		schema: z.url().regex(/^https?:\/\/[^/]+$/, 'ORIGIN must be scheme://host[:port], no path')
+	},
+	BETTER_AUTH_SECRET: {
+		description:
+			'Signs sessions. 32+ random characters: openssl rand -base64 32. Changing it signs everyone out.',
+		schema: z.string().min(32, 'BETTER_AUTH_SECRET must be at least 32 characters')
+	},
+	APP_NAME: {
+		description: 'Product name, shown in emails and by passkey prompts.',
+		schema: (v) => v || 'Gallery'
+	},
+	ADDRESS_HEADER: {
+		description:
+			"Header with the visitor's IP behind the proxy (see docs/DEPLOY.md). Also read by adapter-node.",
+		schema: (v) => v || undefined
 	},
 
 	// --- Email (step 5). With neither key nor Mailpit, emails queue but are not sent. ---

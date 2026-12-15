@@ -38,10 +38,16 @@ export function photographerFunctions(ctx: Context, photographerId: string) {
 
 /**
  * Creates a tenant. Not scoped, because there is no photographer yet: called once at
- * sign-up (step 6). The slug comes from the business name, made unique with -2, -3, ...
+ * sign-up (data/signup.ts). Tests call it without a user. The slug comes from the business name, made unique with -2, -3, ...
  */
-export async function createPhotographer(ctx: Context, input: { businessName: string }) {
-	const { businessName: name } = parseInput(z.strictObject({ businessName }), input);
+export async function createPhotographer(
+	ctx: Context,
+	input: { businessName: string; userId?: string }
+) {
+	const { businessName: name, userId } = parseInput(
+		z.strictObject({ businessName, userId: z.string().length(25).optional() }),
+		input
+	);
 	let base = slugify(name, 50, 'studio');
 	if (isReservedSlug(base)) base = `${base}-studio`;
 
@@ -50,7 +56,7 @@ export async function createPhotographer(ctx: Context, input: { businessName: st
 		try {
 			const [row] = await ctx.db
 				.insert(photographer)
-				.values({ slug, businessName: name })
+				.values({ slug, businessName: name, userId })
 				.$returningId();
 			return { id: row.id, slug };
 		} catch (error) {

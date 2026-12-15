@@ -8,7 +8,8 @@ RUN npm ci
 COPY . .
 # SvelteKit validates src/env.ts during the build. These variables are read when the app
 # starts, not baked in, so a placeholder satisfies the build; Coolify supplies real values.
-RUN DATABASE_URL=mysql://build-placeholder/none npm run build && npm prune --omit=dev
+RUN DATABASE_URL=mysql://build-placeholder/none ORIGIN=https://build.invalid \
+    BETTER_AUTH_SECRET=build-placeholder-not-used-at-runtime-000 npm run build && npm prune --omit=dev
 
 # --- Run ---------------------------------------------------------------------
 FROM node:24-alpine
@@ -19,7 +20,7 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
 COPY drizzle ./drizzle
-COPY scripts/migrate.js scripts/start.sh ./scripts/
+COPY scripts/migrate.js scripts/invite.js scripts/start.sh ./scripts/
 
 USER node
 EXPOSE 3000

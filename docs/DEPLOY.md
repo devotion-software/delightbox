@@ -149,7 +149,17 @@ Email (step 5):
 Before sending, verify `<DOMAIN>` in Resend → Domains and add the DNS records it shows
 (SPF, DKIM, and a DMARC record). Until then Resend only sends to your own account address.
 
-Later steps add R2 and auth variables (see `.env.example`).
+Sign-in (step 6):
+
+| Name                 | Value                                                                                               |
+| -------------------- | --------------------------------------------------------------------------------------------------- |
+| `BETTER_AUTH_SECRET` | Generate with `openssl rand -base64 32`. Mark it secret in Coolify. Changing it signs everyone out. |
+| `APP_NAME`           | The product name: shown in emails and by passkey prompts                                            |
+
+Passkeys belong to the host name in `ORIGIN`. Passkeys made on one domain do not work on
+another, so settle the final domain before inviting real photographers.
+
+Later steps add R2 variables (see `.env.example`).
 
 ### 3.5 Deploy
 
@@ -157,6 +167,16 @@ Deploy. On start the container applies migrations (`scripts/start.sh`) and then 
 migration fails, the container never becomes healthy and the previous one keeps serving.
 
 Check: `https://<DOMAIN>/api/v1/health` returns `{"status":"ok","database":"ok"}`.
+
+### 3.5.1 Invite a photographer
+
+Sign-up needs an invite code until billing ships. In Coolify, open the app → Terminal and run:
+
+```sh
+node scripts/invite.js --uses 1 --days 30 --note "Sam Taylor"
+```
+
+It prints the code once; only its hash is stored. Send the code to the photographer yourself.
 
 ### 3.6 Check the visitor IP (once, and after any proxy change)
 

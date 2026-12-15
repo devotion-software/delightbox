@@ -21,7 +21,22 @@ ${bodyHtml}
 </div></body></html>`;
 }
 
-/** Used by the dev check below; real templates (sign-in codes) arrive in step 6. */
+/** Sign-in and sign-up both use this: a code is a code. */
+export function signinCodeEmail(input: { appName: string; code: string; minutes: number }) {
+	const { appName, code, minutes } = input;
+	return {
+		subject: `${code} is your ${appName} sign-in code`,
+		html: layout(
+			`Your ${appName} sign-in code`,
+			`<p style="margin:0 0 16px">Enter this code to sign in. It works for ${minutes} minutes.</p>
+<p style="margin:0 0 16px;font-size:32px;font-weight:600;letter-spacing:6px;font-family:ui-monospace,Menlo,monospace">${escapeHtml(code)}</p>
+<p style="margin:0;color:#6b6b6b;font-size:14px">If you did not ask for this, you can ignore this email.</p>`
+		),
+		text: `Your ${appName} sign-in code is ${code}\n\nIt works for ${minutes} minutes. If you did not ask for this, you can ignore this email.`
+	};
+}
+
+/** Used by the email tests. */
 export function testEmail(name: string): RenderedEmail {
 	return {
 		subject: 'Test email',

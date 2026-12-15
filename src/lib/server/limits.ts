@@ -7,13 +7,21 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
 export const LIMITS = {
-	/** Photographer asks for a sign-in code. */
+	/** Photographer asks for a sign-in code. The 1-a-minute rule backs the resend countdown. */
 	signinCodeRequest: [
+		{ dimension: 'emailMinute', limit: 1, windowMs: MINUTE },
 		{ dimension: 'email', limit: 5, windowMs: HOUR },
 		{ dimension: 'ip', limit: 20, windowMs: HOUR }
 	],
-	/** Photographer types a sign-in code. Better Auth also limits attempts per code (step 6). */
+	/** Photographer types a sign-in code. Better Auth also allows only 3 tries per code. */
 	signinCodeGuess: [{ dimension: 'ip', limit: 30, windowMs: 15 * MINUTE }],
+	/** Someone types an invite code to sign up. */
+	signupInviteGuess: [
+		{ dimension: 'email', limit: 5, windowMs: HOUR },
+		{ dimension: 'ip', limit: 10, windowMs: HOUR }
+	],
+	/** Every other sign-in request (passkeys, session lists, sign-out); not session checks. */
+	authOther: [{ dimension: 'ip', limit: 100, windowMs: 10 * MINUTE }],
 	/** Client guesses an album PIN or password. The per-album rule stops guessing spread over many IPs. */
 	albumSecretGuess: [
 		{ dimension: 'albumIp', limit: 10, windowMs: 15 * MINUTE },

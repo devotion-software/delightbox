@@ -1,12 +1,15 @@
 // See https://svelte.dev/docs/kit/types#app.d.ts
-// for information about these interfaces
 declare global {
 	namespace App {
-		// interface Error {}
-		// interface Locals {}
-		// interface PageData {}
-		// interface PageState {}
-		// interface Platform {}
+		interface Locals {
+			/** Signed-in user (cookie or bearer token), set in hooks.server.ts. */
+			user: { id: string; email: string } | null;
+			/**
+			 * The signed-in user's photographer. The only source of a photographer ID for
+			 * forPhotographer(): never take one from the URL or request body.
+			 */
+			photographerId: string | null;
+		}
 	}
 }
 

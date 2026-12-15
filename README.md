@@ -17,6 +17,26 @@ npm run dev          # applies migrations, then http://localhost:5173
 `npm run db:up` also creates the `gallery_test` database and the three buckets the
 first time it runs. `npm run db:down` stops everything; data is kept in Docker volumes.
 
+## Sign-in
+
+Better Auth, at `/api/v1/auth/*`: emailed 6-digit codes and passkeys, no passwords. Native
+apps send `Authorization: Bearer <token>` (from the `set-auth-token` header after sign-in).
+Sign-up needs an invite code until billing ships:
+
+```bash
+npm run invite -- --uses 1 --days 30 --note "Sam Taylor"
+```
+
+Then `POST /api/v1/signup` with `{ email, inviteCode, businessName }`, and sign in with the
+emailed code (it arrives in Mailpit locally). The API is described at `/api/v1/openapi.json`.
+
+- `src/lib/server/auth/create.ts`: the Better Auth set-up and which of its endpoints are
+  reachable over HTTP (all others answer 404).
+- `src/lib/server/auth/access.ts`: which paths need a signed-in photographer. Everything
+  under `/api/v1` is private unless listed there.
+- `locals.photographerId`, set in `src/hooks.server.ts` from the session, is the only source of
+  a photographer ID for `forPhotographer()`.
+
 ## Email
 
 Every email goes through the `email_outbox` table and a worker started with the server

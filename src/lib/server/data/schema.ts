@@ -13,7 +13,8 @@ import {
 	tinyint,
 	uniqueIndex,
 	varchar,
-	char
+	char,
+	text
 } from 'drizzle-orm/mysql-core';
 import { galleryDesignSchema } from '../../design/schema.ts';
 import { URL_KEY_LENGTH } from '../ids.ts';
@@ -26,8 +27,138 @@ import { id, ref, timestamps, utc, validatedJson } from './columns.ts';
 
 const design = validatedJson(galleryDesignSchema);
 
+// --- Sign-in (Better Auth, step 6) --------------------------------------------------------
+// Better Auth's own tables, written out here so they follow our conventions (snake_case,
+// our IDs, UTC datetime(3)). Property names must match Better Auth's field names; the test
+// in auth/schema.db.test.ts checks every field it expects is present.
+
+const email = (name: string) => varchar(name, { length: 254 });
+
+export const user = mysqlTable('user', {
+	id: id(),
+	name: varchar('name', { length: 200 }).notNull(),
+	email: email('email').notNull().unique(),
+	emailVerified: boolean('email_verified').notNull().default(false),
+	image: varchar('image', { length: 500 }),
+	...timestamps
+});
+
+export const session = mysqlTable(
+	'session',
+	{
+		id: id(),
+		userId: ref('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		token: varchar('token', { length: 255 }).notNull().unique(),
+		expiresAt: utc('expires_at').notNull(),
+		ipAddress: varchar('ip_address', { length: 64 }),
+		userAgent: varchar('user_agent', { length: 500 }),
+		...timestamps
+	},
+	(t) => [index('session_user_idx').on(t.userId)]
+);
+
+/** Better Auth requires it; with codes and passkeys only, it stays nearly empty. */
+export const account = mysqlTable(
+	'account',
+	{
+		id: id(),
+		userId: ref('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		accountId: varchar('account_id', { length: 255 }).notNull(),
+		providerId: varchar('provider_id', { length: 64 }).notNull(),
+		accessToken: text('access_token'),
+		refreshToken: text('refresh_token'),
+		idToken: text('id_token'),
+		accessTokenExpiresAt: utc('access_token_expires_at'),
+		refreshTokenExpiresAt: utc('refresh_token_expires_at'),
+		scope: varchar('scope', { length: 500 }),
+		password: varchar('password', { length: 255 }), // never set: there are no passwords
+		...timestamps
+	},
+	(t) => [index('account_user_idx').on(t.userId)]
+);
+
+/** Short-lived values, such as sign-in codes (stored hashed). */
+export const verification = mysqlTable(
+	'verification',
+	{
+		id: id(),
+		identifier: varchar('identifier', { length: 320 }).notNull(),
+		value: text('value').notNull(),
+		expiresAt: utc('expires_at').notNull(),
+		...timestamps
+	},
+	(t) => [index('verification_identifier_idx').on(t.identifier)]
+);
+
+export const passkey = mysqlTable(
+	'passkey',
+	{
+		id: id(),
+		userId: ref('user_id')
+			.notNull()
+			.references(() => user.id, { onDelete: 'cascade' }),
+		name: varchar('name', { length: 100 }),
+		publicKey: text('public_key').notNull(),
+		credentialID: varchar('credential_id', { length: 512 }).notNull(),
+		counter: bigint('counter', { mode: 'number', unsigned: true }).notNull(),
+		deviceType: varchar('device_type', { length: 32 }).notNull(),
+		backedUp: boolean('backed_up').notNull(),
+		transports: varchar('transports', { length: 255 }),
+		aaguid: varchar('aaguid', { length: 64 }),
+		createdAt: utc('created_at').$defaultFn(() => new Date())
+	},
+	(t) => [
+		index('passkey_user_idx').on(t.userId),
+		index('passkey_credential_idx').on(t.credentialID)
+	]
+);
+
+/** Sign-up is by invite until billing ships (docs/DECISIONS.md). Codes are stored hashed. */
+export const inviteCode = mysqlTable('invite_code', {
+	id: id(),
+	codeHash: char('code_hash', { length: 64 }).notNull().unique(), // SHA-256, hex
+	usesLeft: int('uses_left', { unsigned: true }).notNull(),
+	expiresAt: utc('expires_at').notNull(),
+	note: varchar('note', { length: 200 }),
+	...timestamps
+});
+
+/**
+ * Someone gave a valid invite code and is waiting for their emailed code. When the user is
+ * created the invite use is taken (inviteTakenAt), then the photographer is created and the
+ * claim deleted.
+ */
+export const signupClaim = mysqlTable(
+	'signup_claim',
+	{
+		id: id(),
+		email: email('email').notNull().unique(),
+		inviteCodeId: ref('invite_code_id')
+			.notNull()
+			.references(() => inviteCode.id, { onDelete: 'cascade' }),
+		businessName: varchar('business_name', { length: 120 }).notNull(),
+		expiresAt: utc('expires_at').notNull(),
+		inviteTakenAt: utc('invite_taken_at'),
+		...timestamps
+	},
+	(t) => [index('signup_claim_expires_idx').on(t.expiresAt)]
+);
+
+// --- Photographer data ----------------------------------------------------------------------
+
 export const photographer = mysqlTable('photographer', {
 	id: id(),
+	// The sign-in that owns this account. Unique: one photographer per user for now (studio
+	// staff logins later would add a separate membership table). Nullable only so the column
+	// can be added; sign-up always sets it. A user cannot be deleted while it is set: account
+	// deletion goes through the purge (which removes stored files) first.
+	userId: ref('user_id')
+		.unique()
+		.references(() => user.id),
 	// Used in gallery addresses: /{slug}/{album}-{key}. Reserved words are blocked in code.
 	slug: varchar('slug', { length: 60 }).notNull().unique(),
 	businessName: varchar('business_name', { length: 120 }).notNull(),

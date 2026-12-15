@@ -116,3 +116,27 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - No per-photographer email limit before the beta. **Upgrade Resend before the beta**: 100 a day
   will run out quickly with real photographers. Then set `EMAIL_DAILY_LIMIT=0` (no daily cap).
 - Local email goes to Mailpit (http://localhost:8030). `npm run dev` applies migrations first.
+
+## Sign-in (step 6a, 2026-12-15)
+
+- Better Auth 1.7 at `/api/v1/auth`. Its tables are written out in `schema.ts` in our style;
+  a test fails if an upgrade expects a field we do not have.
+- Only the endpoints we use are reachable over HTTP (`HTTP_PATHS` in `auth/create.ts`);
+  passwords, verification links, account deletion and the rest answer 404.
+- Codes: 6 digits, 10 minutes, 3 tries each, stored hashed; at most 1 a minute and 5 an hour
+  per address. The email body is wiped once sent.
+- An address with no account and no sign-up in progress gets **no email at all**, with the
+  same response as a known one (owner: a "no account" email is unnecessary). Nobody can find
+  out which addresses have accounts.
+- Sign-up: invite code + email + business name → code → account. The invite is used only when
+  the account is created, atomically, so a single-use code cannot make two accounts. The
+  database hook refuses any user without a claimed invite, whatever endpoint is called.
+- Invite codes: `XXXX-XXXX-XXXX` (no 0/O/1/I/L), stored as SHA-256, made with
+  `npm run invite` (or `node scripts/invite.js` in the container).
+- Sessions last 30 days, extended once a day while used. No cookie cache, so signing a device
+  out works at once. Native apps use bearer tokens.
+- Better Auth's own rate limiter is off (it counts per container); ours covers every
+  endpoint in its before-hook.
+- Passkeys can be added only when signed in. Server side is in place; pages are step 6b.
+- `photographer.user_id` links an account to its sign-in. A user cannot be deleted while a
+  photographer points at it: account deletion will go through the purge first.

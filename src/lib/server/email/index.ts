@@ -33,13 +33,14 @@ const worker = sender
 	: null;
 
 /**
- * Queue an email. Priority 0 (sign-in codes) is also tried immediately. Never throws for a
- * delivery problem: the email stays queued and the worker retries it.
+ * Queue an email. Priority 0 (sign-in codes) is also tried immediately, without waiting for
+ * the provider, so a request takes the same time whether or not an email goes out. Never
+ * throws for a delivery problem: the email stays queued and the worker retries it.
  */
 export async function sendEmail(message: OutboxMessage): Promise<string> {
 	const id = await emailOutbox.enqueue(message);
 	if (message.priority === 0 && worker) {
-		await worker.deliverNow(id).catch((error: unknown) => {
+		worker.deliverNow(id).catch((error: unknown) => {
 			console.error(`[email] immediate send failed, worker will retry: ${String(error)}`);
 		});
 	}
