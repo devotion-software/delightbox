@@ -218,6 +218,18 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 	{
+		fn: 'photos.get',
+		does: "reads one of A's photos (its original's storage key)",
+		call: (d) => d.photos.get(a.albumId, a.photoIds[0]),
+		error: NotFoundError
+	},
+	{
+		fn: 'photos.get',
+		does: "reads A's photo by naming B's own album",
+		call: (d) => d.photos.get(b.albumId, a.photoIds[0]),
+		error: NotFoundError
+	},
+	{
 		fn: 'photos.list',
 		does: "lists A's photos",
 		call: (d) => d.photos.list(a.albumId),

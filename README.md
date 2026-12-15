@@ -77,7 +77,8 @@ page and the public logo route `src/routes/brand`) and emailing gallery links
 (`gallery-mail.ts`) are step 14. Uploaded fonts (`font-file.ts`, `data/fonts.ts`) and the Phase 1
 checks (`e2e/phase1.e2e.ts`, `src/lib/server/route-audit.spec.ts`) are step 15. Favourites
 (`favourites.ts`, `favourite-lists.ts`, `data/favourites.ts`, `src/lib/gallery/favourites.svelte.ts`)
-are step 16, the start of Phase 2.
+are step 16, the start of Phase 2. Single downloads (`downloads.ts`, `download-name.ts`) are
+step 17.
 
 ## Arranging
 

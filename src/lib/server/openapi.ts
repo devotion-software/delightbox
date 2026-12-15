@@ -1158,6 +1158,24 @@ const GALLERY_PATHS = {
 	}
 };
 
+/** Downloads (step 17). */
+const DOWNLOAD_PATHS = {
+	'/api/v1/galleries/{key}/photos/{photoId}/download': {
+		parameters: [keyParam, photoIdParam],
+		get: {
+			tags: ['Client galleries'],
+			summary:
+				'Download one original when the album allows free downloads: a redirect to a 15-minute storage link that saves it under its file name. 300 an hour per IP.',
+			security: [],
+			responses: {
+				302: { description: 'Redirect to the file' },
+				403: error('downloads_off: this album does not allow downloads (or they are paid)'),
+				...galleryErrors
+			}
+		}
+	}
+};
+
 const unlockErrors = {
 	401: error('wrong_answer: wrong PIN, password or code (all look the same)'),
 	404: error('not_found: no such key, or the album is a draft, deleted or expired'),
@@ -1470,6 +1488,7 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			...UPLOAD_PATHS,
 			...GALLERY_PATHS,
 			...UNLOCK_PATHS,
+			...DOWNLOAD_PATHS,
 			...FAVOURITE_PATHS,
 			...CLIENT_FAVOURITE_PATHS,
 			...authPaths

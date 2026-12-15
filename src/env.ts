@@ -87,6 +87,13 @@ export const variables = defineEnvVars({
 		schema: z.string().min(1)
 	},
 
+	// --- Downloads (step 17) ---
+	DOWNLOADS_VIA_APP: {
+		description:
+			"Set to 1 to send photo downloads through the app instead of a storage link (if R2 ignores the file name on links). Uses the server's bandwidth.",
+		schema: (v) => v === '1'
+	},
+
 	DEBUG_CLIENT_IP: {
 		description: 'Set to 1 to enable GET /api/v1/debug/client-ip (deploy check). Leave off.',
 		schema: (v) => v === '1'

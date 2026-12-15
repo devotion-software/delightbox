@@ -11,6 +11,7 @@ describe('limits', () => {
 			'galleryKeyGuess',
 			'galleryView',
 			'inviteCodeRequest',
+			'photoDownload',
 			'signinCodeGuess',
 			'signinCodeRequest',
 			'signupInviteGuess'

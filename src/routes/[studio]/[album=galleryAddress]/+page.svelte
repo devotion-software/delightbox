@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { resolve } from '$app/paths';
 	import GalleryView from '#lib/components/gallery/GalleryView.svelte';
 	import { Favourites } from '#lib/gallery/favourites.svelte.ts';
 	import { GalleryPhotos } from '#lib/gallery/photos.svelte.ts';
@@ -16,6 +17,16 @@
 	// svelte-ignore state_referenced_locally
 	const favourites =
 		data.favourites && gallery ? new Favourites(gallery.key, data.favourites) : null;
+
+	// The server checks again on every download; this only decides whether to show the button.
+	const downloadHref =
+		gallery?.options.downloads === 'free'
+			? (photo: { id: string }) =>
+					resolve('/api/v1/galleries/[key]/photos/[photoId]/download', {
+						key: gallery.key,
+						photoId: photo.id
+					})
+			: null;
 
 	$effect(() => store?.start());
 
@@ -149,6 +160,7 @@
 		{initialWidth}
 		onimageerror={() => store.imageFailed()}
 		{favourites}
+		{downloadHref}
 	/>
 {/if}
 

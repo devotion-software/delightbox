@@ -31,6 +31,17 @@ const put = async (url: string, body: Uint8Array<ArrayBuffer>) => {
 };
 
 describe('storage (SeaweedFS)', () => {
+	it('a download link saves the file under the name it was given', async () => {
+		const key = `test/${newId()}/original`;
+		await put(await storage.uploadLink(key, 'image/jpeg'), new Uint8Array(1000).fill(3));
+		const disposition = `attachment; filename="Zoe.jpg"; filename*=UTF-8''Zo%C3%AB.jpg`;
+		const res = await fetch(await storage.downloadLink(key, disposition));
+		expect(res.status).toBe(200);
+		expect(res.headers.get('content-disposition')).toBe(disposition);
+		expect((await res.arrayBuffer()).byteLength).toBe(1000);
+		await storage.remove([key]);
+	});
+
 	it('copies a file to the backup bucket, then deletes it from both', async () => {
 		const key = `test/${newId()}/original.jpg`;
 		await put(await storage.uploadLink(key, 'image/jpeg'), new Uint8Array(70_000).fill(7));

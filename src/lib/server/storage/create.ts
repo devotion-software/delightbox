@@ -30,7 +30,8 @@ export type StorageConfig = {
 
 /** How long an upload link works. Long enough for a slow part on a poor connection. */
 export const UPLOAD_LINK_SECONDS = 60 * 60;
-/** How long a viewing link works. */
+/** How long a download link works: enough to start the download, which then runs to the end. */
+export const DOWNLOAD_LINK_SECONDS = 15 * 60;
 /**
  * Viewing links are signed as if made at the start of the current hour and last two hours, so
  * every page load within the hour gets the same URL (browsers can reuse their cached copy) and
@@ -103,6 +104,18 @@ export function createStorage(config: StorageConfig) {
 				signingDate: viewLinkWindow(now).signedAt,
 				expiresIn: VIEW_LINK_SECONDS
 			}),
+
+		/**
+		 * A short-lived link that downloads one file under `disposition` (a Content-Disposition
+		 * value). The response-content-disposition override works on SeaweedFS; R2 does not
+		 * document it, so it is checked at deploy (docs/DEPLOY.md, DOWNLOADS_VIA_APP).
+		 */
+		downloadLink: (key: string, disposition: string) =>
+			getSignedUrl(
+				client,
+				new GetObjectCommand({ Bucket, Key: key, ResponseContentDisposition: disposition }),
+				{ expiresIn: DOWNLOAD_LINK_SECONDS }
+			),
 
 		async startMultipart(key: string, contentType: string) {
 			const res = await client.send(

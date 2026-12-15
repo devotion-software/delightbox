@@ -540,3 +540,24 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - Deleting a photo takes it off every list; deleting an album or account removes its lists.
 - The gallery access check now passes on the session's confirmed email (`galleryAccess`), and
   a valid session is looked up before the share-link and owner shortcuts so its email is known.
+
+## Single downloads (step 17)
+
+- When an album's downloads are free, the photo viewer has a Download button. It saves the
+  full-size original under the photo's own file name. "Download all" and zips are step 18;
+  tiles have no download button (kept uncluttered).
+- `GET /galleries/{key}/photos/{photoId}/download` runs the gallery's access check, then the
+  download check (downloads free; the photo is a finished one in this album), then redirects
+  (302) to a 15-minute storage link for the original. A download already running finishes
+  after the link expires. Refusals: 403 `downloads_off` (off, or paid until Phase 4), 401
+  `locked`, 404 for a photo that is not in the album. 300 downloads per IP an hour.
+- Originals go out only through `photo-links.ts` (`download`), as every other link does.
+- The file name is set on the link with `response-content-disposition`: an ASCII name for old
+  browsers and the exact UTF-8 name (RFC 6266). Quotes, slashes and control characters become
+  "_". SeaweedFS honours it (tested); R2 does not document it, so it is a deploy check
+  (docs/DEPLOY.md). If R2 ignores it, `DOWNLOADS_VIA_APP=1` sends downloads through the app,
+  which always names them. That path is not covered by the browser tests.
+- Downloads carry the same location data as the stored original: none, unless the album keeps
+  location.
+- The owner can download through their own gallery too (they pass the access check), but the
+  album page has no download button.

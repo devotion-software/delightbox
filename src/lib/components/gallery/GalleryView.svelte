@@ -30,6 +30,8 @@
 		onimageerror?: () => void;
 		/** The visitor's favourites; null when the album has them off. */
 		favourites?: Favourites | null;
+		/** Where to download a photo's original; null when downloads are off. */
+		downloadHref?: ((photo: ClientPhoto) => string) | null;
 	};
 	let {
 		design,
@@ -37,7 +39,8 @@
 		photos: allPhotos,
 		initialWidth,
 		onimageerror = () => {},
-		favourites = null
+		favourites = null,
+		downloadHref = null
 	}: Props = $props();
 
 	// "Favourites (n)" shows only the visitor's picks; pressing it again shows every photo.
@@ -271,7 +274,14 @@
 	<footer>Photography by {gallery.studio.name}</footer>
 </div>
 
-<Viewer bind:this={viewer} {photos} {onimageerror} {favourites} onfavourite={favourite} />
+<Viewer
+	bind:this={viewer}
+	{photos}
+	{onimageerror}
+	{favourites}
+	onfavourite={favourite}
+	{downloadHref}
+/>
 
 {#if favourites}
 	<NameDialog

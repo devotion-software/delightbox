@@ -90,6 +90,24 @@ export function photoFunctions(ctx: Context, photographerId: string) {
 			});
 		},
 
+		/** One finished photo in this album (downloads). NotFoundError for any other. */
+		async get(albumId: string, photoId: string) {
+			await requireAlbum(db, photographerId, albumId);
+			const [row] = await db
+				.select()
+				.from(photo)
+				.where(
+					and(
+						owned(photo, photographerId),
+						eq(photo.albumId, albumId),
+						eq(photo.id, photoId),
+						ready
+					)
+				);
+			if (!row) throw new NotFoundError('Photo');
+			return row;
+		},
+
 		/** Thumbnail keys of the given photos that this photographer owns (cover images). */
 		async thumbKeys(photoIds: string[]) {
 			const list = parseInput(ids, photoIds);

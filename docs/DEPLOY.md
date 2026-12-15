@@ -184,6 +184,12 @@ emulated touch).
 After the first deploy, upload a photo larger than 16 MB once to check that R2 accepts
 uploads in parts from the browser (see `docs/DECISIONS.md`, step 8a).
 
+After the first deploy, check that R2 names downloads (step 17): publish an album with free
+downloads, open a photo and press Download. The file must save under the photo's own name
+(for example `IMG_2041.jpg`), not as `original`. If it does not, set `DOWNLOADS_VIA_APP=1` in
+Coolify and redeploy: downloads then pass through the app, which always names them, at the
+cost of the server's bandwidth.
+
 ### 3.4.1 Background tasks
 
 Each app container runs the housekeeping tasks (deleting files, purging albums deleted over

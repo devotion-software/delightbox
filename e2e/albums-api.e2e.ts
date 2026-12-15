@@ -214,7 +214,8 @@ test('the API document lists the album endpoints', async ({ request }) => {
 			'/api/v1/albums/{id}/favourites/{listId}',
 			'/api/v1/albums/{id}/favourites/{listId}/export',
 			'/api/v1/galleries/{key}/favourites',
-			'/api/v1/galleries/{key}/favourites/{photoId}'
+			'/api/v1/galleries/{key}/favourites/{photoId}',
+			'/api/v1/galleries/{key}/photos/{photoId}/download'
 		])
 	);
 	expect(Object.keys(doc.paths['/api/v1/albums/{id}'])).toEqual(

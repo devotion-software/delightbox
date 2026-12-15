@@ -7,8 +7,8 @@ import { viewLinkWindow } from './storage/create.ts';
 // client, galleryAccess() in gallery-access.ts.
 
 /**
- * Who the links are for. Clients never get originals: downloads arrive in Phase 2 with their
- * own entitlement check.
+ * Who the links are for. Viewing links never point at originals; originals go out only
+ * through `download`, after the caller's download check (downloads.ts).
  */
 export type Viewer = { kind: 'owner' } | { kind: 'client' };
 
@@ -27,7 +27,10 @@ export function copiesFor(viewer: Viewer, p: FileKeys) {
 	}
 }
 
-export function createPhotoLinks(storage: Pick<Storage, 'viewLink'>, now = () => new Date()) {
+export function createPhotoLinks(
+	storage: Pick<Storage, 'viewLink' | 'downloadLink'>,
+	now = () => new Date()
+) {
 	/** Thumbnail and preview links for each photo, all expiring at `expiresAt`. */
 	async function links<P extends FileKeys>(viewer: Viewer, photos: P[]) {
 		const at = now();
@@ -60,7 +63,17 @@ export function createPhotoLinks(storage: Pick<Storage, 'viewLink'>, now = () =>
 		return new Map(entries);
 	}
 
-	return { links, thumbs };
+	/**
+	 * A link that downloads the original under its own file name. Only for a viewer who has
+	 * passed the gallery's access check and its download check (downloads.ts). Rule 3: an album
+	 * with a watermark gives the clean original here only when downloads are free (owner,
+	 * Phase 2 answers).
+	 */
+	function download(p: Pick<PhotoRow, 'originalKey' | 'filename'>, disposition: string) {
+		return storage.downloadLink(p.originalKey, disposition);
+	}
+
+	return { links, thumbs, download };
 }
 
 /**

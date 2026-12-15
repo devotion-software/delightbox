@@ -39,6 +39,8 @@ export const LIMITS = {
 	favouriteChange: [{ dimension: 'ip', limit: 300, windowMs: 10 * MINUTE }],
 	/** Client starts a favourites list under a name (each shows on the photographer's page). */
 	favouriteListStart: [{ dimension: 'ip', limit: 10, windowMs: HOUR }],
+	/** Client downloads one original (step 17). Generous for a whole wedding, one by one. */
+	photoDownload: [{ dimension: 'ip', limit: 300, windowMs: HOUR }],
 	/** Invited client asks for an emailed code. */
 	inviteCodeRequest: [
 		{ dimension: 'email', limit: 5, windowMs: HOUR },

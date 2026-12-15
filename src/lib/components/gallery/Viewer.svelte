@@ -10,8 +10,16 @@
 		onimageerror: () => void;
 		favourites?: Favourites | null;
 		onfavourite?: (photo: ClientPhoto) => void;
+		/** Where to download a photo's original, when the album allows it. */
+		downloadHref?: ((photo: ClientPhoto) => string) | null;
 	};
-	let { photos, onimageerror, favourites = null, onfavourite = () => {} }: Props = $props();
+	let {
+		photos,
+		onimageerror,
+		favourites = null,
+		onfavourite = () => {},
+		downloadHref = null
+	}: Props = $props();
 
 	let index = $state<number | null>(null);
 	let dialog = $state<HTMLDialogElement>();
@@ -50,6 +58,12 @@
 			<button type="button" onclick={() => step(-1)}>Previous</button>
 			<span>{(index ?? 0) + 1} of {photos.length}</span>
 			<button type="button" onclick={() => step(1)}>Next</button>
+			{#if downloadHref}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the page passes a resolve()d API path -->
+				<a class="download" href={downloadHref(current)} download={current.filename}>
+					Download<span class="visually-hidden"> {current.filename}</span>
+				</a>
+			{/if}
 			{#if favourites}
 				<HeartButton
 					variant="plain"
@@ -93,7 +107,11 @@
 		justify-content: center;
 		min-height: 72px;
 	}
-	button {
+	button,
+	.download {
+		display: inline-flex;
+		align-items: center;
+		box-sizing: border-box;
 		min-height: 44px;
 		padding: 0 18px;
 		border: 1px solid var(--g-line);
@@ -103,7 +121,19 @@
 		font: inherit;
 		cursor: pointer;
 	}
-	button:focus-visible {
+	.download {
+		text-decoration: none;
+	}
+	.visually-hidden {
+		position: absolute;
+		width: 1px;
+		height: 1px;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+	button:focus-visible,
+	.download:focus-visible {
 		outline: 3px solid var(--g-fg);
 		outline-offset: 2px;
 	}
