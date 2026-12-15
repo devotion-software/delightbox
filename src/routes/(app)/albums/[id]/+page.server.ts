@@ -1,7 +1,10 @@
 import { error, redirect } from '@sveltejs/kit';
 import { forPhotographer, NotFoundError } from '#lib/server/data/index.ts';
 import { attempt, optionalDate, text } from '#lib/server/form.ts';
-import { albumView, folderView } from '#lib/server/views.ts';
+import { ownerPhotos } from '#lib/server/photo-links.ts';
+import { storage } from '#lib/server/storage/index.ts';
+import { uploadService } from '#lib/server/uploads.ts';
+import { albumView, folderView, pendingUploadView } from '#lib/server/views.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Missing, deleted, or another photographer's: all the same 404. */
@@ -18,9 +21,19 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const data = forPhotographer(locals.photographerId!);
 	return orNotFound(async () => {
 		const album = await data.albums.get(params.id);
-		const [albums, folders] = await Promise.all([data.albums.list(), data.folders.list(album.id)]);
+		const [albums, folders, photos, pending] = await Promise.all([
+			data.albums.list(),
+			data.folders.list(album.id),
+			ownerPhotos(data, album.id),
+			data.uploads.listPending(album.id)
+		]);
 		const withTotals = albums.find((a) => a.id === album.id) ?? album;
-		return { album: albumView(withTotals), folders: folders.map(folderView) };
+		return {
+			album: albumView(withTotals),
+			folders: folders.map(folderView),
+			photos: photos.photos,
+			pendingUploads: pending.map(pendingUploadView)
+		};
 	});
 };
 
@@ -78,6 +91,53 @@ export const actions: Actions = {
 			await forPhotographer(pid).folders.delete(folderId);
 		});
 		return { form: 'folders', notice: 'Folder deleted. Its photos are still in the album.' };
+	},
+
+	deletePhotos: async ({ locals, params, request }) => {
+		const form = await request.formData();
+		const ids = form.getAll('photoId').filter((v): v is string => typeof v === 'string');
+		const service = uploadService(forPhotographer(locals.photographerId!), storage);
+		await orNotFound(() => service.deletePhotos(params.id, ids));
+		return {
+			form: 'photos',
+			notice: ids.length === 1 ? 'Photo deleted.' : `${ids.length} photos deleted.`
+		};
+	},
+
+	setCover: async ({ locals, params, request }) => {
+		const form = await request.formData();
+		await orNotFound(() =>
+			forPhotographer(locals.photographerId!).albums.setCover(params.id, {
+				photoId: text(form, 'photoId')
+			})
+		);
+		return { form: 'photos', notice: 'Cover changed.' };
+	},
+
+	keepLocation: async ({ locals, params, request }) => {
+		const form = await request.formData();
+		const keep = text(form, 'keepLocation') === 'on';
+		await orNotFound(() =>
+			forPhotographer(locals.photographerId!).albums.update(params.id, { keepLocation: keep })
+		);
+		return {
+			form: 'location',
+			notice: keep
+				? 'Location data will be kept in photos you upload from now on.'
+				: 'Location data will be removed from photos you upload from now on.'
+		};
+	},
+
+	/** Cancels every unfinished upload from an earlier visit. */
+	cancelPending: async ({ locals, params }) => {
+		const data = forPhotographer(locals.photographerId!);
+		const service = uploadService(data, storage);
+		await orNotFound(async () => {
+			for (const { photo } of await data.uploads.listPending(params.id)) {
+				await service.cancel(photo.id);
+			}
+		});
+		return { form: 'photos', notice: 'Unfinished uploads cancelled.' };
 	},
 
 	deleteAlbum: async ({ locals, params }) => {

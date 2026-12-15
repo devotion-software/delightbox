@@ -56,7 +56,13 @@ export function folderFunctions(ctx: Context, photographerId: string) {
 			const counts = await db
 				.select({ folderId: photo.folderId, n: sql<number>`count(*)`.mapWith(Number) })
 				.from(photo)
-				.where(and(owned(photo, photographerId), eq(photo.albumId, albumId)))
+				.where(
+					and(
+						owned(photo, photographerId),
+						eq(photo.albumId, albumId),
+						eq(photo.uploadStatus, 'ready')
+					)
+				)
 				.groupBy(photo.folderId);
 			const byFolder = new Map(counts.map((c) => [c.folderId, c.n]));
 			return rows.map((f) => ({ ...f, photoCount: byFolder.get(f.id) ?? 0 }));

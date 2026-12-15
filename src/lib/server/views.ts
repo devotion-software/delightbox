@@ -17,6 +17,7 @@ export function albumView(a: AlbumRow & { photoCount?: number; totalBytes?: numb
 		status: a.status,
 		shootDate: a.shootDate,
 		coverPhotoId: a.coverPhotoId,
+		keepLocation: a.keepLocation,
 		photoCount: a.photoCount ?? 0,
 		totalBytes: a.totalBytes ?? 0,
 		createdAt: a.createdAt,
@@ -42,3 +43,34 @@ export function folderView(
 export type AlbumView = ReturnType<typeof albumView>;
 export type DeletedAlbumView = ReturnType<typeof deletedAlbumView>;
 export type FolderView = ReturnType<typeof folderView>;
+
+type PhotoRow = Awaited<ReturnType<PhotographerData['photos']['list']>>[number];
+
+/** A photo for its owner, with viewing links that expire (CLAUDE.md rule 2). */
+export function photoView(p: PhotoRow, links: { thumbUrl: string; previewUrl: string }) {
+	return {
+		id: p.id,
+		folderId: p.folderId,
+		position: p.position,
+		filename: p.filename,
+		width: p.width,
+		height: p.height,
+		originalBytes: p.originalBytes,
+		takenAt: p.takenAt,
+		createdAt: p.createdAt,
+		...links
+	};
+}
+
+type PendingRow = Awaited<ReturnType<PhotographerData['uploads']['listPending']>>[number];
+
+export function pendingUploadView({ photo, upload }: PendingRow) {
+	return {
+		photoId: photo.id,
+		filename: photo.filename,
+		originalBytes: photo.originalBytes,
+		fingerprint: upload.fingerprint,
+		folderId: photo.folderId,
+		startedAt: upload.createdAt
+	};
+}

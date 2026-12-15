@@ -12,5 +12,12 @@ export const E2E = {
 	databaseUrl: required('E2E_DATABASE_URL'),
 	adminUrl: process.env.E2E_DATABASE_ADMIN_URL,
 	mailpitUrl: process.env.MAILPIT_URL ?? 'http://localhost:8030',
-	origin: 'http://localhost:4173'
+	origin: 'http://localhost:4173',
+	storage: {
+		endpoint: required('S3_ENDPOINT'),
+		region: process.env.S3_REGION || 'auto',
+		accessKeyId: required('S3_ACCESS_KEY_ID'),
+		secretAccessKey: required('S3_SECRET_ACCESS_KEY'),
+		bucket: required('E2E_S3_BUCKET_PHOTOS')
+	}
 };

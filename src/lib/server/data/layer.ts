@@ -9,6 +9,7 @@ import { purgeFunctions } from './purge.ts';
 import { emailOutboxFunctions } from './email-outbox.ts';
 import { rateLimitFunctions } from './rate-limit.ts';
 import { signupFunctions } from './signup.ts';
+import { uploadFunctions } from './uploads.ts';
 
 const ID = /^[0-9a-z]{25}$/;
 
@@ -26,6 +27,7 @@ export function createDataLayer(ctx: Context) {
 				albums: albumFunctions(ctx, photographerId),
 				folders: folderFunctions(ctx, photographerId),
 				photos: photoFunctions(ctx, photographerId),
+				uploads: uploadFunctions(ctx, photographerId),
 				presets: presetFunctions(ctx, photographerId),
 				purge: purgeFunctions(ctx, photographerId)
 			};

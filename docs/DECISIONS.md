@@ -181,3 +181,34 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
   `src/lib/server/auth/access.ts`): SvelteKit's refuses body-less POST and DELETE requests
   without an Origin header, which native apps using bearer tokens cannot send. Ours refuses
   any cookie-carrying request that changes something unless it comes from our own origin.
+
+## Upload (step 8a, 2026-12-15)
+
+- JPEG only, up to 200 MB per file. Browsers cannot reliably make previews from HEIC or RAW.
+- The browser makes a preview (2560 px long edge) and thumbnail (800 px) as JPEG, quality
+  0.85, turned the right way up from the EXIF orientation. They carry no metadata.
+- Location data: the browser removes the EXIF GPS block (values wiped, entry removed) and any
+  XMP packet with GPS coordinates, plus extended XMP. Nothing else in the original changes and
+  the picture is not re-saved. Place names (IPTC city etc.) are kept: they are not coordinates.
+- The server checks every upload before it goes live: sizes as declared, all three files
+  JPEG, dimensions as declared, and no GPS data unless the album keeps location. A failed check
+  deletes the upload. So native apps using the API cannot skip location removal.
+- Files go straight from the browser to the private bucket with presigned links (1 hour).
+  Originals over 16 MiB go in 8 MiB parts. The photo row is created at the start, marked
+  pending, and hidden from counts, lists, the cover and storage totals until checked.
+- Resuming: adding the same file again (same name, size and modified time) carries on its
+  unfinished upload, sending only missing parts. Unfinished uploads from earlier visits are
+  listed on the album page with a Cancel button. Step 8b clears ones abandoned for a day.
+- A file with the same name and size as a photo already in the album is skipped.
+- Files are prepared and registered one at a time, in the order added, so the album keeps
+  that order; three files are sent at once, and a large file's parts three at a time.
+- The first photo to finish uploading becomes the cover; "Use as cover" changes it. Deleting
+  the cover makes the album's first remaining photo the cover.
+- The photographer sees thumbnails through links that expire after an hour, issued after the
+  album lookup that only the owner passes (rule 2). Clients get theirs in step 9.
+- Deleting photos removes the rows, then the files. Until step 8b's retrying queue, a storage
+  failure there is logged and leaves unreachable files.
+- Local development: `npm run dev` creates the SeaweedFS bucket and sets its CORS rule
+  (`scripts/storage-setup.js`); the browser tests use their own bucket, `gallery-photos-e2e`.
+- Not yet checked against R2: presigned links for parts. Cloudflare documents presigned
+  whole-file uploads, not parts. They work on SeaweedFS; check once R2 exists (DEPLOY.md).

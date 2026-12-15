@@ -16,7 +16,12 @@ export default defineConfig({
 			DATABASE_URL: E2E.databaseUrl,
 			ORIGIN: E2E.origin,
 			MAILPIT_URL: E2E.mailpitUrl,
-			RESEND_API_KEY: ''
+			RESEND_API_KEY: '',
+			S3_ENDPOINT: E2E.storage.endpoint,
+			S3_REGION: E2E.storage.region,
+			S3_ACCESS_KEY_ID: E2E.storage.accessKeyId,
+			S3_SECRET_ACCESS_KEY: E2E.storage.secretAccessKey,
+			S3_BUCKET_PHOTOS: E2E.storage.bucket
 		}
 	}
 });

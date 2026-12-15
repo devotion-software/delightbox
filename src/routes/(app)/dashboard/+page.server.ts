@@ -1,6 +1,7 @@
 import { error, redirect } from '@sveltejs/kit';
 import { forPhotographer, NotFoundError } from '#lib/server/data/index.ts';
 import { attempt, optionalDate, text } from '#lib/server/form.ts';
+import { coverThumbs } from '#lib/server/photo-links.ts';
 import { albumView, deletedAlbumView } from '#lib/server/views.ts';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -11,8 +12,15 @@ export const load: PageServerLoad = async ({ locals }) => {
 		data.albums.listDeleted(),
 		data.albums.storedBytes()
 	]);
+	const covers = await coverThumbs(
+		data,
+		albums.flatMap((a) => (a.coverPhotoId ? [a.coverPhotoId] : []))
+	);
 	return {
-		albums: albums.map(albumView),
+		albums: albums.map((a) => ({
+			...albumView(a),
+			coverUrl: a.coverPhotoId ? (covers.get(a.coverPhotoId) ?? null) : null
+		})),
 		deleted: deleted.map(deletedAlbumView),
 		storedBytes
 	};

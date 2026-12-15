@@ -364,3 +364,31 @@ export const emailOutbox = mysqlTable(
 		index('email_outbox_claim').on(t.claimToken)
 	]
 );
+
+/**
+ * An upload in progress (step 8). The photo row exists from the start, marked pending, so its
+ * position and storage keys are fixed; this row holds what is needed to finish or resume it.
+ * Deleted when the upload completes or is cancelled.
+ */
+export const photoUpload = mysqlTable(
+	'photo_upload',
+	{
+		photoId: ref('photo_id')
+			.primaryKey()
+			.references(() => photo.id, { onDelete: 'cascade' }),
+		photographerId: ref('photographer_id').notNull(),
+		// Size and last-modified time of the photographer's file, so dropping the same file
+		// again after a reload resumes this upload rather than starting a new one.
+		fingerprint: varchar('fingerprint', { length: 100 }).notNull(),
+		previewBytes: int('preview_bytes', { unsigned: true }).notNull(),
+		thumbBytes: int('thumb_bytes', { unsigned: true }).notNull(),
+		// Large originals go up in parts (S3 multipart); null for single-request uploads.
+		multipartId: varchar('multipart_id', { length: 255 }),
+		partBytes: int('part_bytes', { unsigned: true }),
+		createdAt: utc('created_at').notNull()
+	},
+	(t) => [
+		index('photo_upload_photographer').on(t.photographerId, t.createdAt),
+		index('photo_upload_created').on(t.createdAt)
+	]
+);

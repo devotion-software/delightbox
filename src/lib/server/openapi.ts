@@ -41,6 +41,10 @@ const SCHEMAS = {
 			status: { type: 'string', enum: ['draft', 'published'] },
 			shootDate: { type: ['string', 'null'], format: 'date' },
 			coverPhotoId: { type: ['string', 'null'] },
+			keepLocation: {
+				type: 'boolean',
+				description: 'When false (default), uploads must have no GPS data; the server checks.'
+			},
 			photoCount: { type: 'integer' },
 			totalBytes: { type: 'integer', description: 'Original files, in bytes' },
 			createdAt: { type: 'string', format: 'date-time' },
@@ -55,6 +59,56 @@ const SCHEMAS = {
 			deletedAt: { type: 'string', format: 'date-time' },
 			restoreUntil: { type: 'string', format: 'date-time' }
 		}
+	},
+	Photo: {
+		type: 'object',
+		properties: {
+			id: { type: 'string' },
+			folderId: { type: ['string', 'null'] },
+			position: { type: 'integer' },
+			filename: { type: 'string' },
+			width: { type: 'integer', description: 'As displayed (EXIF orientation applied)' },
+			height: { type: 'integer' },
+			originalBytes: { type: 'integer' },
+			takenAt: { type: ['string', 'null'], format: 'date-time' },
+			createdAt: { type: 'string', format: 'date-time' },
+			thumbUrl: { type: 'string', description: 'Expires after linksExpireIn seconds' },
+			previewUrl: { type: 'string' }
+		}
+	},
+	UploadInstructions: {
+		type: 'object',
+		description:
+			'PUT each file to its link with the given Content-Type. A multipart original: request part links, PUT each part (all partBytes long except the last), then complete.',
+		properties: {
+			photoId: { type: 'string' },
+			filename: { type: 'string' },
+			originalBytes: { type: 'integer' },
+			resumed: {
+				type: 'boolean',
+				description: 'An unfinished upload of the same file was picked up'
+			},
+			preview: { $ref: '#/components/schemas/FileLink' },
+			thumb: { $ref: '#/components/schemas/FileLink' },
+			original: {
+				oneOf: [
+					{ $ref: '#/components/schemas/FileLink' },
+					{
+						type: 'object',
+						properties: {
+							multipart: { type: 'boolean', const: true },
+							partBytes: { type: 'integer' },
+							partCount: { type: 'integer' },
+							uploadedParts: { type: 'array', items: { type: 'integer' } }
+						}
+					}
+				]
+			}
+		}
+	},
+	FileLink: {
+		type: 'object',
+		properties: { url: { type: 'string' }, contentType: { type: 'string', const: 'image/jpeg' } }
 	},
 	Folder: {
 		type: 'object',
@@ -213,6 +267,152 @@ const ALBUM_PATHS = {
 	}
 };
 
+const conflict = error(
+	'duplicate (already in the album), too_many_uploads, or incomplete_upload (send the missing files, then try again)'
+);
+const photoIdParam = idParam('photoId');
+
+const UPLOAD_PATHS = {
+	'/api/v1/albums/{id}/uploads': {
+		parameters: [idParam('id')],
+		get: {
+			tags: ['Uploads'],
+			summary: 'Unfinished uploads, to match files added again and carry on',
+			responses: { 200: okWith('Uploads', { type: 'object' }), 404: notFound }
+		},
+		post: {
+			tags: ['Uploads'],
+			summary: 'Start an upload (JPEG only, up to 200 MB)',
+			description:
+				'Remove GPS data from the original first unless the album keeps location (the server refuses it otherwise). Make a preview (2560 px long edge) and thumbnail (800 px). Starting the same file again (same filename, size and fingerprint) returns the unfinished upload with resumed: true.',
+			requestBody: body({
+				type: 'object',
+				required: [
+					'filename',
+					'fingerprint',
+					'originalBytes',
+					'previewBytes',
+					'thumbBytes',
+					'width',
+					'height'
+				],
+				properties: {
+					filename: { type: 'string', maxLength: 255 },
+					fingerprint: {
+						type: 'string',
+						maxLength: 100,
+						description: 'e.g. size-lastModified of the source file'
+					},
+					originalBytes: { type: 'integer', maximum: 200000000 },
+					previewBytes: { type: 'integer' },
+					thumbBytes: { type: 'integer' },
+					width: { type: 'integer', description: 'As displayed, after EXIF orientation' },
+					height: { type: 'integer' },
+					takenAt: { type: ['string', 'null'], format: 'date-time' },
+					folderId: { type: ['string', 'null'] }
+				}
+			}),
+			responses: {
+				200: okWith('Resumed', {
+					type: 'object',
+					properties: { upload: ref('UploadInstructions') }
+				}),
+				201: okWith('Started', {
+					type: 'object',
+					properties: { upload: ref('UploadInstructions') }
+				}),
+				400: invalid,
+				404: notFound,
+				409: conflict
+			}
+		}
+	},
+	'/api/v1/albums/{id}/uploads/{photoId}': {
+		parameters: [idParam('id'), photoIdParam],
+		delete: {
+			tags: ['Uploads'],
+			summary: 'Cancel an upload and remove what arrived',
+			responses: { 204: { description: 'Cancelled' }, 404: notFound }
+		}
+	},
+	'/api/v1/albums/{id}/uploads/{photoId}/parts': {
+		parameters: [idParam('id'), photoIdParam],
+		post: {
+			tags: ['Uploads'],
+			summary: 'Links for parts of a multipart original (up to 100 at a time, valid 1 hour)',
+			requestBody: body({
+				type: 'object',
+				required: ['partNumbers'],
+				properties: { partNumbers: { type: 'array', items: { type: 'integer', minimum: 1 } } }
+			}),
+			responses: { 200: okWith('Links', { type: 'object' }), 404: notFound, 409: conflict }
+		}
+	},
+	'/api/v1/albums/{id}/uploads/{photoId}/complete': {
+		parameters: [idParam('id'), photoIdParam],
+		post: {
+			tags: ['Uploads'],
+			summary: 'Check the files and make the photo live',
+			description:
+				'Checks sizes, that all three are JPEGs, the declared dimensions, and (unless the album keeps location) that the original has no GPS data. A failed check removes the upload.',
+			responses: {
+				200: okWith('Live', { type: 'object' }),
+				404: notFound,
+				409: conflict,
+				422: error(
+					'rejected_file, with reason: wrong_size, not_jpeg, wrong_dimensions or location_data'
+				)
+			}
+		}
+	},
+	'/api/v1/albums/{id}/photos': {
+		parameters: [idParam('id')],
+		get: {
+			tags: ['Photos'],
+			summary: "The album's photos with expiring thumbnail and preview links",
+			responses: {
+				200: okWith('Photos', {
+					type: 'object',
+					properties: {
+						photos: { type: 'array', items: ref('Photo') },
+						linksExpireIn: { type: 'integer', description: 'Seconds' }
+					}
+				}),
+				404: notFound
+			}
+		}
+	},
+	'/api/v1/albums/{id}/photos/delete': {
+		parameters: [idParam('id')],
+		post: {
+			tags: ['Photos'],
+			summary: 'Delete photos and their files for good',
+			requestBody: body({
+				type: 'object',
+				required: ['photoIds'],
+				properties: { photoIds: { type: 'array', items: { type: 'string' }, maxItems: 1000 } }
+			}),
+			responses: { 204: { description: 'Deleted' }, 404: notFound }
+		}
+	},
+	'/api/v1/albums/{id}/cover': {
+		parameters: [idParam('id')],
+		put: {
+			tags: ['Photos'],
+			summary: "Make one of the album's photos its cover",
+			requestBody: body({
+				type: 'object',
+				required: ['photoId'],
+				properties: { photoId: { type: 'string' } }
+			}),
+			responses: {
+				200: okWith('Album', { type: 'object', properties: { album: ref('Album') } }),
+				404: notFound
+			}
+		}
+	}
+};
+
 const OWN_PATHS = {
 	'/api/v1/health': {
 		get: {
@@ -321,6 +521,6 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			}
 		},
 		security: [{ bearerAuth: [] }, { cookieAuth: [] }],
-		paths: { ...OWN_PATHS, ...ALBUM_PATHS, ...authPaths }
+		paths: { ...OWN_PATHS, ...ALBUM_PATHS, ...UPLOAD_PATHS, ...authPaths }
 	};
 }

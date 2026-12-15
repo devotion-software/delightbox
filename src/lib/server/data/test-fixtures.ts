@@ -11,8 +11,10 @@ import {
 	folder,
 	photo,
 	photographer,
+	photoUpload,
 	rateLimit
 } from './schema.ts';
+import type { StartUploadInput } from './uploads.ts';
 
 export function testDataLayer() {
 	const url = process.env.TEST_DATABASE_URL;
@@ -77,6 +79,8 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 	const gone = await me.albums.create({ title: `${name} old` });
 	await me.albums.delete(gone.id);
 	const presetId = await me.presets.create('Dark', startingDesign('cinematic'));
+	const { photo: pendingPhoto } = await me.uploads.start(main.id, uploadInput('IMG_pending.jpg'));
+	await me.uploads.setMultipart(pendingPhoto.id, `mp-${id}`, 8 * 1024 * 1024);
 
 	return {
 		id,
@@ -90,9 +94,23 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 		folder2Photos: [p3],
 		loosePhotos: [loose],
 		photoIds: [p1, p2, p3, loose],
+		pendingPhotoId: pendingPhoto.id,
 		presetId
 	};
 }
+
+/** A valid upload request for a 20 MB original (multipart-sized). */
+export const uploadInput = (filename: string, overrides: Partial<StartUploadInput> = {}) => ({
+	filename,
+	originalBytes: 20_000_000,
+	previewBytes: 800_000,
+	thumbBytes: 90_000,
+	width: 6000,
+	height: 4000,
+	takenAt: '2026-06-14T13:05:00Z',
+	fingerprint: `20000000-${filename.length}`,
+	...overrides
+});
 
 /** Every row a photographer owns, in a stable order, for before/after comparison. */
 export async function snapshot(db: Db, photographerId: string) {
@@ -111,7 +129,12 @@ export async function snapshot(db: Db, photographerId: string) {
 		),
 		presets: byId(
 			await db.select().from(designPreset).where(eq(designPreset.photographerId, photographerId))
-		)
+		),
+		uploads: await db
+			.select()
+			.from(photoUpload)
+			.where(eq(photoUpload.photographerId, photographerId))
+			.orderBy(asc(photoUpload.photoId))
 	};
 }
 

@@ -41,3 +41,14 @@ export function dbErrno(error: unknown): number | undefined {
 }
 
 export const ER_DUP_ENTRY = 1062;
+
+/** The request clashes with what is already there (a duplicate photo, too many uploads). */
+export class ConflictError extends Error {
+	constructor(
+		readonly code: string,
+		message: string
+	) {
+		super(message);
+		this.name = 'ConflictError';
+	}
+}

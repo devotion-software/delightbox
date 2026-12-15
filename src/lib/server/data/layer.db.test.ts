@@ -1,9 +1,9 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, describe, expect, it } from 'vitest';
 import { startingDesign } from '../../design/starting-points.ts';
-import { InvalidInputError, NotFoundError } from './errors.ts';
+import { ConflictError, InvalidInputError, NotFoundError } from './errors.ts';
 import { album } from './schema.ts';
-import { insertPhoto, makeAccount, testDataLayer } from './test-fixtures.ts';
+import { insertPhoto, makeAccount, testDataLayer, uploadInput } from './test-fixtures.ts';
 
 const env = testDataLayer();
 afterAll(() => env.pool.end());
@@ -244,7 +244,7 @@ describe('purging', () => {
 	it('deletes an album with folders and returns every stored file', async () => {
 		const p = await makeAccount(env, 'Purge');
 		const keys = await p.me.purge.album(p.albumId);
-		expect(keys).toHaveLength(4 * 3);
+		expect(keys).toHaveLength(5 * 3); // four photos and one unfinished upload
 		expect(keys.every((k) => k.startsWith(`${p.id}/${p.albumId}/`))).toBe(true);
 		expect(await env.db.select().from(album).where(eq(album.id, p.albumId))).toHaveLength(0);
 	});
@@ -301,5 +301,92 @@ describe('stored bytes', () => {
 		await makeAccount(env, 'Someone Else'); // their photos must not count
 
 		expect(await me.albums.storedBytes()).toBe(40_000_000); // 2 × 20 MB fixtures
+	});
+});
+
+describe('uploads', () => {
+	it('starts pending, hidden from lists and totals, then becomes ready and the cover', async () => {
+		const { id } = await env.data.createPhotographer({ businessName: 'Upload Studio' });
+		const me = env.data.forPhotographer(id);
+		const albumRow = await me.albums.create({ title: 'Fresh' });
+
+		const started = await me.uploads.start(albumRow.id, uploadInput('IMG_1.jpg'));
+		expect(started.resumed).toBe(false);
+		expect(started.photo).toMatchObject({ uploadStatus: 'pending', filename: 'IMG_1.jpg' });
+		expect(started.photo.originalKey).toBe(`${id}/${albumRow.id}/${started.photo.id}/original.jpg`);
+		expect(await me.photos.list(albumRow.id)).toEqual([]);
+		expect((await me.albums.list())[0]).toMatchObject({ photoCount: 0, totalBytes: 0 });
+		expect(await me.albums.storedBytes()).toBe(0);
+		expect(
+			await fails(me.albums.setCover(albumRow.id, { photoId: started.photo.id }))
+		).toBeInstanceOf(NotFoundError);
+
+		// The same file again resumes; a different file with the same name is a new upload.
+		const again = await me.uploads.start(albumRow.id, uploadInput('IMG_1.jpg'));
+		expect(again).toMatchObject({ resumed: true, photo: { id: started.photo.id } });
+		expect(await me.uploads.listPending(albumRow.id)).toHaveLength(1);
+
+		await me.uploads.setMultipart(started.photo.id, 'mp-1', 8 * 1024 * 1024);
+		expect((await me.uploads.get(started.photo.id)).upload).toMatchObject({ multipartId: 'mp-1' });
+
+		await me.uploads.finish(started.photo.id);
+		expect(await fails(me.uploads.get(started.photo.id))).toBeInstanceOf(NotFoundError);
+		expect((await me.photos.list(albumRow.id)).map((p) => p.id)).toEqual([started.photo.id]);
+		expect((await me.albums.get(albumRow.id)).coverPhotoId).toBe(started.photo.id);
+		expect(await me.albums.storedBytes()).toBe(20_000_000);
+
+		// Now it is in the album, the same file is refused.
+		const dup = await fails(me.uploads.start(albumRow.id, uploadInput('IMG_1.jpg')));
+		expect(dup).toBeInstanceOf(ConflictError);
+		expect((dup as ConflictError).code).toBe('duplicate');
+
+		// A second photo does not take over the cover.
+		const second = await me.uploads.start(albumRow.id, uploadInput('IMG_2.jpg'));
+		await me.uploads.finish(second.photo.id);
+		expect((await me.albums.get(albumRow.id)).coverPhotoId).toBe(started.photo.id);
+		expect((await me.photos.list(albumRow.id)).map((p) => p.position)).toEqual([0, 1]);
+	});
+
+	it('cancelling returns the files to delete and the multipart upload to abort', async () => {
+		const { id } = await env.data.createPhotographer({ businessName: 'Cancel Studio' });
+		const me = env.data.forPhotographer(id);
+		const albumRow = await me.albums.create({ title: 'Oops' });
+		const { photo: p } = await me.uploads.start(albumRow.id, uploadInput('IMG_9.jpg'));
+		await me.uploads.setMultipart(p.id, 'mp-9', 8 * 1024 * 1024);
+		const result = await me.uploads.cancel(p.id);
+		expect(result.keys).toEqual([p.originalKey, p.previewKey, p.thumbKey]);
+		expect(result.multipart).toEqual({ key: p.originalKey, multipartId: 'mp-9' });
+		expect(await me.uploads.listPending(albumRow.id)).toEqual([]);
+	});
+
+	it('refuses bad sizes, a folder from another album and uploads into a deleted album', async () => {
+		const { id } = await env.data.createPhotographer({ businessName: 'Strict Studio' });
+		const me = env.data.forPhotographer(id);
+		const one = await me.albums.create({ title: 'One' });
+		const two = await me.albums.create({ title: 'Two' });
+		const folderInTwo = await me.folders.create(two.id, 'Elsewhere');
+		expect(
+			await fails(me.uploads.start(one.id, uploadInput('big.jpg', { originalBytes: 200_000_001 })))
+		).toBeInstanceOf(InvalidInputError);
+		expect(
+			await fails(me.uploads.start(one.id, uploadInput('x.jpg', { folderId: folderInTwo.id })))
+		).toBeInstanceOf(NotFoundError);
+		const { photo: p } = await me.uploads.start(one.id, uploadInput('late.jpg'));
+		await me.albums.delete(one.id);
+		expect(await fails(me.uploads.finish(p.id))).toBeInstanceOf(NotFoundError);
+		expect(await fails(me.uploads.start(one.id, uploadInput('y.jpg')))).toBeInstanceOf(
+			NotFoundError
+		);
+	});
+
+	it('deleting the cover photo makes the first remaining photo the cover', async () => {
+		const p = await makeAccount(env, 'CoverDelete');
+		// makeAccount's cover is the first photo of the first folder; the loose photo comes first.
+		const keys = await p.me.photos.delete(p.albumId, [p.folder1Photos[0]]);
+		expect(keys).toHaveLength(3);
+		expect((await p.me.albums.get(p.albumId)).coverPhotoId).toBe(p.loosePhotos[0]);
+		expect(await fails(p.me.photos.delete(p.albumId, [p.pendingPhotoId]))).toBeInstanceOf(
+			NotFoundError
+		);
 	});
 });

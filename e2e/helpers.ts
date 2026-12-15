@@ -13,17 +13,36 @@ let counter = 0;
 export const uniqueEmail = (label = 'e2e') =>
 	`${label}-${Date.now().toString(36)}-${++counter}@example.com`;
 
-async function query(sql: string, params: unknown[] = []) {
+async function query<T = unknown>(sql: string, params: unknown[] = []): Promise<T[]> {
 	const connection = await mysql.createConnection({ uri: E2E.databaseUrl, timezone: 'Z' });
 	try {
-		await connection.query(sql, params);
+		const [rows] = await connection.query(sql, params);
+		return Array.isArray(rows) ? (rows as T[]) : [];
 	} finally {
 		await connection.end();
 	}
 }
 
+export type PhotoRow = {
+	id: string;
+	filename: string;
+	upload_status: 'pending' | 'ready';
+	original_key: string;
+	preview_key: string;
+	thumb_key: string;
+};
+
+/** Photo rows of an album, straight from the database (to find storage keys). */
+export const photoRows = (albumId: string) =>
+	query<PhotoRow>(
+		'SELECT id, filename, upload_status, original_key, preview_key, thumb_key FROM photo WHERE album_id = ? ORDER BY position',
+		[albumId]
+	);
+
 /** Rate limits are tested in the database tests; here they would only make tests wait. */
-export const resetRateLimits = () => query('DELETE FROM rate_limit');
+export const resetRateLimits = async () => {
+	await query('DELETE FROM rate_limit');
+};
 
 export const invite = () => createInvite(E2E.databaseUrl, { uses: 1, days: 1 });
 

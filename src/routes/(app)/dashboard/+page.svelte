@@ -48,7 +48,7 @@
 		{#each data.albums as album (album.id)}
 			<li>
 				<article>
-					<AlbumCover albumId={album.id} />
+					<AlbumCover albumId={album.id} src={album.coverUrl} />
 					<div class="card-text">
 						<div>
 							<h2>{album.title}</h2>

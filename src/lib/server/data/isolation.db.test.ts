@@ -1,10 +1,10 @@
-import { eq, sum } from 'drizzle-orm';
+import { and, eq, sum } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startingDesign } from '../../design/starting-points.ts';
-import { InvalidInputError, NotFoundError } from './errors.ts';
+import { ConflictError, InvalidInputError, NotFoundError } from './errors.ts';
 import type { PhotographerData } from './layer.ts';
 import { photo } from './schema.ts';
-import { insertPhoto, makeAccount, snapshot, testDataLayer } from './test-fixtures.ts';
+import { insertPhoto, makeAccount, snapshot, testDataLayer, uploadInput } from './test-fixtures.ts';
 
 // CLAUDE.md rule 1: one account cannot read or change another's data.
 // Photographer B calls every data-layer function with photographer A's IDs (or a mix of
@@ -26,7 +26,7 @@ type Case = {
 	fn: string;
 	does: string;
 	call: (bData: PhotographerData) => Promise<unknown>;
-	error: typeof NotFoundError | typeof InvalidInputError;
+	error: typeof NotFoundError | typeof InvalidInputError | typeof ConflictError;
 };
 
 // Built lazily: a and b exist only after beforeAll.
@@ -131,7 +131,70 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 
+	// Uploads
+	{
+		fn: 'uploads.start',
+		does: "starts an upload into A's album",
+		call: (d) => d.uploads.start(a.albumId, uploadInput('planted.jpg')),
+		error: NotFoundError
+	},
+	{
+		fn: 'uploads.start',
+		does: "starts an upload into A's folder from B's album",
+		call: (d) =>
+			d.uploads.start(b.albumId, uploadInput('planted.jpg', { folderId: a.folderIds[0] })),
+		error: NotFoundError
+	},
+	{
+		fn: 'uploads.start',
+		does: "resumes A's pending upload by its file details",
+		call: (d) => d.uploads.start(a.albumId, uploadInput('IMG_pending.jpg')),
+		error: NotFoundError
+	},
+	{
+		fn: 'uploads.setMultipart',
+		does: "replaces A's multipart ID",
+		call: (d) => d.uploads.setMultipart(a.pendingPhotoId, 'hijack', 5),
+		error: NotFoundError
+	},
+	{
+		fn: 'uploads.get',
+		does: "reads A's pending upload",
+		call: (d) => d.uploads.get(a.pendingPhotoId),
+		error: NotFoundError
+	},
+	{
+		fn: 'uploads.listPending',
+		does: "lists A's pending uploads",
+		call: (d) => d.uploads.listPending(a.albumId),
+		error: NotFoundError
+	},
+	{
+		fn: 'uploads.finish',
+		does: "finishes A's upload",
+		call: (d) => d.uploads.finish(a.pendingPhotoId),
+		error: NotFoundError
+	},
+	{
+		fn: 'uploads.cancel',
+		does: "cancels A's upload",
+		call: (d) => d.uploads.cancel(a.pendingPhotoId),
+		error: NotFoundError
+	},
+
 	// Photos
+	{
+		fn: 'photos.delete',
+		does: "deletes A's photo",
+		call: (d) => d.photos.delete(a.albumId, [a.photoIds[0]]),
+		error: NotFoundError
+	},
+	{
+		fn: 'photos.delete',
+		does: "deletes A's photo through B's album",
+		call: (d) => d.photos.delete(b.albumId, [b.photoIds[0], a.photoIds[0]]),
+		error: NotFoundError
+	},
 	{
 		fn: 'photos.list',
 		does: "lists A's photos",
@@ -222,12 +285,15 @@ const SCOPED_WITHOUT_IDS = [
 	'purge.account'
 ];
 
+// Functions that take IDs but skip, rather than refuse, ones the caller does not own.
+const FILTERS_IDS = ['photos.thumbKeys'];
+
 describe('isolation between photographers', () => {
 	it('every data-layer function is covered by an isolation test', () => {
 		const all = Object.entries(env.data.forPhotographer(a.id)).flatMap(([area, fns]) =>
 			Object.keys(fns).map((fn) => `${area}.${fn}`)
 		);
-		const covered = new Set([...cases().map((c) => c.fn), ...SCOPED_WITHOUT_IDS]);
+		const covered = new Set([...cases().map((c) => c.fn), ...SCOPED_WITHOUT_IDS, ...FILTERS_IDS]);
 		const missing = all.filter((fn) => !covered.has(fn));
 		expect(missing, 'add an isolation case for each of these').toEqual([]);
 	});
@@ -255,6 +321,13 @@ describe('isolation between photographers', () => {
 		expect(await bData.albums.listDeleted()).toHaveLength(1);
 	});
 
+	it("photos.thumbKeys returns nothing for another photographer's photos", async () => {
+		const bData = env.data.forPhotographer(b.id);
+		expect(await bData.photos.thumbKeys([...a.photoIds, a.pendingPhotoId])).toEqual([]);
+		const mixed = await bData.photos.thumbKeys([a.photoIds[0], b.photoIds[0]]);
+		expect(mixed.map((r) => r.id)).toEqual([b.photoIds[0]]);
+	});
+
 	it("albums.storedBytes counts only the caller's photos", async () => {
 		// Give A one more photo, so the two accounts' totals differ.
 		await insertPhoto(env.db, a.id, a.albumId, null, 99);
@@ -262,7 +335,7 @@ describe('isolation between photographers', () => {
 			const [row] = await env.db
 				.select({ total: sum(photo.originalBytes).mapWith(Number) })
 				.from(photo)
-				.where(eq(photo.photographerId, id));
+				.where(and(eq(photo.photographerId, id), eq(photo.uploadStatus, 'ready')));
 			return row.total;
 		};
 		const [aTotal, bTotal] = [await bytesOf(a.id), await bytesOf(b.id)];

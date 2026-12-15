@@ -43,6 +43,13 @@ Browsers upload straight to this bucket. Bucket → Settings → CORS Policy →
 JSON tab. Paste `docs/r2-cors.json` with `<DOMAIN>` replaced. `ETag` must be exposed: multipart
 uploads need each part's ETag to finish. Changes take up to 30 seconds to apply.
 
+Then Bucket → Settings → Object lifecycle rules → Add rule: name `abort-unfinished-uploads`,
+whole bucket, "Abort incomplete multipart uploads" after **1 day**. Large uploads that were
+never finished stop taking space.
+
+Alternative to both: once the app is deployed (3.5), run `node scripts/storage-setup.js` in
+the app's Coolify terminal. It sets the same CORS rule (for `ORIGIN`) and lifecycle rule.
+
 ### 1.3 API tokens
 
 R2 overview → Account Details → API Tokens → Manage → Create Account API token. Make two, each
@@ -159,7 +166,18 @@ Sign-in (step 6):
 Passkeys belong to the host name in `ORIGIN`. Passkeys made on one domain do not work on
 another, so settle the final domain before inviting real photographers.
 
-Later steps add R2 variables (see `.env.example`).
+Photo storage (step 8), with the `gallery-app` token from 1.3:
+
+| Name                   | Value                         |
+| ---------------------- | ----------------------------- |
+| `S3_ENDPOINT`          | `<R2_ENDPOINT>`               |
+| `S3_REGION`            | `auto`                        |
+| `S3_ACCESS_KEY_ID`     | `gallery-app` Access Key ID   |
+| `S3_SECRET_ACCESS_KEY` | `gallery-app` Secret (secret) |
+| `S3_BUCKET_PHOTOS`     | `gallery-photos`              |
+
+After the first deploy, upload a photo larger than 16 MB once to check that R2 accepts
+uploads in parts from the browser (see `docs/DECISIONS.md`, step 8a).
 
 ### 3.5 Deploy
 

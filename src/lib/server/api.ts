@@ -1,6 +1,8 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { z } from 'zod';
-import { InvalidInputError, NotFoundError, forPhotographer } from './data/index.ts';
+import { ConflictError, InvalidInputError, NotFoundError, forPhotographer } from './data/index.ts';
+import { storage } from './storage/index.ts';
+import { IncompleteUploadError, RejectedFileError, uploadService } from './uploads.ts';
 import { apiError } from './auth/access.ts';
 
 // Shared plumbing for /api/v1 endpoints. hooks.server.ts has already refused anyone signed out.
@@ -8,6 +10,10 @@ import { apiError } from './auth/access.ts';
 /** The signed-in photographer's data. The ID comes from the session, never the request. */
 export const dataFor = (event: Pick<RequestEvent, 'locals'>) =>
 	forPhotographer(event.locals.photographerId!);
+
+/** Uploads and photo deletion for the signed-in photographer. */
+export const uploadsFor = (event: Pick<RequestEvent, 'locals'>) =>
+	uploadService(dataFor(event), storage);
 
 class UnsupportedMediaType extends Error {}
 
@@ -43,6 +49,15 @@ export function api<E extends RequestEvent>(handler: (event: E) => Promise<Respo
 					issues: error.issues.map((i) => ({ path: i.path.map(String), message: i.message }))
 				});
 			}
+			if (error instanceof ConflictError) {
+				return apiError(409, error.code, { message: error.message });
+			}
+			if (error instanceof IncompleteUploadError) {
+				return apiError(409, 'incomplete_upload', { missing: error.missing });
+			}
+			if (error instanceof RejectedFileError) {
+				return apiError(422, 'rejected_file', { reason: error.reason, message: error.message });
+			}
 			if (error instanceof UnsupportedMediaType) {
 				return apiError(415, 'unsupported_media_type', { expected: 'application/json' });
 			}
@@ -65,7 +80,15 @@ export const inputs = {
 	}),
 	updateAlbum: z.strictObject({
 		title: z.string().optional(),
-		shootDate: z.string().nullable().optional()
+		shootDate: z.string().nullable().optional(),
+		keepLocation: z.boolean().optional()
 	}),
-	folderName: z.strictObject({ name: z.string() })
+	folderName: z.strictObject({ name: z.string() }),
+	/** Checked in full by the data layer (uploads.ts); any object gets that far. */
+	startUpload: z.record(z.string(), z.unknown()),
+	partNumbers: z.strictObject({
+		partNumbers: z.array(z.number().int().min(1).max(10_000)).min(1).max(100)
+	}),
+	photoIds: z.strictObject({ photoIds: z.array(z.string()).min(1).max(1000) }),
+	cover: z.strictObject({ photoId: z.string() })
 };

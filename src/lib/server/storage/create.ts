@@ -1,0 +1,162 @@
+import {
+	AbortMultipartUploadCommand,
+	CompleteMultipartUploadCommand,
+	CreateMultipartUploadCommand,
+	DeleteObjectsCommand,
+	GetObjectCommand,
+	HeadObjectCommand,
+	ListPartsCommand,
+	NoSuchUpload,
+	NotFound,
+	PutObjectCommand,
+	S3Client,
+	UploadPartCommand
+} from '@aws-sdk/client-s3';
+import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
+
+// The private photo bucket (CLAUDE.md rule 2): nothing in it is public. Browsers reach files
+// only through presigned links that this module issues after the caller's access check.
+
+export type StorageConfig = {
+	endpoint: string;
+	region: string;
+	accessKeyId: string;
+	secretAccessKey: string;
+	bucket: string;
+};
+
+/** How long an upload link works. Long enough for a slow part on a poor connection. */
+export const UPLOAD_LINK_SECONDS = 60 * 60;
+/** How long a viewing link works. */
+export const VIEW_LINK_SECONDS = 60 * 60;
+
+export type UploadedPart = { partNumber: number; etag: string };
+
+export function createStorage(config: StorageConfig) {
+	const client = new S3Client({
+		endpoint: config.endpoint,
+		region: config.region,
+		credentials: { accessKeyId: config.accessKeyId, secretAccessKey: config.secretAccessKey },
+		forcePathStyle: true,
+		// Newer SDKs add CRC checksums to uploads by default; presigned browser uploads cannot
+		// send them, and R2 rejects the mismatch. Only when an operation requires one.
+		requestChecksumCalculation: 'WHEN_REQUIRED',
+		responseChecksumValidation: 'WHEN_REQUIRED'
+	});
+	const Bucket = config.bucket;
+
+	return {
+		bucket: Bucket,
+
+		/** A link the browser PUTs one whole file to, with exactly this content type. */
+		uploadLink: (key: string, contentType: string) =>
+			getSignedUrl(client, new PutObjectCommand({ Bucket, Key: key, ContentType: contentType }), {
+				expiresIn: UPLOAD_LINK_SECONDS
+			}),
+
+		viewLink: (key: string) =>
+			getSignedUrl(client, new GetObjectCommand({ Bucket, Key: key }), {
+				expiresIn: VIEW_LINK_SECONDS
+			}),
+
+		async startMultipart(key: string, contentType: string) {
+			const res = await client.send(
+				new CreateMultipartUploadCommand({ Bucket, Key: key, ContentType: contentType })
+			);
+			if (!res.UploadId) throw new Error('Storage returned no upload ID');
+			return res.UploadId;
+		},
+
+		partLink: (key: string, uploadId: string, partNumber: number) =>
+			getSignedUrl(
+				client,
+				new UploadPartCommand({ Bucket, Key: key, UploadId: uploadId, PartNumber: partNumber }),
+				{ expiresIn: UPLOAD_LINK_SECONDS }
+			),
+
+		/** Parts already stored, so an interrupted upload can carry on. null: upload is gone. */
+		async listParts(key: string, uploadId: string): Promise<UploadedPart[] | null> {
+			const parts: UploadedPart[] = [];
+			let marker: string | undefined;
+			try {
+				do {
+					const res = await client.send(
+						new ListPartsCommand({ Bucket, Key: key, UploadId: uploadId, PartNumberMarker: marker })
+					);
+					for (const p of res.Parts ?? []) {
+						if (p.PartNumber && p.ETag) parts.push({ partNumber: p.PartNumber, etag: p.ETag });
+					}
+					marker = res.IsTruncated ? res.NextPartNumberMarker : undefined;
+				} while (marker);
+			} catch (error) {
+				if (error instanceof NoSuchUpload) return null;
+				throw error;
+			}
+			return parts.sort((a, b) => a.partNumber - b.partNumber);
+		},
+
+		async completeMultipart(key: string, uploadId: string, parts: UploadedPart[]) {
+			await client.send(
+				new CompleteMultipartUploadCommand({
+					Bucket,
+					Key: key,
+					UploadId: uploadId,
+					MultipartUpload: {
+						Parts: parts.map((p) => ({ PartNumber: p.partNumber, ETag: p.etag }))
+					}
+				})
+			);
+		},
+
+		async abortMultipart(key: string, uploadId: string) {
+			try {
+				await client.send(
+					new AbortMultipartUploadCommand({ Bucket, Key: key, UploadId: uploadId })
+				);
+			} catch (error) {
+				if (!(error instanceof NoSuchUpload)) throw error;
+			}
+		},
+
+		/** Size and type of a stored file, or null if it is not there. */
+		async describe(key: string) {
+			try {
+				const res = await client.send(new HeadObjectCommand({ Bucket, Key: key }));
+				return { bytes: res.ContentLength ?? 0, contentType: res.ContentType ?? '' };
+			} catch (error) {
+				if (error instanceof NotFound || (error as { name?: string }).name === 'NotFound')
+					return null;
+				throw error;
+			}
+		},
+
+		/** The first `bytes` of a file (for checking its header). */
+		async readStart(key: string, bytes: number) {
+			const res = await client.send(
+				new GetObjectCommand({ Bucket, Key: key, Range: `bytes=0-${bytes - 1}` })
+			);
+			if (!res.Body) throw new Error('Storage returned no body');
+			return new Uint8Array(await res.Body.transformToByteArray());
+		},
+
+		/** Deletes files, 1000 per request (the S3 limit). Missing files are not an error. */
+		async remove(keys: string[]) {
+			for (let i = 0; i < keys.length; i += 1000) {
+				const batch = keys.slice(i, i + 1000);
+				const res = await client.send(
+					new DeleteObjectsCommand({
+						Bucket,
+						Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true }
+					})
+				);
+				if (res.Errors?.length) {
+					throw new Error(`Could not delete ${res.Errors.length} files: ${res.Errors[0].Message}`);
+				}
+			}
+		},
+
+		close: () => client.destroy()
+	};
+}
+
+export type Storage = ReturnType<typeof createStorage>;

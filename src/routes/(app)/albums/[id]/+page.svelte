@@ -5,6 +5,8 @@
 	import Dialog from '#lib/components/admin/Dialog.svelte';
 	import Field from '#lib/components/admin/Field.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
+	import PhotoGrid from '#lib/components/admin/PhotoGrid.svelte';
+	import Uploader from '#lib/components/admin/Uploader.svelte';
 	import { albumMeta, plural } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
@@ -42,10 +44,18 @@
 	<div class="main">
 		<section aria-labelledby="photos-heading" class="photos">
 			<h2 id="photos-heading">Photos</h2>
-			<div class="dropzone">
-				<p><strong>No photos yet</strong></p>
-				<p class="muted">Uploading arrives in the next step.</p>
-			</div>
+			{#if noticeFor('photos')}<Notice kind="ok"><p>{noticeFor('photos')}</p></Notice>{/if}
+			<Uploader
+				albumId={data.album.id}
+				keepLocation={data.album.keepLocation}
+				folders={data.folders}
+				pendingCount={data.pendingUploads.length}
+			/>
+			<PhotoGrid
+				photos={data.photos}
+				folders={data.folders}
+				coverPhotoId={data.album.coverPhotoId}
+			/>
 		</section>
 
 		<section aria-labelledby="folders-heading">
@@ -140,6 +150,28 @@
 					error={errorsFor('details').shootDate}
 				/>
 				<Button type="submit" variant="primary">Save details</Button>
+			</form>
+		</section>
+
+		<section aria-labelledby="location-heading" class="panel">
+			<h2 id="location-heading">Location data</h2>
+			{#if noticeFor('location')}<Notice kind="ok"><p>{noticeFor('location')}</p></Notice>{/if}
+			<p class="muted">
+				Photos are uploaded without the GPS position the camera or phone saved in them, so clients
+				cannot see where they were taken.
+			</p>
+			<form
+				method="POST"
+				action="?/keepLocation"
+				use:enhance
+				class="toggle"
+				onchange={(e) => e.currentTarget.requestSubmit()}
+			>
+				<label>
+					<input type="checkbox" name="keepLocation" checked={data.album.keepLocation} />
+					Keep location data in this album's photos
+				</label>
+				<noscript><Button type="submit">Save</Button></noscript>
 			</form>
 		</section>
 
@@ -246,17 +278,17 @@
 	.panel form {
 		width: 100%;
 	}
-	.dropzone {
-		display: grid;
-		place-items: center;
-		gap: 4px;
-		padding: 48px 24px;
-		border: 1px dashed var(--line);
-		border-radius: 12px;
-		text-align: center;
+	.toggle label {
+		display: flex;
+		gap: 10px;
+		align-items: flex-start;
+		cursor: pointer;
 	}
-	.dropzone p {
-		margin: 0;
+	.toggle input {
+		width: 18px;
+		height: 18px;
+		margin: 2px 0 0;
+		accent-color: var(--fg);
 	}
 	.list {
 		margin: 0;

@@ -71,7 +71,7 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 					totalBytes: sql<number>`coalesce(sum(${photo.originalBytes}), 0)`.mapWith(Number)
 				})
 				.from(photo)
-				.where(owned(photo, photographerId))
+				.where(and(owned(photo, photographerId), eq(photo.uploadStatus, 'ready')))
 				.groupBy(photo.albumId);
 			const byAlbum = new Map(totals.map((t) => [t.albumId, t]));
 			return rows.map((a) => ({
@@ -91,7 +91,7 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 			const [row] = await db
 				.select({ total: sql<number>`coalesce(sum(${photo.originalBytes}), 0)`.mapWith(Number) })
 				.from(photo)
-				.where(owned(photo, photographerId));
+				.where(and(owned(photo, photographerId), eq(photo.uploadStatus, 'ready')));
 			return row.total;
 		},
 
@@ -163,7 +163,8 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 						and(
 							eq(photo.id, values.photoId),
 							eq(photo.albumId, albumId),
-							owned(photo, photographerId)
+							owned(photo, photographerId),
+							eq(photo.uploadStatus, 'ready')
 						)
 					);
 				if (!p) throw new NotFoundError('Photo');

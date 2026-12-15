@@ -31,6 +31,7 @@ test('create, read, rename, fold, delete and restore an album', async ({ request
 		[
 			'coverPhotoId',
 			'createdAt',
+			'keepLocation',
 			'id',
 			'photoCount',
 			'shootDate',
@@ -171,7 +172,14 @@ test('the API document lists the album endpoints', async ({ request }) => {
 			'/api/v1/albums/{id}',
 			'/api/v1/albums/{id}/restore',
 			'/api/v1/albums/{id}/folders',
-			'/api/v1/albums/{id}/folders/{folderId}'
+			'/api/v1/albums/{id}/folders/{folderId}',
+			'/api/v1/albums/{id}/uploads',
+			'/api/v1/albums/{id}/uploads/{photoId}',
+			'/api/v1/albums/{id}/uploads/{photoId}/parts',
+			'/api/v1/albums/{id}/uploads/{photoId}/complete',
+			'/api/v1/albums/{id}/photos',
+			'/api/v1/albums/{id}/photos/delete',
+			'/api/v1/albums/{id}/cover'
 		])
 	);
 	expect(Object.keys(doc.paths['/api/v1/albums/{id}'])).toEqual(

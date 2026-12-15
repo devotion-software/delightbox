@@ -51,6 +51,20 @@ web pages use form actions that call the same data-layer functions.
 - Requests that change something and carry cookies must come from our own pages (Origin
   header), checked in `src/hooks.server.ts`; bearer-token requests are exempt.
 
+## Upload
+
+Browsers (and apps) send photos straight to the private bucket with presigned links; the server
+starts the upload and checks the files before the photo goes live. See `docs/DECISIONS.md`
+(step 8a) for the rules.
+
+- `src/lib/upload/`: the browser side: preparing files (location removal, preview, thumbnail)
+  and the upload queue.
+- `src/lib/jpeg/`: JPEG header reading and location removal, shared by browser and server.
+- `src/lib/server/uploads.ts`: starting, checking and cancelling uploads.
+- `src/lib/server/storage/`: the bucket (presigned links, multipart, deletes).
+- `npm run storage:setup`: CORS and lifecycle rules on the bucket (`npm run dev` runs it with
+  `--create` against SeaweedFS).
+
 ## Email
 
 Every email goes through the `email_outbox` table and a worker started with the server

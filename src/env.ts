@@ -60,6 +60,28 @@ export const variables = defineEnvVars({
 		schema: (v) => nonNegativeInt(v, 3000)
 	},
 
+	// --- Photo storage: Cloudflare R2, or SeaweedFS locally (step 8) ---
+	S3_ENDPOINT: {
+		description: 'S3 API address. R2: https://<account id>.r2.cloudflarestorage.com',
+		schema: z.url()
+	},
+	S3_REGION: {
+		description: 'R2: auto',
+		schema: (v) => v || 'auto'
+	},
+	S3_ACCESS_KEY_ID: {
+		description: 'R2 API token access key, with read and write on the photo bucket.',
+		schema: z.string().min(1)
+	},
+	S3_SECRET_ACCESS_KEY: {
+		description: 'R2 API token secret.',
+		schema: z.string().min(1)
+	},
+	S3_BUCKET_PHOTOS: {
+		description: 'Private bucket for originals, previews and thumbnails.',
+		schema: z.string().min(1)
+	},
+
 	DEBUG_CLIENT_IP: {
 		description: 'Set to 1 to enable GET /api/v1/debug/client-ip (deploy check). Leave off.',
 		schema: (v) => v === '1'
