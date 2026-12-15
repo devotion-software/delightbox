@@ -257,8 +257,8 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - Rate limits per IP: 600 gallery requests in 10 minutes; 30 unknown keys in 10 minutes
   (only misses count as guesses).
 - Gallery responses are `private, no-store` and `noindex`.
-- The gallery page at `/{studio}/{album-slug}-{key}` is plain until step 11 designs it. An old
-  slug redirects (308) to the current address. It loads every photo at once; links are
+- The gallery page at `/{studio}/{album-slug}-{key}` is drawn from the album's design (step 11).
+  An old slug redirects (308) to the current address. It loads every photo at once; links are
   fetched again 10 minutes before expiry, when the tab is shown again after that, and when an
   image fails (at most every 30 seconds).
 - Albums cannot be published from the app until the editor (step 12); tests publish directly.
@@ -288,3 +288,32 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
   delete buttons still work.
 - Not yet tried on real phones: emulated touch passes in tests; check on an iPhone and an
   Android phone (DEPLOY.md, after the first deploy).
+
+## Gallery page design (step 11, 2026-12-15)
+
+- One component, `GalleryView.svelte`, draws a gallery from its design; the editor (step 12)
+  will use it as the live preview.
+- The design reaches the page only as CSS custom properties built from checked values; font
+  names come from our own table. The welcome message is plain text (blank lines make
+  paragraphs). No photographer text reaches CSS or HTML.
+- Fonts are self-hosted from Fontsource (OFL), Latin and Latin Extended only. A page declares
+  just its two fonts and preloads their Latin files; browsers fetch other ranges only if used.
+- Muted text, lines and soft fills are mixed from the text and background colours; muted text
+  stays at 4.5:1 where possible. Button text is white or near-black, whichever contrasts more.
+  `contrastWarnings()` is ready for the editor (text 4.5:1, accent 3:1).
+- Blocks follow the saved order; hidden ones are left out. With a side menu, title, menu and
+  buttons go in a side column (sticky on wide screens, on top on phones). Title on cover puts
+  the title, date and a "View gallery" link over the cover with a dark gradient; without a
+  cover photo the title shows as normal. The buttons block is empty until downloads,
+  favourites and prints ship.
+- The menu jumps to each section and marks the one in view. Photos without a folder are
+  "Photos" in the menu and have no heading.
+- Layouts use stored photo sizes. Even grid: tiles cropped to 4:5 (as the Studio picture).
+  Masonry columns: shortest column first, no cropping. Masonry rows: justified rows near the
+  row height, last row not stretched. Under 600 px wide at most 2 columns (rows at 60% height),
+  under 900 px at most 3. The server guesses phone or computer from the browser's headers so
+  the first paint is laid out for the right width; the browser re-measures.
+- Starting points changed to match the mockups: Editorial puts the title above the cover and
+  has a 480 px cover; Cinematic has a 480 px cover (the mockup's 680 is above the spec's 480
+  limit) and 300 px rows (the mockup's 380 is above the 320 limit).
+- Images use the 800 px thumbnail or the preview, whichever suits the tile size (`srcset`).

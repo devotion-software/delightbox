@@ -168,7 +168,7 @@ test('the gallery page shows the photos by folder and opens each one', async ({
 	const a = await publishedAlbum(page, request);
 	await page.goto(a.path);
 	await expect(page.getByRole('heading', { level: 1, name: 'Ada & Grace' })).toBeVisible();
-	await expect(page.getByText('Saltmarsh Photography')).toBeVisible();
+	await expect(page.getByText('Saltmarsh Photography').first()).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Ceremony' })).toBeVisible();
 	await expect(page.getByRole('heading', { name: 'Empty' })).toHaveCount(0);
 	const buttons = page.getByRole('button', { name: /^Open AG_/ });
@@ -177,7 +177,7 @@ test('the gallery page shows the photos by folder and opens each one', async ({
 	await expect
 		.poll(() =>
 			page
-				.locator('li img')
+				.locator('#photos img')
 				.evaluateAll((imgs) => imgs.every((i) => (i as HTMLImageElement).naturalWidth > 0))
 		)
 		.toBe(true);

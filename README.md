@@ -65,6 +65,12 @@ starts the upload and checks the files before the photo goes live. See `docs/DEC
 - `npm run storage:setup`: CORS and lifecycle rules on the bucket (`npm run dev` runs it with
   `--create` against SeaweedFS).
 
+## Gallery design
+
+`src/lib/design/` holds the design schema, starting points, fonts, colour maths and photo
+layouts; `src/lib/components/gallery/` draws a gallery from a design. See `docs/DECISIONS.md`
+(step 11).
+
 ## Arranging
 
 Photos and folders are dragged with `svelte-dnd-action` (mouse, touch, keyboard).

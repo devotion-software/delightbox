@@ -7,8 +7,8 @@ import { BLOCK_TYPES, parseDesign, type BlockType, type GalleryDesign } from './
 export const STARTING_POINTS = ['editorial', 'studio', 'cinematic'] as const;
 export type StartingPoint = (typeof STARTING_POINTS)[number];
 
-const blocks = (hidden: BlockType[] = []) =>
-	BLOCK_TYPES.map((type) => ({ type, visible: !hidden.includes(type) }));
+const blocks = (hidden: BlockType[] = [], order: readonly BlockType[] = BLOCK_TYPES) =>
+	order.map((type) => ({ type, visible: !hidden.includes(type) }));
 
 const shared = {
 	version: 1,
@@ -33,7 +33,9 @@ const designs: Record<StartingPoint, GalleryDesign> = {
 		grid: 'masonry',
 		masonryDirection: 'columns',
 		titlePosition: 'below-cover',
-		blocks: blocks(),
+		coverHeight: 480,
+		// As in the mockup: title and buttons, then the cover, then the menu and photos.
+		blocks: blocks([], ['title', 'welcome', 'buttons', 'cover', 'menu', 'photos']),
 		showFilenames: false,
 		showCounts: false
 	},
@@ -66,6 +68,8 @@ const designs: Record<StartingPoint, GalleryDesign> = {
 		grid: 'masonry',
 		masonryDirection: 'rows',
 		titlePosition: 'on-cover',
+		coverHeight: 480,
+		photoHeight: 300,
 		blocks: blocks(),
 		showFilenames: false,
 		showCounts: false

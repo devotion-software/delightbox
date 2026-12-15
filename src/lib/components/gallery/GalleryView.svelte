@@ -1,0 +1,437 @@
+<script lang="ts">
+	import { designVars, styleAttr } from '#lib/design/css.ts';
+	import { fontFaces, fontPreloads } from '#lib/design/fonts.ts';
+	import type { BlockType, GalleryDesign } from '#lib/design/schema.ts';
+	import { plural } from '#lib/format.ts';
+	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
+	import PhotoSection from './PhotoSection.svelte';
+	import Viewer from './Viewer.svelte';
+
+	// A client gallery drawn from its design: the blocks in their saved order (hidden ones left
+	// out), a top or side menu, and the photos in the design's layout. The public page uses it;
+	// the editor (step 12) will use it as its live preview.
+
+	type Props = {
+		design: GalleryDesign;
+		gallery: {
+			title: string;
+			shootDate: string | null;
+			studio: { name: string };
+			cover: { previewUrl: string; focalX: number; focalY: number } | null;
+			folders: { id: string; name: string }[];
+		};
+		photos: ClientPhoto[];
+		/** Width to lay photos out for before the browser measures (phones vs computers). */
+		initialWidth: number;
+		onimageerror?: () => void;
+	};
+	let { design, gallery, photos, initialWidth, onimageerror = () => {} }: Props = $props();
+
+	const vars = $derived(styleAttr(designVars(design)));
+	const faces = $derived(fontFaces(design));
+	const justify = $derived(
+		{ left: 'flex-start', center: 'center', right: 'flex-end' }[design.align]
+	);
+
+	const sections = $derived.by(() => {
+		const loose = photos.filter((p) => !p.folderId);
+		return [
+			{ id: 'photos-loose', name: null as string | null, photos: loose },
+			...gallery.folders.map((f) => ({
+				id: `photos-${f.id}`,
+				name: f.name,
+				photos: photos.filter((p) => p.folderId === f.id)
+			}))
+		].filter((s) => s.photos.length > 0);
+	});
+	const named = $derived(sections.filter((s) => s.name !== null));
+
+	const visible = (type: BlockType) => design.blocks.some((b) => b.type === type && b.visible);
+	const side = $derived(design.menu === 'side');
+	const cover = $derived(visible('cover') ? gallery.cover : null);
+	const titleOnCover = $derived(!!cover && design.titlePosition === 'on-cover' && visible('title'));
+	// In a side layout the title, menu and buttons move to the side column.
+	const SIDE: BlockType[] = ['title', 'menu', 'buttons'];
+	const order = $derived(design.blocks.filter((b) => b.visible).map((b) => b.type));
+	const mainBlocks = $derived(
+		order.filter((t) => !(side && SIDE.includes(t)) && !(t === 'title' && titleOnCover))
+	);
+	const sideBlocks = $derived(side ? order.filter((t) => SIDE.includes(t)) : []);
+	// The studio name sits on the cover when the title does and the cover comes first.
+	const studioOnCover = $derived(titleOnCover && !side && mainBlocks[0] === 'cover');
+
+	const date = $derived(
+		design.showDate && gallery.shootDate
+			? new Date(`${gallery.shootDate}T00:00:00Z`).toLocaleDateString('en-GB', {
+					day: 'numeric',
+					month: 'long',
+					year: 'numeric',
+					timeZone: 'UTC'
+				})
+			: null
+	);
+
+	// Measured width of the photo area, for the layouts.
+	let measured = $state<number>();
+	const width = $derived(measured || initialWidth);
+
+	// The menu marks the section in view.
+	let current = $state<string | null>(null);
+	let root = $state<HTMLElement>();
+	$effect(() => {
+		if (!root || named.length === 0) return;
+		const seen: Record<string, boolean> = {};
+		const observer = new IntersectionObserver(
+			(entries) => {
+				for (const e of entries) seen[e.target.id] = e.isIntersecting;
+				const inView = sections.find((s) => seen[s.id])?.id;
+				// Above the first section (back at the top), the first one is current.
+				const first = root?.querySelector(`#${CSS.escape(sections[0].id)}`);
+				const above = first ? first.getBoundingClientRect().top > innerHeight * 0.2 : false;
+				current = inView ?? (above ? sections[0].id : current);
+			},
+			{ rootMargin: '-20% 0px -60% 0px' }
+		);
+		for (const s of sections) {
+			const el = root.querySelector(`#${CSS.escape(s.id)}`);
+			if (el) observer.observe(el);
+		}
+		return () => observer.disconnect();
+	});
+
+	let viewer = $state<{ open: (photo: ClientPhoto) => void }>();
+</script>
+
+<svelte:head>
+	{#each fontPreloads(design) as href (href)}
+		<link rel="preload" as="font" type="font/woff2" {href} crossorigin="anonymous" />
+	{/each}
+	<!-- Our own @font-face rules for the design's fonts: no photographer text in here. -->
+	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
+	{@html `<style>${faces}</style>`}
+</svelte:head>
+
+{#snippet title(onCover: boolean)}
+	<div class="title" class:on-cover={onCover}>
+		{#if date && !side}<p class="date">{date}</p>{/if}
+		<h1>{gallery.title}</h1>
+		{#if side && (date || design.showCounts)}
+			<p class="meta">
+				{[date, design.showCounts ? plural(photos.length, 'photo') : null]
+					.filter(Boolean)
+					.join(' · ')}
+			</p>
+		{/if}
+		{#if onCover && photos.length}<a class="view" href="#photos">View gallery</a>{/if}
+	</div>
+{/snippet}
+
+{#snippet menu()}
+	{#if named.length}
+		<nav class="menu" aria-label="Sections">
+			<ul>
+				{#each sections as s (s.id)}
+					<li>
+						<a href="#{s.id}" aria-current={current === s.id ? 'true' : undefined}>
+							<span>{s.name ?? 'Photos'}</span>
+							{#if design.showCounts}<span class="count">{s.photos.length}</span>{/if}
+						</a>
+					</li>
+				{/each}
+			</ul>
+		</nav>
+	{/if}
+{/snippet}
+
+{#snippet block(type: BlockType)}
+	{#if type === 'cover' && cover}
+		<div class="cover" class:full={titleOnCover && !side}>
+			<img
+				src={cover.previewUrl}
+				alt=""
+				style:object-position="{cover.focalX}% {cover.focalY}%"
+				fetchpriority="high"
+			/>
+			{#if titleOnCover}
+				<div class="cover-text">
+					{#if studioOnCover}<p class="studio">{gallery.studio.name}</p>{/if}
+					{@render title(true)}
+				</div>
+			{/if}
+		</div>
+	{:else if type === 'title'}
+		{@render title(false)}
+	{:else if type === 'welcome' && design.welcomeMessage.trim()}
+		<div class="welcome">
+			{#each design.welcomeMessage.trim().split(/\n\s*\n/) as para, i (i)}<p>{para}</p>{/each}
+		</div>
+	{:else if type === 'menu'}
+		{@render menu()}
+	{:else if type === 'photos'}
+		<div class="photos" id="photos" bind:clientWidth={measured}>
+			{#if photos.length === 0}<p class="empty">There are no photos in this gallery yet.</p>{/if}
+			{#each sections as s (s.id)}
+				<section id={s.id} aria-label={s.name ?? 'Photos'}>
+					{#if s.name}<h2>{s.name}</h2>{/if}
+					<PhotoSection
+						photos={s.photos}
+						{design}
+						{width}
+						onopen={(p: ClientPhoto) => viewer?.open(p)}
+						{onimageerror}
+					/>
+				</section>
+			{/each}
+		</div>
+	{/if}
+	<!-- Buttons: download, favourites and prints arrive with those features (Phase 2 and 5). -->
+{/snippet}
+
+<div class="gallery" class:side style={vars} style:--g-justify={justify} bind:this={root}>
+	{#if side}
+		<aside>
+			<p class="studio">{gallery.studio.name}</p>
+			{#each sideBlocks as type (type)}{@render block(type)}{/each}
+		</aside>
+		<main>
+			{#each mainBlocks as type (type)}{@render block(type)}{/each}
+		</main>
+	{:else}
+		{#if !studioOnCover}
+			<header><p class="studio">{gallery.studio.name}</p></header>
+		{/if}
+		<main>
+			{#each mainBlocks as type (type)}{@render block(type)}{/each}
+		</main>
+	{/if}
+	<footer>Photography by {gallery.studio.name}</footer>
+</div>
+
+<Viewer bind:this={viewer} {photos} {onimageerror} />
+
+<style>
+	.gallery {
+		min-height: 100vh;
+		background: var(--g-bg);
+		color: var(--g-fg);
+		font-family: var(--g-body);
+		font-size: 15px;
+		line-height: 1.5;
+		text-align: var(--g-align);
+	}
+	header {
+		padding: 16px clamp(16px, 4vw, 40px);
+		border-bottom: 1px solid var(--g-line);
+	}
+	.studio {
+		margin: 0;
+		font-size: 12px;
+		font-weight: 600;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+	}
+	main {
+		display: flex;
+		flex-direction: column;
+		gap: clamp(24px, 4vw, 40px);
+		max-width: 1280px;
+		margin: 0 auto;
+		padding: clamp(24px, 5vw, 56px) clamp(12px, 3vw, 24px) 0;
+	}
+	.title h1 {
+		margin: 0;
+		font-family: var(--g-heading);
+		font-size: clamp(24px, 9vw, var(--g-title));
+		font-weight: 400;
+		line-height: 1.1;
+		overflow-wrap: anywhere;
+	}
+	.date {
+		margin: 0 0 12px;
+		color: var(--g-muted);
+		font-size: 12px;
+		letter-spacing: 0.16em;
+		text-transform: uppercase;
+	}
+	.meta {
+		margin: 8px 0 0;
+		color: var(--g-muted);
+	}
+	.welcome {
+		max-width: 640px;
+		align-self: var(--g-justify);
+		white-space: pre-line;
+	}
+	.welcome p {
+		margin: 0 0 1em;
+	}
+
+	/* Cover */
+	.cover {
+		position: relative;
+		height: min(var(--g-cover), 70svh);
+		overflow: hidden;
+		border-radius: var(--g-radius);
+		background: var(--g-soft);
+	}
+	.cover img {
+		display: block;
+		width: 100%;
+		height: 100%;
+		object-fit: cover;
+	}
+	/* With the title on it, the cover spans the page edge to edge, as the first thing seen. */
+	main:has(> .cover.full:first-child) {
+		padding-top: 0;
+	}
+	.cover.full {
+		width: 100vw;
+		margin-left: calc(50% - 50vw);
+		border-radius: 0;
+	}
+	.cover-text {
+		position: absolute;
+		inset: 0;
+		display: flex;
+		flex-direction: column;
+		justify-content: space-between;
+		padding: clamp(20px, 4vw, 40px);
+		background: linear-gradient(to top, rgb(0 0 0 / 0.55), rgb(0 0 0 / 0) 60%);
+		color: #fff;
+	}
+	.cover-text .studio {
+		color: #fff;
+	}
+	.title.on-cover {
+		margin-top: auto;
+	}
+	.title.on-cover .date {
+		color: #fff;
+		opacity: 0.9;
+	}
+	.view {
+		display: inline-flex;
+		align-items: center;
+		height: 44px;
+		margin-top: 20px;
+		padding: 0 24px;
+		border-radius: 22px;
+		background: #fff;
+		color: #111;
+		font-weight: 600;
+		text-decoration: none;
+	}
+	.view:focus-visible {
+		outline: 3px solid #fff;
+		outline-offset: 3px;
+	}
+
+	/* Menu */
+	.menu ul {
+		display: flex;
+		flex-wrap: wrap;
+		justify-content: var(--g-justify);
+		gap: 4px 8px;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.menu a {
+		display: flex;
+		gap: 12px;
+		align-items: center;
+		justify-content: space-between;
+		min-height: 44px;
+		padding: 0 14px;
+		border-bottom: 1px solid transparent;
+		color: var(--g-muted);
+		text-decoration: none;
+	}
+	.menu a[aria-current='true'] {
+		border-bottom-color: var(--g-fg);
+		color: var(--g-fg);
+	}
+	.menu a:focus-visible {
+		outline: 3px solid var(--g-fg);
+		outline-offset: 2px;
+	}
+	.count {
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* Photos */
+	.photos {
+		display: flex;
+		flex-direction: column;
+		gap: clamp(32px, 5vw, 56px);
+		text-align: start;
+	}
+	section {
+		scroll-margin-top: 16px;
+	}
+	h2 {
+		margin: 0 0 16px;
+		font-family: var(--g-heading);
+		font-size: clamp(20px, 4vw, 28px);
+		font-weight: 400;
+		text-align: var(--g-align);
+	}
+	.empty {
+		color: var(--g-muted);
+		text-align: var(--g-align);
+	}
+	footer {
+		padding: 48px 24px;
+		color: var(--g-muted);
+		text-align: center;
+	}
+
+	/* Side layout: a column for the title, menu and buttons beside the photos. */
+	.side {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+	}
+	.side aside {
+		display: flex;
+		flex: 1 1 260px;
+		flex-direction: column;
+		gap: 32px;
+		box-sizing: border-box;
+		padding: 32px clamp(16px, 3vw, 32px);
+	}
+	.side main {
+		flex: 999 1 560px;
+		min-width: 0;
+		margin: 0;
+		padding: 24px clamp(12px, 2vw, 24px) 0;
+	}
+	.side .menu ul {
+		flex-direction: column;
+		flex-wrap: nowrap;
+	}
+	.side .menu a {
+		border: 0;
+		border-radius: min(var(--g-radius), 8px);
+	}
+	.side .menu a[aria-current='true'] {
+		background: var(--g-soft);
+	}
+	.side footer {
+		flex-basis: 100%;
+	}
+	@media (min-width: 900px) {
+		.side aside {
+			position: sticky;
+			top: 0;
+			max-height: 100vh;
+			overflow-y: auto;
+			border-right: 1px solid var(--g-line);
+		}
+	}
+	@media (max-width: 899px) {
+		.side aside {
+			border-bottom: 1px solid var(--g-line);
+		}
+	}
+</style>

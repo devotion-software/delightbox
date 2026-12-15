@@ -1,0 +1,90 @@
+<script lang="ts">
+	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
+
+	// The full-screen viewer, in the gallery's colours. Arrow keys step; Escape closes.
+
+	type Props = { photos: ClientPhoto[]; onimageerror: () => void };
+	let { photos, onimageerror }: Props = $props();
+
+	let index = $state<number | null>(null);
+	let dialog = $state<HTMLDialogElement>();
+	const current = $derived(index === null ? null : (photos[index] ?? null));
+
+	export function open(photo: ClientPhoto) {
+		index = photos.indexOf(photo);
+		dialog?.showModal();
+	}
+	function step(by: number) {
+		if (index === null) return;
+		index = (index + by + photos.length) % photos.length;
+	}
+	function onkeydown(event: KeyboardEvent) {
+		if (event.key === 'ArrowRight') step(1);
+		if (event.key === 'ArrowLeft') step(-1);
+	}
+</script>
+
+<dialog
+	bind:this={dialog}
+	class="viewer"
+	aria-label={current?.filename ?? 'Photo'}
+	closedby="any"
+	onclose={() => (index = null)}
+	{onkeydown}
+>
+	{#if current}
+		<img src={current.previewUrl} alt={current.filename} onerror={onimageerror} />
+		<div class="controls">
+			<button type="button" onclick={() => step(-1)}>Previous</button>
+			<span>{(index ?? 0) + 1} of {photos.length}</span>
+			<button type="button" onclick={() => step(1)}>Next</button>
+			<button type="button" onclick={() => dialog?.close()}>Close</button>
+		</div>
+	{/if}
+</dialog>
+
+<style>
+	.viewer {
+		width: 100vw;
+		max-width: none;
+		height: 100dvh;
+		max-height: none;
+		margin: 0;
+		padding: 0;
+		border: 0;
+		background: var(--g-bg);
+		color: var(--g-fg);
+		font-family: var(--g-body);
+	}
+	.viewer::backdrop {
+		background: var(--g-bg);
+	}
+	img {
+		display: block;
+		width: 100%;
+		height: calc(100dvh - 72px);
+		object-fit: contain;
+	}
+	.controls {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px 16px;
+		align-items: center;
+		justify-content: center;
+		min-height: 72px;
+	}
+	button {
+		min-height: 44px;
+		padding: 0 18px;
+		border: 1px solid var(--g-line);
+		border-radius: 999px;
+		background: transparent;
+		color: var(--g-fg);
+		font: inherit;
+		cursor: pointer;
+	}
+	button:focus-visible {
+		outline: 3px solid var(--g-fg);
+		outline-offset: 2px;
+	}
+</style>
