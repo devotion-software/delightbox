@@ -561,3 +561,51 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
   location.
 - The owner can download through their own gallery too (they pass the access check), but the
   album page has no download button.
+
+## Album zips (step 18)
+
+Owner-approved choices: our own zip writer, so downloads can resume; 2 zips at once per IP, 6
+per container, 30 zip requests an hour per IP; one Download button with a list of choices.
+
+- When downloads are free, the gallery's buttons block shows **Download**. It opens a list of
+  zips: All photos, each folder that has photos, and Your favourites (once the visitor has
+  some), each with its photo count and size. An album with nothing but the whole-album zip
+  shows **Download all**, a plain link. No button when downloads are off.
+- `GET /galleries/{key}/zip` gives the whole album; `?folder={id}` gives one folder and
+  `?favourites` the visitor's favourites. It runs the gallery's access check, then the same
+  download check as single downloads. Refusals: 403 `downloads_off` (or `favourites_off`),
+  401 `locked`, 404 for another album's folder, and 404 `no_photos` when there is nothing to
+  zip. `HEAD` gives the size without the zip.
+- **Inside the zip**, the whole album has loose photos at the top and each folder as a folder.
+  Folder and favourites zips are flat. Names are the photos' own names, cleaned as for single
+  downloads. A name used twice in one folder becomes "name (2).jpg", ignoring case (Windows
+  and Macs do). Dates are the date taken, or else the upload date. The zip's own name follows
+  the album: `rosa-and-theo.zip`, `rosa-and-theo-ceremony.zip`, `rosa-and-theo-favourites.zip`.
+- **The writer** is `zip.ts`, about 300 lines. Files are stored, not compressed, because
+  JPEGs don't shrink. It writes ZIP64 records only past 4 GiB or 65,535 photos; single files
+  are at most 200 MB. It is checked against an independent reader (`yauzl`, test-only), and
+  was also checked by hand with `unzip -t` and Python's `zipfile`.
+- **Streaming:** zips go through the app (Phase 2 answers), one original at a time from
+  storage. Reading storage waits for the client, so memory stays small at any size. When the
+  client goes away, storage reads stop. If an original is missing or the wrong size, the
+  download stops short (the browser shows it failed); the app never sends a broken zip.
+- **Resuming:** a zip's bytes depend only on its list of photos, so its exact size is known
+  up front. Once every photo has a checksum, the response has `Accept-Ranges: bytes` and a
+  strong ETag. A browser that lost its connection asks for the rest (Range with If-Range) and
+  gets exactly that, read from the middle of the right original. A changed album (another
+  ETag) gets the whole zip again.
+- **Checksums:** `photo.crc32` (added in this release; nothing removed) is filled by the
+  `checksum-originals` task every minute. It reads each new original once from storage; R2
+  doesn't charge for reads from the app. The same task fills in photos uploaded before this
+  release. Until a photo has its checksum, zips that include it work it out while streaming
+  (a zip "data descriptor") and send `Accept-Ranges: none`: they download fine, but can't
+  resume.
+- **Limits:** 30 zip requests an hour per IP; resumes count. At most 2 zips stream at once
+  per IP and 6 per container, counted in memory; a deploy's two containers briefly allow
+  twice that. Over the limit is a 429 with `Retry-After: 60`.
+- **Watermarks:** a watermarked album with free downloads gives clean originals in zips too
+  (Phase 2 answers). Paid downloads (Phase 4) will be refused here until then.
+- Phase 2's acceptance check: `e2e/zips.e2e.ts` puts a 500-photo album in place, downloads it
+  through the gallery's Download button and checks every entry's name, size and checksum. It
+  also waits for the checksum task, then cuts a download off part-way and resumes it to the
+  same bytes.

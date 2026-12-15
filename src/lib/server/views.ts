@@ -98,7 +98,7 @@ export function pendingUploadView({ photo, upload }: PendingRow) {
  * copies photo-links.ts allows clients.
  */
 export function clientPhotoView(
-	p: Pick<PhotoRow, 'id' | 'folderId' | 'filename' | 'width' | 'height'>,
+	p: Pick<PhotoRow, 'id' | 'folderId' | 'filename' | 'width' | 'height' | 'originalBytes'>,
 	links: { thumbUrl: string; previewUrl: string }
 ) {
 	return {
@@ -107,6 +107,8 @@ export function clientPhotoView(
 		filename: p.filename,
 		width: p.width,
 		height: p.height,
+		/** The original's size, shown beside zip downloads (step 18). */
+		bytes: p.originalBytes,
 		thumbUrl: links.thumbUrl,
 		previewUrl: links.previewUrl
 	};

@@ -39,6 +39,7 @@ export async function previewData(data: PhotographerData, albumId: string) {
 			filename: p.filename,
 			width: p.width,
 			height: p.height,
+			bytes: p.originalBytes,
 			thumbUrl: p.thumbUrl,
 			previewUrl: p.previewUrl
 		}))

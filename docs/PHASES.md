@@ -20,11 +20,14 @@ deploy, two real shoots, and real phones.
 
 ## 2. Delivery (weeks 9-10)
 
-- [ ] Downloads, streamed zips, download control
+- [x] Downloads, streamed zips, download control
 - [x] Favourites and file-list export
 - [ ] Custom watermarks, album expiry
 
 **Done when:** a 500-photo album downloads cleanly.
+
+Checked in tests with 500 photos (step 18, `e2e/zips.e2e.ts`). Still to check after the
+deploy: a large album on R2, on a phone and on a slow connection.
 
 ## 3. Billing (weeks 11-12)
 

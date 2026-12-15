@@ -160,6 +160,36 @@ export function housekeepingFunctions(ctx: Context) {
 			}
 		},
 
+		checksums: {
+			/** Ready photos whose original has no checksum yet (album zips, step 18). */
+			due(limit: number, skip: string[] = []) {
+				return db
+					.select({
+						id: photo.id,
+						originalKey: photo.originalKey,
+						originalBytes: photo.originalBytes
+					})
+					.from(photo)
+					.where(
+						and(
+							isNull(photo.crc32),
+							eq(photo.uploadStatus, 'ready'),
+							skip.length ? notInArray(photo.id, skip) : undefined
+						)
+					)
+					.orderBy(asc(photo.createdAt), asc(photo.id))
+					.limit(limit);
+			},
+
+			/** Records an original's checksum. Never changes one already recorded. */
+			async save(photoId: string, crc32: number) {
+				await db
+					.update(photo)
+					.set({ crc32 })
+					.where(and(eq(photo.id, photoId), isNull(photo.crc32)));
+			}
+		},
+
 		tasks: {
 			/** Adds a task the first time it is seen; leaves an existing one alone. */
 			async ensure(name: string, firstRunAt: Date) {

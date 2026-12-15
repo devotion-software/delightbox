@@ -14,7 +14,8 @@ describe('limits', () => {
 			'photoDownload',
 			'signinCodeGuess',
 			'signinCodeRequest',
-			'signupInviteGuess'
+			'signupInviteGuess',
+			'zipDownload'
 		]);
 		for (const rules of Object.values(LIMITS)) {
 			for (const r of rules) {

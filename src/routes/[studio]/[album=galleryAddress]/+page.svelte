@@ -28,6 +28,15 @@
 					})
 			: null;
 
+	const zipHref =
+		gallery?.options.downloads === 'free'
+			? ({ folderId, favourites }: { folderId?: string; favourites?: boolean }) => {
+					const base = resolve('/api/v1/galleries/[key]/zip', { key: gallery.key });
+					if (folderId) return `${base}?folder=${folderId}`;
+					return favourites ? `${base}?favourites` : base;
+				}
+			: null;
+
 	$effect(() => store?.start());
 
 	// Photo area width before measuring: a phone, or a computer with or without a side column.
@@ -161,6 +170,7 @@
 		onimageerror={() => store.imageFailed()}
 		{favourites}
 		{downloadHref}
+		{zipHref}
 	/>
 {/if}
 

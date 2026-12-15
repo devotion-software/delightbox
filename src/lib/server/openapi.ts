@@ -208,6 +208,7 @@ const SCHEMAS = {
 			filename: { type: 'string' },
 			width: { type: 'integer' },
 			height: { type: 'integer' },
+			bytes: { type: 'integer', description: "The original's size in bytes" },
 			thumbUrl: { type: 'string', description: '800 px; valid until linksExpireAt' },
 			previewUrl: { type: 'string', description: '2560 px; valid until linksExpireAt' }
 		}
@@ -1176,6 +1177,67 @@ const DOWNLOAD_PATHS = {
 	}
 };
 
+const zipResponses = {
+	200: {
+		description:
+			'The zip (application/zip), streamed. Accept-Ranges: bytes with an ETag once every photo has a checksum (shortly after upload); until then Accept-Ranges: none and it can only be sent whole',
+		content: { 'application/zip': { schema: { type: 'string', format: 'binary' } } }
+	},
+	206: { description: 'Part of the zip (Range, with If-Range set to the ETag), to resume' },
+	400: error('invalid_input: folder is not an ID, or both folder and favourites were given'),
+	403: error('downloads_off, or favourites_off for ?favourites'),
+	416: error('The range starts past the end of the zip'),
+	...galleryErrors,
+	404: error(
+		'not_found (no such gallery, or the folder is not in this album), or no_photos (nothing to zip, such as no favourites yet)'
+	),
+	429: error(
+		'too_many_requests: 30 an hour per IP (resumes count), or 2 zips already streaming to this IP'
+	)
+};
+const zipParams = [
+	keyParam,
+	{
+		name: 'folder',
+		in: 'query',
+		required: false,
+		schema: { type: 'string', pattern: '^[0-9a-z]{25}$' },
+		description: 'Only this folder, its photos at the top of the zip'
+	},
+	{
+		name: 'favourites',
+		in: 'query',
+		required: false,
+		allowEmptyValue: true,
+		schema: { type: 'string' },
+		description: "Only the visitor's favourites (present with any value)"
+	}
+];
+
+/** Album zips (step 18). */
+const ZIP_PATHS = {
+	'/api/v1/galleries/{key}/zip': {
+		parameters: zipParams,
+		get: {
+			tags: ['Client galleries'],
+			summary:
+				'Download originals as one zip when the album allows free downloads: the whole album (folders as folders), one folder, or the favourites. Files are stored uncompressed under their own names; duplicates become "name (2).jpg".',
+			security: [],
+			parameters: [
+				{ name: 'Range', in: 'header', required: false, schema: { type: 'string' } },
+				{ name: 'If-Range', in: 'header', required: false, schema: { type: 'string' } }
+			],
+			responses: zipResponses
+		},
+		head: {
+			tags: ['Client galleries'],
+			summary: 'The same headers as GET (size, ETag, ranges), without the zip.',
+			security: [],
+			responses: { 200: { description: 'Headers only' }, ...galleryErrors }
+		}
+	}
+};
+
 const unlockErrors = {
 	401: error('wrong_answer: wrong PIN, password or code (all look the same)'),
 	404: error('not_found: no such key, or the album is a draft, deleted or expired'),
@@ -1489,6 +1551,7 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			...GALLERY_PATHS,
 			...UNLOCK_PATHS,
 			...DOWNLOAD_PATHS,
+			...ZIP_PATHS,
 			...FAVOURITE_PATHS,
 			...CLIENT_FAVOURITE_PATHS,
 			...authPaths

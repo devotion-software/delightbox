@@ -41,6 +41,11 @@ export const LIMITS = {
 	favouriteListStart: [{ dimension: 'ip', limit: 10, windowMs: HOUR }],
 	/** Client downloads one original (step 17). Generous for a whole wedding, one by one. */
 	photoDownload: [{ dimension: 'ip', limit: 300, windowMs: HOUR }],
+	/**
+	 * Client asks for an album zip, or resumes one (step 18). Zips at once are limited too, in
+	 * memory (album-zips.ts).
+	 */
+	zipDownload: [{ dimension: 'ip', limit: 30, windowMs: HOUR }],
 	/** Invited client asks for an emailed code. */
 	inviteCodeRequest: [
 		{ dimension: 'email', limit: 5, windowMs: HOUR },

@@ -190,11 +190,19 @@ downloads, open a photo and press Download. The file must save under the photo's
 Coolify and redeploy: downloads then pass through the app, which always names them, at the
 cost of the server's bandwidth.
 
+After the first deploy, check album zips (step 18) through Cloudflare. Use an album of a few
+hundred photos with free downloads, and wait a few minutes after upload for the checksums.
+Press Download, then All photos, and turn Wi-Fi off part-way. Turn it back on and resume the
+download in the browser: it should carry on, not start again. `curl -sI` on the zip address
+should show `accept-ranges: bytes` and an `etag`. If Cloudflare drops them, add a Cache Rule
+that bypasses the cache for `/api/v1/galleries/*/zip`. Also open the zip on a phone: iPhone
+saves it to Files, Android to Downloads.
+
 ### 3.4.1 Background tasks
 
 Each app container runs the housekeeping tasks (deleting files, purging albums deleted over
-30 days ago, cancelling uploads abandoned for a day, the nightly backup of originals, removing
-expired records). A lock in the `scheduled_task` table means each runs in one container at a
+30 days ago, cancelling uploads abandoned for a day, the nightly backup of originals,
+checksumming new originals for album zips, removing expired records). A lock in the `scheduled_task` table means each runs in one container at a
 time. To see their last runs (Coolify → database → terminal, or any SQL client):
 
 ```sql

@@ -278,12 +278,16 @@ export const photo = mysqlTable(
 		uploadStatus: mysqlEnum('upload_status', ['pending', 'ready']).notNull().default('pending'),
 		// When the original was copied to the backup bucket (step 8b). Null: not yet.
 		backedUpAt: utc('backed_up_at'),
+		// The original's CRC-32, for album zips that can resume (step 18). Filled in by a
+		// background task after upload. Null: not yet.
+		crc32: int('crc32', { unsigned: true }),
 		...timestamps
 	},
 	(t) => [
 		index('photo_album_position').on(t.albumId, t.position),
 		index('photo_photographer').on(t.photographerId),
 		index('photo_backup_due').on(t.backedUpAt, t.uploadStatus),
+		index('photo_checksum_due').on(t.crc32, t.uploadStatus),
 		foreignKey({
 			name: 'photo_album_fk',
 			columns: [t.albumId, t.photographerId],

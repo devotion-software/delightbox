@@ -7,6 +7,7 @@ const photo = (id: string, v: string): ClientPhoto => ({
 	filename: `${id}.jpg`,
 	width: 3,
 	height: 2,
+	bytes: 1000,
 	thumbUrl: `https://s/${id}/thumb?v=${v}`,
 	previewUrl: `https://s/${id}/preview?v=${v}`
 });

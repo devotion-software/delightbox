@@ -1,4 +1,5 @@
-import { eq, inArray, like } from 'drizzle-orm';
+import { and, eq, inArray, isNull, like, ne } from 'drizzle-orm';
+import { crc32 } from 'node:zlib';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { deletionBackoffMs } from '../data/housekeeping.ts';
 import { album, photo, photoUpload, scheduledTask, storageDeletion } from '../data/schema.ts';
@@ -20,6 +21,8 @@ beforeEach(async () => {
 	await env.db.delete(scheduledTask);
 });
 
+const ZEROS = new Uint8Array(1024 * 1024);
+
 /** Storage that records what it was asked to do, and fails on request. */
 function fakeStorage() {
 	const s = {
@@ -30,6 +33,28 @@ function fakeStorage() {
 		/** Backup copies of these keys fail; a number gives the copy a wrong size. */
 		badCopies: new Map<string, 'error' | number>(),
 		sizes: new Map<string, number>(),
+		/** Originals read for checksums; these keys are missing, or this many bytes short. */
+		read: [] as string[],
+		missing: new Set<string>(),
+		short: new Map<string, number>(),
+		/** Every original reads as zeros of its recorded size. */
+		async readFrom(key: string) {
+			if (s.missing.has(key)) return null;
+			s.read.push(key);
+			const [row] = await env.db
+				.select({ bytes: photo.originalBytes })
+				.from(photo)
+				.where(eq(photo.originalKey, key));
+			let left = (row?.bytes ?? 0) - (s.short.get(key) ?? 0);
+			return new ReadableStream<Uint8Array>({
+				pull(controller) {
+					if (left <= 0) return controller.close();
+					const n = Math.min(left, ZEROS.length);
+					controller.enqueue(ZEROS.subarray(0, n));
+					left -= n;
+				}
+			});
+		},
 		remove(keys: string[]) {
 			if (s.failRemove) return Promise.reject(new Error('storage is down'));
 			s.removed.push(...keys);
@@ -309,6 +334,53 @@ describe('backups', () => {
 		expect(storage.copied.filter((k) => k.startsWith(`${p.id}/`)).sort()).toEqual(
 			[broken, wrongSize].sort()
 		);
+	});
+});
+
+describe('checksums', () => {
+	it("records each ready original's checksum once, and retries failures the next run", async () => {
+		const p = await makeAccount(env, 'Checksums');
+		// Photos other tests left behind are not this test's business.
+		await env.db
+			.update(photo)
+			.set({ crc32: 0 })
+			.where(and(ne(photo.photographerId, p.id), isNull(photo.crc32)));
+		const storage = fakeStorage();
+		const tasks = createTasks({ data: env.data, storage, log: () => undefined });
+		const keyOf = async (id: string) =>
+			(await env.db.select({ k: photo.originalKey }).from(photo).where(eq(photo.id, id)))[0].k;
+		const [gone, short] = await Promise.all([keyOf(p.photoIds[0]), keyOf(p.photoIds[1])]);
+		storage.missing.add(gone);
+		storage.short.set(short, 10);
+
+		expect(await tasks.checksumOriginals()).toBe('checksummed 2 originals, 2 failed');
+		const crcs = async () =>
+			new Map(
+				(
+					await env.db
+						.select({ id: photo.id, crc: photo.crc32 })
+						.from(photo)
+						.where(eq(photo.photographerId, p.id))
+				).map((r) => [r.id, r.crc])
+			);
+		const zeros = crc32(new Uint8Array(20_000_000));
+		let now = await crcs();
+		expect(now.get(p.photoIds[2])).toBe(zeros);
+		expect(now.get(p.photoIds[3])).toBe(zeros);
+		expect(now.get(p.photoIds[0])).toBeNull();
+		expect(now.get(p.photoIds[1])).toBeNull();
+		// The unfinished upload is not read.
+		expect(now.get(p.pendingPhotoId)).toBeNull();
+		expect(storage.read.some((k) => k.includes(p.pendingPhotoId))).toBe(false);
+
+		storage.missing.clear();
+		storage.short.clear();
+		storage.read = [];
+		expect(await tasks.checksumOriginals()).toBe('checksummed 2 originals');
+		expect(storage.read.sort()).toEqual([gone, short].sort());
+		now = await crcs();
+		expect(now.get(p.photoIds[0])).toBe(zeros);
+		expect(now.get(p.photoIds[1])).toBe(zeros);
 	});
 });
 

@@ -35,6 +35,13 @@ const scheduler = createScheduler({
 			run: () => tasks.removeExpiredRecords()
 		},
 		{
+			// Every minute, so a new album's zips can resume soon after its upload.
+			name: 'checksum-originals',
+			schedule: { everyMinutes: 1 },
+			maxMinutes: 10,
+			run: (timeLeft) => tasks.checksumOriginals(timeLeft)
+		},
+		{
 			name: 'back-up-originals',
 			schedule: { dailyAtUtcHour: 2 },
 			maxMinutes: 120,

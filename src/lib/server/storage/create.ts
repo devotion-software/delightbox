@@ -200,6 +200,23 @@ export function createStorage(config: StorageConfig) {
 			}
 		},
 
+		/**
+		 * A stored file from byte `start` to its end, as a stream (album zips read files one
+		 * after another, and resume part-way through one). null if it is not there.
+		 */
+		async readFrom(key: string, start = 0) {
+			try {
+				const res = await client.send(
+					new GetObjectCommand({ Bucket, Key: key, Range: start ? `bytes=${start}-` : undefined })
+				);
+				if (!res.Body) return null;
+				return res.Body.transformToWebStream() as ReadableStream<Uint8Array>;
+			} catch (error) {
+				if ((error as { name?: string }).name === 'NoSuchKey') return null;
+				throw error;
+			}
+		},
+
 		/** Size and type of a stored file, or null if it is not there. */
 		describe: (key: string) => head(Bucket, key),
 

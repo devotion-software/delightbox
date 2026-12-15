@@ -8,6 +8,8 @@ export type ClientPhoto = {
 	filename: string;
 	width: number;
 	height: number;
+	/** The original's size. */
+	bytes: number;
 	thumbUrl: string;
 	previewUrl: string;
 };

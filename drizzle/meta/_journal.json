@@ -64,6 +64,13 @@
       "when": 1797357851774,
       "tag": "0008_favourites",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "5",
+      "when": 1797373215909,
+      "tag": "0009_photo_checksums",
+      "breakpoints": true
     }
   ]
 }

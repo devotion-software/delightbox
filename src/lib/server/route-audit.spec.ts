@@ -67,6 +67,7 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	'api/v1/galleries/[key]/+server.ts': { kind: 'client' },
 	'api/v1/galleries/[key]/photos/+server.ts': { kind: 'client' },
 	'api/v1/galleries/[key]/photos/[photoId]/download/+server.ts': { kind: 'client' },
+	'api/v1/galleries/[key]/zip/+server.ts': { kind: 'client' },
 	'api/v1/galleries/[key]/unlock/+server.ts': { kind: 'client' },
 	'api/v1/galleries/[key]/code/+server.ts': { kind: 'client' },
 	'api/v1/galleries/[key]/code/verify/+server.ts': { kind: 'client' },

@@ -78,7 +78,8 @@ page and the public logo route `src/routes/brand`) and emailing gallery links
 checks (`e2e/phase1.e2e.ts`, `src/lib/server/route-audit.spec.ts`) are step 15. Favourites
 (`favourites.ts`, `favourite-lists.ts`, `data/favourites.ts`, `src/lib/gallery/favourites.svelte.ts`)
 are step 16, the start of Phase 2. Single downloads (`downloads.ts`, `download-name.ts`) are
-step 17.
+step 17. Album zips (`zip.ts`, `zip-entries.ts`, `album-zips.ts`, and the `checksum-originals`
+task in `jobs/tasks.ts`) are step 18.
 
 ## Arranging
 

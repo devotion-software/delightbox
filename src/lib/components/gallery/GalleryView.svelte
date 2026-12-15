@@ -2,9 +2,10 @@
 	import { designVars, styleAttr } from '#lib/design/css.ts';
 	import { fontFaces, fontPreloads, type UploadedFonts } from '#lib/design/fonts.ts';
 	import type { BlockType, GalleryDesign } from '#lib/design/schema.ts';
-	import { plural } from '#lib/format.ts';
+	import { formatBytes, plural } from '#lib/format.ts';
 	import type { Favourites } from '#lib/gallery/favourites.svelte.ts';
 	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
+	import DownloadDialog from './DownloadDialog.svelte';
 	import NameDialog from './NameDialog.svelte';
 	import PhotoSection from './PhotoSection.svelte';
 	import Viewer from './Viewer.svelte';
@@ -32,6 +33,8 @@
 		favourites?: Favourites | null;
 		/** Where to download a photo's original; null when downloads are off. */
 		downloadHref?: ((photo: ClientPhoto) => string) | null;
+		/** Where to download a zip of the album, a folder or the favourites; null when off. */
+		zipHref?: ((choice: { folderId?: string; favourites?: boolean }) => string) | null;
 	};
 	let {
 		design,
@@ -40,7 +43,8 @@
 		initialWidth,
 		onimageerror = () => {},
 		favourites = null,
-		downloadHref = null
+		downloadHref = null,
+		zipHref = null
 	}: Props = $props();
 
 	// "Favourites (n)" shows only the visitor's picks; pressing it again shows every photo.
@@ -53,6 +57,26 @@
 	function favourite(photo: ClientPhoto) {
 		if (favourites?.toggle(photo.id) === 'name') nameDialog?.ask(photo);
 	}
+
+	// The zips on offer: the whole album, each folder, and the visitor's favourites.
+	let downloadDialog = $state<{ open: () => void }>();
+	const zips = $derived.by((): { label: string; detail: string; href: string }[] => {
+		if (!zipHref || allPhotos.length === 0) return [];
+		const option = (label: string, list: ClientPhoto[], href: string) => ({
+			label,
+			detail: `${plural(list.length, 'photo')} · ${formatBytes(list.reduce((n, p) => n + p.bytes, 0))}`,
+			href
+		});
+		const options = [option('All photos', allPhotos, zipHref({}))];
+		for (const f of gallery.folders) {
+			const inFolder = allPhotos.filter((p) => p.folderId === f.id);
+			if (inFolder.length) options.push(option(f.name, inFolder, zipHref({ folderId: f.id })));
+		}
+		const picked = favourites ? allPhotos.filter((p) => favourites.has(p.id)) : [];
+		if (picked.length)
+			options.push(option('Your favourites', picked, zipHref({ favourites: true })));
+		return options;
+	});
 
 	const vars = $derived(styleAttr(designVars(design, gallery.fonts)));
 	const faces = $derived(fontFaces(design, gallery.fonts));
@@ -224,17 +248,27 @@
 				</section>
 			{/each}
 		</div>
-	{:else if type === 'buttons' && favourites}
-		<!-- Downloads (step 17) and prints (Phase 5) join these as they ship. -->
+	{:else if type === 'buttons' && (favourites || zips.length)}
+		<!-- Prints (Phase 5) join these when they ship. -->
 		<div class="buttons">
-			<button
-				type="button"
-				class="action"
-				aria-pressed={onlyFavourites}
-				onclick={() => (onlyFavourites = !onlyFavourites)}
-			>
-				{onlyFavourites ? 'Show all photos' : `Favourites (${favourites.count})`}
-			</button>
+			{#if zips.length === 1}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- built with resolve() by the page -->
+				<a class="action" href={zips[0].href} download>Download all</a>
+			{:else if zips.length > 1}
+				<button type="button" class="action" onclick={() => downloadDialog?.open()}>
+					Download
+				</button>
+			{/if}
+			{#if favourites}
+				<button
+					type="button"
+					class="action"
+					aria-pressed={onlyFavourites}
+					onclick={() => (onlyFavourites = !onlyFavourites)}
+				>
+					{onlyFavourites ? 'Show all photos' : `Favourites (${favourites.count})`}
+				</button>
+			{/if}
 		</div>
 	{/if}
 {/snippet}
@@ -282,6 +316,10 @@
 	onfavourite={favourite}
 	{downloadHref}
 />
+
+{#if zips.length > 1}
+	<DownloadDialog bind:this={downloadDialog} style={vars} options={zips} />
+{/if}
 
 {#if favourites}
 	<NameDialog
@@ -433,6 +471,9 @@
 		justify-content: var(--g-justify);
 	}
 	.action {
+		display: inline-flex;
+		align-items: center;
+		box-sizing: border-box;
 		min-height: 44px;
 		padding: 0 22px;
 		border: 1px solid var(--g-line);
@@ -440,6 +481,7 @@
 		background: none;
 		color: var(--g-fg);
 		font: inherit;
+		text-decoration: none;
 		cursor: pointer;
 	}
 	.action[aria-pressed='true'] {

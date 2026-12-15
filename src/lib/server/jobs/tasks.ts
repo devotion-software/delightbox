@@ -1,3 +1,4 @@
+import { crc32 } from 'node:zlib';
 import type { DataLayer } from '../data/layer.ts';
 import { NotFoundError } from '../data/errors.ts';
 import type { Storage } from '../storage/create.ts';
@@ -11,7 +12,7 @@ type Deps = {
 		DataLayer,
 		'housekeeping' | 'forPhotographer' | 'rateLimits' | 'signup' | 'clientAccess'
 	>;
-	storage: Pick<Storage, 'abortMultipart' | 'remove' | 'backUp'>;
+	storage: Pick<Storage, 'abortMultipart' | 'remove' | 'backUp' | 'readFrom'>;
 	log?: (message: string) => void;
 };
 
@@ -25,6 +26,10 @@ const BACKUP_BATCH = 100;
 const BACKUP_COPIES_AT_ONCE = 4;
 /** Files that failed to copy in one run before it gives up until tomorrow. */
 const BACKUP_MAX_FAILURES = 50;
+const CHECKSUM_BATCH = 20;
+const CHECKSUMS_AT_ONCE = 4;
+/** Files that failed in one run before it waits for the next. */
+const CHECKSUM_MAX_FAILURES = 20;
 
 async function inParallel<T>(items: T[], limit: number, task: (item: T) => Promise<void>) {
 	let next = 0;
@@ -123,6 +128,46 @@ export function createTasks({ data, storage, log = console.log }: Deps) {
 		return `backed up ${copied} originals${failed.length ? `, ${failed.length} failed` : ''}`;
 	}
 
+	/** The CRC-32 of one stored file, and how many bytes it has. null: file is not there. */
+	async function checksumOf(key: string) {
+		const body = await storage.readFrom(key);
+		if (!body) return null;
+		let crc = 0;
+		let bytes = 0;
+		for await (const chunk of body) {
+			crc = crc32(chunk, crc);
+			bytes += chunk.length;
+		}
+		return { crc, bytes };
+	}
+
+	/**
+	 * Works out the checksum of each new original, reading it once from storage, so album zips
+	 * can resume (step 18). Existing photos are filled in the same way.
+	 */
+	async function checksumOriginals(timeLeft: TimeLeft = always) {
+		let done = 0;
+		const failed: string[] = [];
+		while (failed.length < CHECKSUM_MAX_FAILURES && timeLeft()) {
+			const due = await housekeeping.checksums.due(CHECKSUM_BATCH, failed);
+			if (due.length === 0) break;
+			await inParallel(due, CHECKSUMS_AT_ONCE, async (p) => {
+				try {
+					const result = await checksumOf(p.originalKey);
+					if (!result) throw new Error('original is missing');
+					if (result.bytes !== p.originalBytes)
+						throw new Error(`original is ${result.bytes} bytes, expected ${p.originalBytes}`);
+					await housekeeping.checksums.save(p.id, result.crc);
+					done++;
+				} catch (error) {
+					failed.push(p.id);
+					log(`[jobs] checksum of ${p.id} failed, will retry: ${String(error)}`);
+				}
+			});
+		}
+		return `checksummed ${done} originals${failed.length ? `, ${failed.length} failed` : ''}`;
+	}
+
 	/** Rate-limit windows and sign-up claims past their expiry. */
 	async function removeExpiredRecords() {
 		const limits = await data.rateLimits.purgeExpired();
@@ -136,6 +181,7 @@ export function createTasks({ data, storage, log = console.log }: Deps) {
 		purgeExpiredAlbums,
 		cancelAbandonedUploads,
 		backUpOriginals,
+		checksumOriginals,
 		removeExpiredRecords
 	};
 }
