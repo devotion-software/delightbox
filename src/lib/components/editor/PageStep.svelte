@@ -203,8 +203,9 @@
 		cursor: pointer;
 	}
 	.show input {
-		width: 20px;
-		height: 20px;
+		flex: none;
+		width: 24px;
+		height: 24px;
 		margin: 0;
 		accent-color: var(--fg);
 	}

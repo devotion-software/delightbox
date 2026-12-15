@@ -270,7 +270,7 @@ test('save a preset and start a new album from it', async ({ page, request }) =>
 
 	await page.getByRole('link', { name: 'Step 2: Where would you like to start?' }).click();
 	await expect(page.getByRole('list', { name: 'Your presets' })).toContainText('Garden');
-	await expect(page.getByRole('button', { name: 'Use Garden' })).toBeDisabled(); // in use
+	await expect(page.getByRole('button', { name: 'Garden in use' })).toBeDisabled();
 
 	await page.goto('/dashboard');
 	await page.getByRole('button', { name: 'Upload new album' }).click();

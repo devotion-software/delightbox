@@ -5,6 +5,7 @@ export const RESERVED_SLUGS = new Set([
 	'about',
 	'account',
 	'admin',
+	'albums',
 	'api',
 	'app',
 	'assets',
@@ -31,11 +32,14 @@ export const RESERVED_SLUGS = new Set([
 	'robots',
 	'settings',
 	'signin',
+	'signout',
 	'signup',
 	'static',
 	'status',
 	'support',
 	'terms',
+	'theme',
+	'welcome',
 	'www'
 ]);
 

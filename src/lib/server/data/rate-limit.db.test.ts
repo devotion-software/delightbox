@@ -61,7 +61,7 @@ describe('rate limiter', () => {
 		expect(results.filter((r) => r.allowed)).toHaveLength(10);
 	});
 
-	it('refuses when any rule is over, reporting the longest wait', async () => {
+	it('refuses when a rule is over, with that rule’s wait', async () => {
 		at('2026-12-15T10:00:00Z');
 		const rules = [
 			{ dimension: 'email', limit: 100, windowMs: 60 * MIN },
@@ -71,6 +71,39 @@ describe('rate limiter', () => {
 		expect(await env.data.rateLimits.hit('multi', rules, values)).toEqual({ allowed: true });
 		const second = await env.data.rateLimits.hit('multi', rules, values);
 		expect(second).toEqual({ allowed: false, retryAfterSeconds: 300 });
+	});
+
+	describe('an album-wide limit (per-IP rule first, then the album)', () => {
+		const rules = [
+			{ dimension: 'albumIp', limit: 2, windowMs: 15 * MIN },
+			{ dimension: 'album', limit: 5, windowMs: 60 * MIN, newcomersExempt: 'albumIp' }
+		];
+		const guess = (ip: string) =>
+			env.data.rateLimits.hit('guess', rules, { albumIp: `album1|${ip}`, album: 'album1' });
+
+		it('one IP’s refused flood does not count against the album', async () => {
+			at('2026-12-15T10:00:00Z');
+			const flood = [];
+			for (let i = 0; i < 20; i++) flood.push(await guess('198.51.100.1'));
+			expect(flood.filter((r) => r.allowed)).toHaveLength(2);
+			// Only the 2 allowed guesses counted: three more people can still try twice each.
+			expect((await guess('198.51.100.2')).allowed).toBe(true);
+			expect((await guess('198.51.100.3')).allowed).toBe(true);
+			expect((await guess('198.51.100.3')).allowed).toBe(true);
+		});
+
+		it('while the album limit is closed, only an IP’s first try gets through', async () => {
+			at('2026-12-15T11:00:00Z');
+			for (const ip of ['a', 'b', 'c']) await guess(ip);
+			await guess('a');
+			await guess('b'); // album at 5
+			expect((await guess('c')).allowed).toBe(false); // c tried before
+			expect(await guess('newcomer')).toEqual({ allowed: true });
+			expect((await guess('newcomer')).allowed).toBe(false);
+			// Still a newcomer 20 minutes on? No: its first try is in the previous window.
+			at('2026-12-15T11:20:00Z');
+			expect((await guess('newcomer')).allowed).toBe(false);
+		});
 	});
 
 	it('stores only hashes, never the email or IP', async () => {

@@ -251,7 +251,9 @@
 			{#if data.galleryPath}
 				<p class="muted">Published. {ACCESS_NAMES[data.album.accessMode]}.</p>
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a path built on the server -->
-				<a href={data.galleryPath} target="_blank" rel="noopener">Open gallery</a>
+				<a class="panel-link" href={data.galleryPath} target="_blank" rel="noopener">
+					Open gallery
+				</a>
 				<Button variant="primary" onclick={() => (sendOpen = true)}>Send by email</Button>
 				{#if sentNotice}<p role="status">{sentNotice}</p>{/if}
 				{#if data.sending.sent.length}
@@ -273,7 +275,7 @@
 				<Button onclick={() => (unpublishOpen = true)}>Unpublish</Button>
 			{:else}
 				<p class="muted">This album is a draft: its gallery address opens nothing yet.</p>
-				<a href={resolve('/(editor)/albums/[id]/design', { id: data.album.id })}>
+				<a class="panel-link" href={resolve('/(editor)/albums/[id]/design', { id: data.album.id })}>
 					Design and publish
 				</a>
 			{/if}
@@ -374,6 +376,11 @@
 		gap: 16px;
 		margin-bottom: 32px;
 	}
+	.panel-link {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+	}
 	.sent summary {
 		cursor: pointer;
 	}
@@ -444,8 +451,9 @@
 		cursor: pointer;
 	}
 	.toggle input {
-		width: 18px;
-		height: 18px;
+		flex: none;
+		width: 24px;
+		height: 24px;
 		margin: 2px 0 0;
 		accent-color: var(--fg);
 	}

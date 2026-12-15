@@ -146,7 +146,11 @@ export async function apiToken(email: string): Promise<string> {
 
 export async function expectAccessible(page: Page) {
 	const results = await new AxeBuilder({ page }).analyze();
-	expect(results.violations.map((v) => `${v.id}: ${v.help}`)).toEqual([]);
+	expect(
+		results.violations.map(
+			(v) => `${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).join(', ')})`
+		)
+	).toEqual([]);
 }
 
 export async function expectNoSideways(page: Page) {

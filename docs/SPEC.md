@@ -150,5 +150,5 @@ See `docs/DECISIONS.md` for everything else decided so far.
 
 ## Open decisions
 
-- Product name (working name: "gallery")
+- Product name: decided, **Delightbox** (docs/DECISIONS.md).
 - Print orders at launch, or after the first paying users? (Does not affect phases 1-4.)

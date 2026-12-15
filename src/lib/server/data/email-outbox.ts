@@ -32,7 +32,10 @@ export function emailOutboxFunctions(ctx: Context) {
 			eq(emailOutbox.claimToken, token),
 			eq(emailOutbox.status, 'sending')
 		);
-	const wiped = { html: null, text: null } as const;
+	/** Codes are in the subject line too (sign-in and gallery codes), so it goes with the body. */
+	const REMOVED_SUBJECT = '(removed: it contained a code)';
+	const subjectUnlessSecret = sql<string>`case when ${emailOutbox.wipeAt} is null then ${emailOutbox.subject} else ${REMOVED_SUBJECT} end`;
+	const wiped = { html: null, text: null, subject: subjectUnlessSecret } as const;
 
 	return {
 		async enqueue(m: OutboxMessage): Promise<string> {
@@ -118,7 +121,8 @@ export function emailOutboxFunctions(ctx: Context) {
 					claimToken: null,
 					lockedUntil: null,
 					html: keepUnlessSecret(emailOutbox.html),
-					text: keepUnlessSecret(emailOutbox.text)
+					text: keepUnlessSecret(emailOutbox.text),
+					subject: subjectUnlessSecret
 				})
 				.where(mine(id, token));
 		},

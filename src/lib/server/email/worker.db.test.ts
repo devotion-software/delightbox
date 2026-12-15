@@ -80,8 +80,17 @@ describe('email worker', () => {
 		);
 		const plain = await outbox.enqueue(message());
 		await worker(sender).runOnce();
-		expect(await outbox.get(secret)).toMatchObject({ status: 'sent', html: null, text: null });
-		expect(await outbox.get(plain)).toMatchObject({ status: 'sent', html: '<p>Hello</p>' });
+		expect(await outbox.get(secret)).toMatchObject({
+			status: 'sent',
+			html: null,
+			text: null,
+			subject: '(removed: it contained a code)'
+		});
+		expect(await outbox.get(plain)).toMatchObject({
+			status: 'sent',
+			html: '<p>Hello</p>',
+			subject: message().subject
+		});
 	});
 
 	it('fails and wipes an unsent secret once it expires', async () => {
@@ -90,7 +99,12 @@ describe('email worker', () => {
 		);
 		advance(11 * 60_000);
 		await worker(fakeSender().sender).runOnce();
-		expect(await outbox.get(id)).toMatchObject({ status: 'failed', html: null, text: null });
+		expect(await outbox.get(id)).toMatchObject({
+			status: 'failed',
+			html: null,
+			text: null,
+			subject: '(removed: it contained a code)'
+		});
 	});
 
 	it('keeps 20 a day for sign-in codes, and holds other email until midnight UTC', async () => {

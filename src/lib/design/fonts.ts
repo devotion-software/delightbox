@@ -127,31 +127,79 @@ const FALLBACK = {
 	sans: 'system-ui, -apple-system, "Segoe UI", sans-serif'
 };
 
-/** The CSS font-family for a design font. Uploaded fonts arrive later; until then, a fallback. */
-export function fontStack(font: string): string {
+/**
+ * A photographer's uploaded fonts, by design reference (`upload:{id}`). The server builds this
+ * from its own table: the address is one it made, and the CSS family name is made from the
+ * reference's ID, never from the font's name (CLAUDE.md rule 5).
+ */
+export type UploadedFonts = Record<
+	string,
+	{ name: string; url: string; format: 'woff2' | 'woff' | 'ttf' | 'otf' }
+>;
+
+const UPLOAD_REF = /^upload:([0-9a-z]{25})$/;
+const SAFE_URL = /^\/brand\/[0-9a-z]{25}\/font-[0-9a-z]{16}\.(woff2|woff|ttf|otf)$/;
+const FORMAT_NAMES = { woff2: 'woff2', woff: 'woff', ttf: 'truetype', otf: 'opentype' } as const;
+
+/** The uploaded font for a reference, if it is one we can draw. */
+function uploaded(font: string, uploads: UploadedFonts) {
+	const id = UPLOAD_REF.exec(font)?.[1];
+	const entry = id ? uploads[font] : undefined;
+	return id && entry && SAFE_URL.test(entry.url) ? { id, ...entry } : null;
+}
+
+/** The CSS font-family for a design font. An uploaded font missing from `uploads` falls back. */
+export function fontStack(font: string, uploads: UploadedFonts = {}): string {
+	const up = uploaded(font, uploads);
+	if (up) return `"U${up.id}", ${FALLBACK.sans}`;
 	const entry = LIBRARY[font];
 	if (!entry) return FALLBACK.sans;
 	return `"${font} DB", ${FALLBACK[entry.kind]}`;
 }
 
-/** @font-face rules for the fonts a design uses (each library font once). */
-export function fontFaces(design: { fonts: { heading: string; body: string } }): string {
+/** @font-face rules for one uploaded font. */
+function uploadedFace(font: string, uploads: UploadedFonts): string[] {
+	const up = uploaded(font, uploads);
+	if (!up) return [];
+	return [
+		`@font-face{font-family:"U${up.id}";font-style:normal;font-display:swap;src:url(${up.url}) format("${FORMAT_NAMES[up.format]}")}`
+	];
+}
+
+/** @font-face rules for the fonts a design uses (each font once). */
+export function fontFaces(
+	design: { fonts: { heading: string; body: string } },
+	uploads: UploadedFonts = {}
+): string {
 	const names = [...new Set([design.fonts.heading, design.fonts.body])];
 	return names
-		.flatMap((name) =>
-			(LIBRARY[name]?.faces ?? []).map(
+		.flatMap((name) => [
+			...(LIBRARY[name]?.faces ?? []).map(
 				(f) =>
 					`@font-face{font-family:"${name} DB";font-style:normal;font-display:swap;font-weight:${f.weight};src:url(${f.url}) format("woff2");unicode-range:${f.range}}`
-			)
-		)
+			),
+			...uploadedFace(name, uploads)
+		])
+		.join('\n');
+}
+
+/** @font-face rules for every uploaded font (the editor shows each in its own font). */
+export function uploadedFontFaces(uploads: UploadedFonts): string {
+	return Object.keys(uploads)
+		.flatMap((ref) => uploadedFace(ref, uploads))
 		.join('\n');
 }
 
 /** The Latin file of each font in use, worth preloading. */
-export function fontPreloads(design: Pick<GalleryDesign, 'fonts'>): string[] {
-	return [...new Set([design.fonts.heading, design.fonts.body])].flatMap((n) =>
-		LIBRARY[n] ? [LIBRARY[n].faces[0].url] : []
-	);
+export function fontPreloads(
+	design: Pick<GalleryDesign, 'fonts'>,
+	uploads: UploadedFonts = {}
+): { href: string; type: string }[] {
+	return [...new Set([design.fonts.heading, design.fonts.body])].flatMap((n) => {
+		if (LIBRARY[n]) return [{ href: LIBRARY[n].faces[0].url, type: 'font/woff2' }];
+		const up = uploaded(n, uploads);
+		return up ? [{ href: up.url, type: `font/${up.format}` }] : [];
+	});
 }
 
 /** @font-face rules for every library font (the editor shows each choice in its own font). */

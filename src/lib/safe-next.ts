@@ -9,7 +9,11 @@ export function safeNext(next: string | null | undefined, fallback = '/dashboard
 	try {
 		const url = new URL(next, 'http://x.invalid');
 		if (url.origin !== 'http://x.invalid') return fallback;
-		return url.pathname + url.search + url.hash;
+		// Check the result too: parsing removes dot segments, so "/.//evil.com" becomes
+		// "//evil.com".
+		const path = url.pathname + url.search + url.hash;
+		if (path.startsWith('//') || path.startsWith('/\\')) return fallback;
+		return path;
 	} catch {
 		return fallback;
 	}

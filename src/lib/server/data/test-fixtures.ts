@@ -8,6 +8,7 @@ import {
 	album,
 	albumInvite,
 	clientSession,
+	uploadedFont,
 	designPreset,
 	emailOutbox,
 	folder,
@@ -144,6 +145,9 @@ export async function snapshot(db: Db, photographerId: string) {
 		),
 		clientSessions: byId(
 			await db.select().from(clientSession).where(eq(clientSession.photographerId, photographerId))
+		),
+		fonts: byId(
+			await db.select().from(uploadedFont).where(eq(uploadedFont.photographerId, photographerId))
 		)
 	};
 }

@@ -74,7 +74,7 @@
 			<Button
 				variant={current ? 'secondary' : 'primary'}
 				disabled={current}
-				aria-label="Use {ABOUT[point].name}"
+				aria-label={current ? `${ABOUT[point].name} in use` : `Use ${ABOUT[point].name}`}
 				onclick={() => use(d)}
 			>
 				{current ? 'In use' : 'Use'}
@@ -105,7 +105,7 @@
 					<Button
 						variant={current ? 'secondary' : 'primary'}
 						disabled={current}
-						aria-label="Use {preset.name}"
+						aria-label={current ? `${preset.name} in use` : `Use ${preset.name}`}
 						onclick={() => use(preset.design)}
 					>
 						{current ? 'In use' : 'Use'}

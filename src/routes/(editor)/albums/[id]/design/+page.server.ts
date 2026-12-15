@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { accessView } from '#lib/server/access-view.ts';
+import { fontView } from '#lib/server/branding.ts';
 import { forPhotographer, NotFoundError } from '#lib/server/data/index.ts';
 import { galleryPath } from '#lib/server/gallery-access.ts';
 import { sendDialogData } from '#lib/server/gallery-mail.ts';
@@ -11,13 +12,14 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const data = forPhotographer(locals.photographerId!);
 	try {
 		const album = await data.albums.get(params.id);
-		const [me, folders, photos, presets, access, sending] = await Promise.all([
+		const [me, folders, photos, presets, access, sending, fonts] = await Promise.all([
 			data.photographer.get(),
 			data.folders.list(album.id),
 			ownerPhotos(data, album.id),
 			data.presets.list(),
 			accessView(data, album.id, url.origin),
-			sendDialogData(data, album.id)
+			sendDialogData(data, album.id),
+			data.fonts.list()
 		]);
 		return {
 			album: albumView(album),
@@ -33,6 +35,7 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 				previewUrl: p.previewUrl
 			})),
 			presets: presets.map(presetView),
+			fonts: fonts.map(fontView),
 			access: access.access,
 			brandColour: me.brandColour,
 			sending,

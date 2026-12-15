@@ -50,6 +50,13 @@
       "when": 1797343767716,
       "tag": "0006_branding_and_gallery_emails",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "5",
+      "when": 1797345507221,
+      "tag": "0007_uploaded_fonts",
+      "breakpoints": true
     }
   ]
 }

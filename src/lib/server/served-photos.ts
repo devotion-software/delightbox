@@ -1,3 +1,4 @@
+import { fontMap } from './branding.ts';
 import { forPhotographer, type PhotographerData } from './data/index.ts';
 import type { Gallery } from './gallery-access.ts';
 import { createPhotoLinks, inAlbumOrder } from './photo-links.ts';
@@ -32,9 +33,10 @@ export async function coverThumbs(data: PhotographerData, coverIds: string[]) {
 /** Everything a client gallery needs except the photos: album, studio, folders, cover. */
 export async function clientGallery(gallery: Gallery, urlKey: string) {
 	const data = forPhotographer(gallery.photographerId);
-	const [folders, photos] = await Promise.all([
+	const [folders, photos, fonts] = await Promise.all([
 		data.folders.list(gallery.albumId),
-		data.photos.list(gallery.albumId)
+		data.photos.list(gallery.albumId),
+		data.fonts.forRefs([gallery.design.fonts.heading, gallery.design.fonts.body])
 	]);
 	const coverRow = photos.find((p) => p.id === gallery.coverPhotoId);
 	const cover = coverRow
@@ -43,7 +45,8 @@ export async function clientGallery(gallery: Gallery, urlKey: string) {
 	return galleryView(gallery, urlKey, {
 		folders: folders.filter((f) => f.photoCount > 0),
 		photoCount: photos.length,
-		cover: cover && { thumbUrl: cover.thumbUrl, previewUrl: cover.previewUrl }
+		cover: cover && { thumbUrl: cover.thumbUrl, previewUrl: cover.previewUrl },
+		fonts: fontMap(fonts)
 	});
 }
 

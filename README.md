@@ -74,7 +74,8 @@ with a live preview and publishes the album (step 12). Who can open a gallery (P
 named emails, private link) and client sessions are in `src/lib/server/gallery-access.ts` and
 `client-unlock.ts` (step 13). Branding (`branding.ts`, `logo.ts`, the `/account/branding`
 page and the public logo route `src/routes/brand`) and emailing gallery links
-(`gallery-mail.ts`) are step 14.
+(`gallery-mail.ts`) are step 14. Uploaded fonts (`font-file.ts`, `data/fonts.ts`) and the Phase 1
+checks (`e2e/phase1.e2e.ts`, `src/lib/server/route-audit.spec.ts`) are step 15.
 
 ## Arranging
 

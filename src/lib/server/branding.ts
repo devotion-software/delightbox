@@ -1,5 +1,7 @@
 import type { PhotographerData } from './data/index.ts';
 import type { Brand } from './email/templates.ts';
+import type { UploadedFonts } from '../design/fonts.ts';
+import { fontPath } from './font-file.ts';
 import { logoPath } from './logo.ts';
 
 type Me = Awaited<ReturnType<PhotographerData['photographer']['get']>>;
@@ -41,3 +43,32 @@ export const brandFor = (
 		logo: logo && { ...logo, url: origin + logo.url }
 	};
 };
+
+type FontRow = {
+	id: string;
+	name: string;
+	objectKey: string;
+	format: 'woff2' | 'woff' | 'ttf' | 'otf';
+	size: number;
+	createdAt: Date;
+};
+
+/** An uploaded font for the editor and the API. `ref` is what a design stores. */
+export const fontView = (f: FontRow) => ({
+	id: f.id,
+	ref: `upload:${f.id}`,
+	name: f.name,
+	format: f.format,
+	size: f.size,
+	url: fontPath(f.objectKey),
+	createdAt: f.createdAt.toISOString()
+});
+
+/** Fonts as a design's renderer wants them: by reference. */
+export const fontMap = (fonts: FontRow[]): UploadedFonts =>
+	Object.fromEntries(
+		fonts.map((f) => [
+			`upload:${f.id}`,
+			{ name: f.name, url: fontPath(f.objectKey), format: f.format }
+		])
+	);

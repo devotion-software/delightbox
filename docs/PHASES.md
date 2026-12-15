@@ -7,13 +7,16 @@ About 16 weeks at 10 hours a week; beta after week 12. These are estimates. Fini
 - [x] Project skeleton, Drizzle schema, tenancy data layer and isolation tests
 - [ ] Coolify deploy, database backups, R2 buckets
 - [x] Sign-up, emailed codes with resend, passkeys
-- [ ] Albums, folders, resumable upload, location-data removal
-- [ ] Drag to arrange photos and folders (mouse, touch, keyboard)
-- [ ] Access modes: share link, PIN, password, invite only
-- [ ] Emailing gallery links, branding
-- [ ] Gallery design controls, block ordering, presets, the three starting points
+- [x] Albums, folders, resumable upload, location-data removal
+- [x] Drag to arrange photos and folders (mouse, touch, keyboard)
+- [x] Access modes: share link, PIN, password, invite only
+- [x] Emailing gallery links, branding
+- [x] Gallery design controls, block ordering, presets, the three starting points
 
 **Done when:** two real shoots look clearly different using only settings, and both work on a phone.
+
+Built and checked in tests (step 15, `docs/DECISIONS.md` "Phase 1 checks"). Still to do: the
+deploy, two real shoots, and real phones.
 
 ## 2. Delivery (weeks 9-10)
 

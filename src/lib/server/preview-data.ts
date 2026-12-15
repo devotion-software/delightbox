@@ -1,4 +1,4 @@
-import { logoView } from './branding.ts';
+import { fontMap, logoView } from './branding.ts';
 import type { PhotographerData } from './data/index.ts';
 import { ownerPhotos } from './served-photos.ts';
 
@@ -7,11 +7,12 @@ import { ownerPhotos } from './served-photos.ts';
  * owner's own photo links (drafts have no client links). Server only.
  */
 export async function previewData(data: PhotographerData, albumId: string) {
-	const [album, me, folders, photos] = await Promise.all([
+	const [album, me, folders, photos, fonts] = await Promise.all([
 		data.albums.get(albumId),
 		data.photographer.get(),
 		data.folders.list(albumId),
-		ownerPhotos(data, albumId)
+		ownerPhotos(data, albumId),
+		data.fonts.list()
 	]);
 	const coverPhoto = photos.photos.find((p) => p.id === album.coverPhotoId);
 	return {
@@ -27,7 +28,9 @@ export async function previewData(data: PhotographerData, albumId: string) {
 						focalY: album.coverFocalY
 					}
 				: null,
-			folders: folders.map((f) => ({ id: f.id, name: f.name }))
+			folders: folders.map((f) => ({ id: f.id, name: f.name })),
+			// All of them: the editor can switch to any while the preview is open.
+			fonts: fontMap(fonts)
 		},
 		photos: photos.photos.map((p) => ({
 			id: p.id,

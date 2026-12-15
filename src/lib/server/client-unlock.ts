@@ -117,27 +117,34 @@ export async function requestCode(
 	if (!outcome.allowed) return limited(outcome);
 	if (gallery.accessMode !== 'invite_emails') return { ok: true };
 
-	const invite = await clientAccess.findInvite(gallery.albumId, email.data);
-	if (invite) {
-		const code = sixDigits();
-		const expiresAt = new Date(Date.now() + CODE_MINUTES * 60_000);
-		await clientAccess.saveCode(invite.id, sha256(code), expiresAt);
-		await sendEmail({
-			kind: 'client_code',
-			priority: 0,
-			to: invite.email,
-			...clientCodeEmail({
-				brand: brandFor(gallery, ORIGIN),
-				studio: gallery.businessName,
-				album: gallery.title,
-				code,
-				minutes: CODE_MINUTES
-			}),
-			wipeAt: expiresAt,
-			photographerId: gallery.photographerId
-		});
-	}
+	// Answer before looking the address up: the lookup, the saved code and the email take
+	// time only for invited addresses, which would show who is invited.
+	void emailCodeIfInvited(gallery, email.data).catch((error: unknown) =>
+		console.error(`[access] code email failed: ${String(error)}`)
+	);
 	return { ok: true };
+}
+
+async function emailCodeIfInvited(gallery: Gallery, email: string) {
+	const invite = await clientAccess.findInvite(gallery.albumId, email);
+	if (!invite) return;
+	const code = sixDigits();
+	const expiresAt = new Date(Date.now() + CODE_MINUTES * 60_000);
+	await clientAccess.saveCode(invite.id, sha256(code), expiresAt);
+	await sendEmail({
+		kind: 'client_code',
+		priority: 0,
+		to: invite.email,
+		...clientCodeEmail({
+			brand: brandFor(gallery, ORIGIN),
+			studio: gallery.businessName,
+			album: gallery.title,
+			code,
+			minutes: CODE_MINUTES
+		}),
+		wipeAt: expiresAt,
+		photographerId: gallery.photographerId
+	});
 }
 
 /** An invited client types the emailed code. */

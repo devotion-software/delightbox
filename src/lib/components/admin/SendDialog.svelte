@@ -181,8 +181,8 @@
 		font-weight: 400;
 	}
 	.check input {
-		width: 22px;
-		height: 22px;
+		width: 24px;
+		height: 24px;
 		flex: none;
 	}
 	.actions {

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { designVars, styleAttr } from '#lib/design/css.ts';
-	import { fontFaces, fontPreloads } from '#lib/design/fonts.ts';
+	import { fontFaces, fontPreloads, type UploadedFonts } from '#lib/design/fonts.ts';
 	import type { BlockType, GalleryDesign } from '#lib/design/schema.ts';
 	import { plural } from '#lib/format.ts';
 	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
@@ -19,6 +19,8 @@
 			studio: { name: string; logo?: { url: string; width: number; height: number } | null };
 			cover: { previewUrl: string; focalX: number; focalY: number } | null;
 			folders: { id: string; name: string }[];
+			/** The photographer's uploaded fonts this design may use. */
+			fonts?: UploadedFonts;
 		};
 		photos: ClientPhoto[];
 		/** Width to lay photos out for before the browser measures (phones vs computers). */
@@ -27,8 +29,8 @@
 	};
 	let { design, gallery, photos, initialWidth, onimageerror = () => {} }: Props = $props();
 
-	const vars = $derived(styleAttr(designVars(design)));
-	const faces = $derived(fontFaces(design));
+	const vars = $derived(styleAttr(designVars(design, gallery.fonts)));
+	const faces = $derived(fontFaces(design, gallery.fonts));
 	const justify = $derived(
 		{ left: 'flex-start', center: 'center', right: 'flex-end' }[design.align]
 	);
@@ -109,8 +111,8 @@
 </script>
 
 <svelte:head>
-	{#each fontPreloads(design) as href (href)}
-		<link rel="preload" as="font" type="font/woff2" {href} crossorigin="anonymous" />
+	{#each fontPreloads(design, gallery.fonts) as font (font.href)}
+		<link rel="preload" as="font" type={font.type} href={font.href} crossorigin="anonymous" />
 	{/each}
 	<!-- Our own @font-face rules for the design's fonts: no photographer text in here. -->
 	<!-- eslint-disable-next-line svelte/no-at-html-tags -->

@@ -48,6 +48,9 @@
 		border-bottom: 1px solid var(--line);
 	}
 	.brand {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
 		font-weight: 600;
 		text-decoration: none;
 	}

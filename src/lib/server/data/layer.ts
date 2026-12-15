@@ -4,7 +4,8 @@ import { albumFunctions } from './albums.ts';
 import { clientAccessFunctions } from './client-access.ts';
 import { folderFunctions } from './folders.ts';
 import { galleryEmailFunctions } from './gallery-emails.ts';
-import { findGalleryByKey, isCurrentLogo } from './gallery.ts';
+import { findGalleryByKey, isCurrentFont, isCurrentLogo } from './gallery.ts';
+import { fontFunctions } from './fonts.ts';
 import { createPhotographer, photographerFunctions } from './photographer.ts';
 import { photoFunctions } from './photos.ts';
 import { presetFunctions } from './presets.ts';
@@ -35,6 +36,7 @@ export function createDataLayer(ctx: Context) {
 				photos: photoFunctions(ctx, photographerId),
 				uploads: uploadFunctions(ctx, photographerId),
 				presets: presetFunctions(ctx, photographerId),
+				fonts: fontFunctions(ctx, photographerId),
 				purge: purgeFunctions(ctx, photographerId)
 			};
 		},
@@ -48,6 +50,9 @@ export function createDataLayer(ctx: Context) {
 
 		/** The public logo route: is this stored file someone's current logo? Read-only. */
 		isCurrentLogo: (key: string) => isCurrentLogo(ctx, key),
+
+		/** The public brand route: is this stored file an uploaded font? Read-only. */
+		isCurrentFont: (key: string) => isCurrentFont(ctx, key),
 
 		/**
 		 * Clients unlocking an album (step 13): sessions, emailed codes, private links. Unscoped

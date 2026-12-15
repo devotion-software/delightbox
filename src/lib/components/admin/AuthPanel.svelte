@@ -20,10 +20,13 @@
 		min-height: 100vh;
 	}
 	header {
-		padding: 20px 24px;
+		padding: 8px 24px;
 		border-bottom: 1px solid var(--line);
 	}
 	.brand {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
 		font-weight: 700;
 		text-decoration: none;
 	}

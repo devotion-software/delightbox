@@ -13,7 +13,7 @@
 	import PageStep from '#lib/components/editor/PageStep.svelte';
 	import Preview from '#lib/components/editor/Preview.svelte';
 	import StartStep from '#lib/components/editor/StartStep.svelte';
-	import { allFontFaces } from '#lib/design/fonts.ts';
+	import { allFontFaces, uploadedFontFaces } from '#lib/design/fonts.ts';
 	import type { GalleryDesign } from '#lib/design/schema.ts';
 	import { Autosave } from '#lib/editor/autosave.svelte.ts';
 	import { request } from '#lib/editor/request.ts';
@@ -34,6 +34,12 @@
 	);
 
 	let preview = $state<{ send: (message: PreviewMessage) => void }>();
+	// The photographer's uploaded fonts, so the font step can show each in its own font.
+	const uploads = $derived(
+		Object.fromEntries(
+			data.fonts.map((f) => [f.ref, { name: f.name, url: f.url, format: f.format }])
+		)
+	);
 	const sendDesign = () => preview?.send({ type: 'design', design: $state.snapshot(design) });
 	$effect(() => {
 		const snapshot = $state.snapshot(design);
@@ -118,9 +124,9 @@
 
 <svelte:head>
 	<title>{step.question} · {data.album.title}</title>
-	<!-- The editor shows every library font; our own rules, no photographer text. -->
+	<!-- Every library font and the photographer's uploaded ones: rules we build from our own tables and checked addresses, no photographer text. -->
 	<!-- eslint-disable-next-line svelte/no-at-html-tags -->
-	{@html `<style>${allFontFaces()}</style>`}
+	{@html `<style>${allFontFaces()}\n${uploadedFontFaces(uploads)}</style>`}
 </svelte:head>
 
 <main class="editor" aria-label="Album editor">
@@ -166,7 +172,12 @@
 			{:else if step.key === 'colours'}
 				<ColoursStep bind:design brandColour={data.brandColour} />
 			{:else if step.key === 'fonts'}
-				<FontsStep bind:design title={data.album.title} />
+				<FontsStep
+					bind:design
+					title={data.album.title}
+					fonts={data.fonts}
+					onfontschange={changed}
+				/>
 			{:else if step.key === 'layout'}
 				<LayoutStep bind:design />
 			{:else if step.key === 'page'}
@@ -276,6 +287,9 @@
 		border-right: 1px solid var(--line);
 	}
 	.back {
+		display: inline-flex;
+		align-items: center;
+		min-height: 32px;
 		color: var(--muted);
 		text-decoration: none;
 	}
@@ -283,7 +297,7 @@
 		color: var(--fg);
 	}
 	h1 {
-		margin: 6px 0 0;
+		margin: 0;
 		font-size: 22px;
 	}
 	h2 {

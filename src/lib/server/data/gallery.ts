@@ -1,7 +1,7 @@
 import { and, eq, isNull } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Context } from './context.ts';
-import { album, photographer } from './schema.ts';
+import { album, photographer, uploadedFont } from './schema.ts';
 
 const urlKey = z.string().regex(/^[0-9a-z]{8}$/);
 
@@ -50,5 +50,14 @@ export async function isCurrentLogo(ctx: Context, key: string) {
 		.select({ id: photographer.id })
 		.from(photographer)
 		.where(eq(photographer.logoKey, key));
+	return !!row;
+}
+
+/** The public brand route: is this stored file someone's uploaded font? */
+export async function isCurrentFont(ctx: Context, key: string) {
+	const [row] = await ctx.db
+		.select({ format: uploadedFont.format })
+		.from(uploadedFont)
+		.where(eq(uploadedFont.objectKey, key));
 	return !!row;
 }

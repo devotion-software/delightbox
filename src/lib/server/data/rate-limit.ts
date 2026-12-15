@@ -3,7 +3,17 @@ import { and, eq, lt, sql } from 'drizzle-orm';
 import type { Context } from './context.ts';
 import { rateLimit } from './schema.ts';
 
-export type Rule = { dimension: string; limit: number; windowMs: number };
+export type Rule = {
+	dimension: string;
+	limit: number;
+	windowMs: number;
+	/**
+	 * An earlier rule's dimension. While this (wider) rule is over its limit, a call that is
+	 * the first for that dimension in the last two windows still gets through. Used so a flood
+	 * of wrong guesses on one album cannot lock out clients trying for the first time.
+	 */
+	newcomersExempt?: string;
+};
 export type RateLimitResult = { allowed: true } | { allowed: false; retryAfterSeconds: number };
 
 const hashKey = (policy: string, dimension: string, value: string) =>
@@ -11,13 +21,19 @@ const hashKey = (policy: string, dimension: string, value: string) =>
 
 /**
  * Sliding-window rate limiting with two fixed windows: the estimate is this window's count
- * plus the previous window's, weighted by how much of it still overlaps. Every call counts,
- * including refused ones, so hammering a limit keeps it closed.
+ * plus the previous window's, weighted by how much of it still overlaps. A refused call still
+ * counts against the rule that refused it, so hammering a limit keeps it closed for that caller,
+ * but not against the wider rules after it: otherwise one caller's refused flood would close a
+ * shared limit (an album's, say) for everyone.
  */
 export function rateLimitFunctions(ctx: Context) {
 	const { db } = ctx;
 
-	async function hitRule(policy: string, rule: Rule, value: string): Promise<RateLimitResult> {
+	async function hitRule(
+		policy: string,
+		rule: Rule,
+		value: string
+	): Promise<RateLimitResult & { first: boolean }> {
 		const now = ctx.now().getTime();
 		const w = rule.windowMs;
 		const current = Math.floor(now / w) * w;
@@ -40,7 +56,8 @@ export function rateLimitFunctions(ctx: Context) {
 		const previous = prev?.count ?? 0;
 		const overlap = 1 - (now - current) / w;
 		const estimate = count + previous * overlap;
-		if (estimate <= rule.limit) return { allowed: true };
+		const first = count === 1 && previous === 0;
+		if (estimate <= rule.limit) return { allowed: true, first };
 
 		// When will the estimate fall back to the limit?
 		let waitMs: number;
@@ -49,25 +66,31 @@ export function rateLimitFunctions(ctx: Context) {
 		} else {
 			waitMs = current + w * (1 - (rule.limit - count) / previous) - now;
 		}
-		return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil(waitMs / 1000)) };
+		return { allowed: false, retryAfterSeconds: Math.max(1, Math.ceil(waitMs / 1000)), first };
 	}
 
 	return {
-		/** Counts one attempt against every rule; refused if any rule is over its limit. */
-		async hit(policy: string, rules: readonly Rule[], values: Record<string, string>) {
-			let worst: RateLimitResult = { allowed: true };
+		/**
+		 * Counts one attempt against the rules in order (narrowest first). The first rule that
+		 * refuses decides; later rules are not counted.
+		 */
+		async hit(
+			policy: string,
+			rules: readonly Rule[],
+			values: Record<string, string>
+		): Promise<RateLimitResult> {
+			for (const rule of rules)
+				if (values[rule.dimension] === undefined)
+					throw new Error(`Rate limit ${policy}: missing ${rule.dimension}`);
+			const firstFor = new Map<string, boolean>();
 			for (const rule of rules) {
-				const value = values[rule.dimension];
-				if (value === undefined) throw new Error(`Rate limit ${policy}: missing ${rule.dimension}`);
-				const result = await hitRule(policy, rule, value);
-				if (
-					!result.allowed &&
-					(worst.allowed || result.retryAfterSeconds > worst.retryAfterSeconds)
-				) {
-					worst = result;
-				}
+				const result = await hitRule(policy, rule, values[rule.dimension]);
+				firstFor.set(rule.dimension, result.first);
+				if (result.allowed) continue;
+				if (rule.newcomersExempt && firstFor.get(rule.newcomersExempt)) continue;
+				return { allowed: false, retryAfterSeconds: result.retryAfterSeconds };
 			}
-			return worst;
+			return { allowed: true };
 		},
 
 		/** Deletes windows that can no longer affect any decision. */

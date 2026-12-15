@@ -22,10 +22,14 @@ export const LIMITS = {
 	],
 	/** Every other sign-in request (passkeys, session lists, sign-out); not session checks. */
 	authOther: [{ dimension: 'ip', limit: 100, windowMs: 10 * MINUTE }],
-	/** Client guesses an album PIN or password. The per-album rule stops guessing spread over many IPs. */
+	/**
+	 * Client guesses an album PIN, password or emailed code. The per-album rule stops guessing
+	 * spread over many IPs; while it is closed, an IP's first try still gets through, so a flood
+	 * of wrong guesses cannot lock out real clients (and guessing then needs a new IP per try).
+	 */
 	albumSecretGuess: [
 		{ dimension: 'albumIp', limit: 10, windowMs: 15 * MINUTE },
-		{ dimension: 'album', limit: 50, windowMs: HOUR }
+		{ dimension: 'album', limit: 50, windowMs: HOUR, newcomersExempt: 'albumIp' }
 	],
 	/** Client loads a gallery page or a page of its photos. Generous: stops scraping, not browsing. */
 	galleryView: [{ dimension: 'ip', limit: 600, windowMs: 10 * MINUTE }],

@@ -380,7 +380,8 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
   starts a session and redirects to the gallery's normal address. The normal address alone
   shows "This gallery opens from a private link". `i` is now a reserved studio slug.
 - Rate limits: every PIN, password and code guess counts against 10 per album and IP in 15
-  minutes and 50 per album in an hour (refused attempts count too). Code requests: 5 per
+  minutes and 50 per album in an hour (refused attempts count against the rule that refused
+  them; see step 15 for the album rule). Code requests: 5 per
   email and 20 per IP an hour. Wrong answers all give the same message (`wrong_answer`).
 - Client API: `POST /galleries/{key}/unlock` (`{pin}` or `{password}`), `POST
 /galleries/{key}/code` (always 202) and `POST /galleries/{key}/code/verify`. They set the
@@ -426,3 +427,77 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
   "Waiting to send".
 - Overlap during a deploy: the new columns are all optional. An old release's worker can
   send a queued gallery email without the sender name and Reply-To; that window is minutes.
+
+## Uploaded fonts (step 15)
+
+- Editor step 4 has "Your fonts": upload a WOFF2, WOFF, TTF or OTF file (up to 500 KB, the
+  same body limit as logos) with a name, after ticking "I have a licence to use this font on
+  the web". The format is read from the file's own header; anything else is refused. At most
+  10 fonts a photographer. Uploaded fonts appear after the library fonts for headings and
+  body text in every album.
+- A design stores `upload:{id}`. The CSS family name is `U{id}`, made by our code; the font's
+  name is only ever shown as text, never written into CSS (rule 5). Font addresses must match
+  our own `/brand/{photographer}/font-{random}.{ext}` pattern or the design falls back.
+- Fonts are public at `/brand/...` like logos: galleries anyone with the link can open need
+  them. Only fonts still in the table are served (cached for good, `same-origin` resource
+  policy). Browsers sanitise fonts before using them.
+- Deleting a font moves the albums (deleted ones too) and presets that use it to Playfair
+  Display for headings and Inter for text, after a warning listing them, and queues the file
+  for deletion. Account deletion queues every font. A design that refers to a font the
+  photographer does not have (another account's, or deleted) draws a standard font.
+- API: `GET/POST /fonts` (the file as the body, `?name=` and `?licence=confirmed`),
+  `PATCH/DELETE /fonts/{id}`, `GET /fonts/{id}/usage`.
+- Not built: one font file per weight or style (each upload is one family at one style), and
+  reading the family name from the file.
+
+## Phase 1 checks (step 15)
+
+- `e2e/phase1.e2e.ts`:
+  - Two shoots from the same starting point, changed only through settings (colours, fonts,
+    side menu, masonry rows, spacing), are checked to differ in colour, heading font, menu
+    and layout, on a computer and a phone. Screenshots go to `test-results/phase1/`.
+  - Every photographer page (dashboard, album, branding, security, all eight editor steps
+    and the preview) and every client page (gallery, photo viewer, all four locked pages) at
+    360 × 740: no sideways scrolling, no accessibility failures, and no control smaller than
+    24 × 24 pixels (WCAG 2.2 AA target size; links in running text are exempt).
+  - Every photographer endpoint in the API document returns 401 without sign-in.
+- `src/lib/server/route-audit.spec.ts` lists every server route as photographer, client or
+  public (with the reason). A new route fails the test until it is listed. Photographer routes
+  must need sign-in and read data only through `forPhotographer(locals.photographerId!)` or
+  `dataFor(event)`; client routes must go through the gallery access check.
+- Fixed by these checks: small tap targets (header links, checkboxes, the editor's back
+  link, the sharing panel's links) and the starting-point buttons' accessible names.
+- Browser tests run without the email quota (`playwright.config.ts`); quotas are covered by
+  unit and database tests.
+- Security read-through of rules 1, 2, 4 and 5 (tenancy, private storage, secrets and rate
+  limits, design data). Fixed:
+  - Sign-in redirects: `?next=/.//evil.com` became `//evil.com` after parsing (an open
+    redirect). `safeNext` now checks the parsed result.
+  - Sign-in and gallery codes were left in the queued email's subject line after sending;
+    the subject is now wiped with the body.
+  - The studio slugs `albums`, `signout`, `theme` and `welcome` were not reserved; a test
+    now checks every top-level app path is.
+- Also fixed after the review (owner, 2026-12-15):
+  - Album lockout: refused guesses counted towards the album's own limit (50 an hour), so
+    anyone with a gallery's address could keep every client of a PIN, password or named-email
+    album out with one wrong guess a minute. Now a call refused by a narrower rule (per IP)
+    does not count towards the wider ones after it (per album). While the album limit is
+    closed, an IP's first try in the last half hour still gets through; IPs that have already
+    guessed are refused. So a flood cannot stop a client's first try, and guessing a PIN
+    while the album is closed needs a new IP address per guess.
+  - Retry times: the first rule that refuses gives the wait, not the longest of all rules.
+  - Named-email code requests answer before looking the address up; the code is saved and
+    emailed afterwards, so response times no longer show who is invited. If the server stops
+    in between (a deploy), that code is not sent and the client asks again.
+  - Left as they are: an invited client's code requests (5 an hour) and a photographer's
+    sign-in codes (5 an hour) can still be used up by someone who knows the address, but each
+    of those requests emails the real person a working code, and photographers with a passkey
+    are not affected. The per-email limits stop the address being flooded with email.
+- Still needs the owner (Phase 1 is not complete until these are done):
+  - The deploy (step 4): GitHub repository, Coolify, R2 buckets, database backups. Then
+    check presigned part uploads against R2 (step 8a).
+  - Two real shoots: upload them and confirm they look clearly different using only
+    settings.
+  - A real iPhone and Android phone on the deployed site: upload, arrange (touch dragging),
+    editor, gallery, locked pages. Passkeys and secure cookies need https, so this waits for
+    the deploy.

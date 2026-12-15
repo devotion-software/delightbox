@@ -420,6 +420,34 @@ export const galleryEmail = mysqlTable(
 	]
 );
 
+/**
+ * A photographer's uploaded font (step 15), usable in any of their designs as `upload:{id}`.
+ * Served publicly from /brand/, like logos.
+ */
+export const uploadedFont = mysqlTable(
+	'uploaded_font',
+	{
+		id: id(),
+		photographerId: ref('photographer_id').notNull(),
+		name: varchar('name', { length: 60 }).notNull(),
+		objectKey: varchar('object_key', { length: 120 }).notNull(),
+		format: mysqlEnum('format', ['woff2', 'woff', 'ttf', 'otf']).notNull(),
+		size: int('size', { unsigned: true }).notNull(),
+		createdAt: utc('created_at')
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(t) => [
+		index('uploaded_font_photographer').on(t.photographerId, t.createdAt),
+		uniqueIndex('uploaded_font_key').on(t.objectKey),
+		foreignKey({
+			name: 'uploaded_font_photographer_fk',
+			columns: [t.photographerId],
+			foreignColumns: [photographer.id]
+		}).onDelete('cascade')
+	]
+);
+
 // --- System tables (not owned by a photographer) --------------------------------------
 
 /**

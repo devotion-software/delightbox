@@ -16,9 +16,31 @@ afterAll(() => env.pool.end());
 let a: Awaited<ReturnType<typeof makeAccount>>;
 let b: Awaited<ReturnType<typeof makeAccount>>;
 
+let aFont: string;
+let bFont: string;
+const fontKey = (id: string, c: string) => `${id}/brand/font-${c.repeat(16)}.woff2`;
+
 beforeAll(async () => {
 	a = await makeAccount(env, 'Alpha Studio');
 	b = await makeAccount(env, 'Beta Studio');
+	// A's album uses A's uploaded font, so deleting it would change A's album.
+	aFont = await a.me.fonts.create({
+		name: 'Alpha Sans',
+		key: fontKey(a.id, 'a'),
+		format: 'woff2',
+		size: 1000
+	});
+	bFont = await b.me.fonts.create({
+		name: 'Beta Sans',
+		key: fontKey(b.id, 'b'),
+		format: 'woff2',
+		size: 1000
+	});
+	const design = startingDesign('studio');
+	await a.me.albums.setDesign(a.albumId, {
+		...design,
+		fonts: { heading: `upload:${aFont}`, body: 'Inter' }
+	});
 });
 
 type Case = {
@@ -348,6 +370,33 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 
+	// Uploaded fonts (step 15)
+	{
+		fn: 'fonts.create',
+		does: "registers A's stored font file as B's",
+		call: (d) =>
+			d.fonts.create({ name: 'Stolen', key: fontKey(a.id, 'c'), format: 'woff2', size: 1000 }),
+		error: InvalidInputError
+	},
+	{
+		fn: 'fonts.rename',
+		does: "renames A's font",
+		call: (d) => d.fonts.rename(aFont, 'Hijacked'),
+		error: NotFoundError
+	},
+	{
+		fn: 'fonts.usage',
+		does: "reads which of A's albums use A's font",
+		call: (d) => d.fonts.usage(aFont),
+		error: NotFoundError
+	},
+	{
+		fn: 'fonts.delete',
+		does: "deletes A's font (and would restyle A's album)",
+		call: (d) => d.fonts.delete(aFont),
+		error: NotFoundError
+	},
+
 	// Purge
 	{
 		fn: 'purge.album',
@@ -376,11 +425,12 @@ const SCOPED_WITHOUT_IDS = [
 	'photographer.emailWording',
 	'photographer.setEmailWording',
 	'galleryEmails.countSince',
+	'fonts.list',
 	'purge.account'
 ];
 
 // Functions that take IDs but skip, rather than refuse, ones the caller does not own.
-const FILTERS_IDS = ['photos.thumbKeys'];
+const FILTERS_IDS = ['photos.thumbKeys', 'fonts.forRefs'];
 
 describe('isolation between photographers', () => {
 	it('every data-layer function is covered by an isolation test', () => {
@@ -413,6 +463,14 @@ describe('isolation between photographers', () => {
 		for (const row of await bData.presets.list()) expect(row.id).not.toBe(a.presetId);
 		expect(await bData.albums.list()).toHaveLength(2);
 		expect(await bData.albums.listDeleted()).toHaveLength(1);
+	});
+
+	it("fonts.forRefs ignores another photographer's fonts", async () => {
+		const bData = env.data.forPhotographer(b.id);
+		expect(await bData.fonts.forRefs([`upload:${aFont}`])).toEqual([]);
+		const mixed = await bData.fonts.forRefs([`upload:${aFont}`, `upload:${bFont}`, 'Inter']);
+		expect(mixed.map((f) => f.id)).toEqual([bFont]);
+		expect((await bData.fonts.list()).map((f) => f.id)).toEqual([bFont]);
 	});
 
 	it("photos.thumbKeys returns nothing for another photographer's photos", async () => {

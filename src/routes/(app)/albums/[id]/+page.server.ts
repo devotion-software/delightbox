@@ -1,5 +1,5 @@
 import { error, redirect } from '@sveltejs/kit';
-import { forPhotographer, NotFoundError } from '#lib/server/data/index.ts';
+import { forPhotographer, NotFoundError, type PhotographerData } from '#lib/server/data/index.ts';
 import { attempt, optionalDate, text } from '#lib/server/form.ts';
 import { galleryPath } from '#lib/server/gallery-access.ts';
 import { sendDialogData } from '#lib/server/gallery-mail.ts';
@@ -47,8 +47,8 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 };
 
 /** The folder must belong to this album, not just to this photographer. */
-async function folderIn(photographerId: string, albumId: string, folderId: string) {
-	const folders = await forPhotographer(photographerId).folders.list(albumId);
+async function folderIn(data: PhotographerData, albumId: string, folderId: string) {
+	const folders = await data.folders.list(albumId);
 	if (!folders.some((f) => f.id === folderId)) throw new NotFoundError('Folder');
 	return folderId;
 }
@@ -81,12 +81,10 @@ export const actions: Actions = {
 
 	renameFolder: async ({ locals, params, request }) => {
 		const form = await request.formData();
-		const pid = locals.photographerId!;
+		const data = forPhotographer(locals.photographerId!);
 		const result = await orNotFound(async () => {
-			const folderId = await folderIn(pid, params.id, text(form, 'id'));
-			return attempt('renameFolder', () =>
-				forPhotographer(pid).folders.rename(folderId, text(form, 'name'))
-			);
+			const folderId = await folderIn(data, params.id, text(form, 'id'));
+			return attempt('renameFolder', () => data.folders.rename(folderId, text(form, 'name')));
 		});
 		if (!result.ok) return result.failure;
 		return { form: 'folders', notice: 'Folder renamed.' };
@@ -94,10 +92,10 @@ export const actions: Actions = {
 
 	deleteFolder: async ({ locals, params, request }) => {
 		const form = await request.formData();
-		const pid = locals.photographerId!;
+		const data = forPhotographer(locals.photographerId!);
 		await orNotFound(async () => {
-			const folderId = await folderIn(pid, params.id, text(form, 'id'));
-			await forPhotographer(pid).folders.delete(folderId);
+			const folderId = await folderIn(data, params.id, text(form, 'id'));
+			await data.folders.delete(folderId);
 		});
 		return { form: 'folders', notice: 'Folder deleted. Its photos are still in the album.' };
 	},

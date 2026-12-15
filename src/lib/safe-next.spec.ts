@@ -12,7 +12,13 @@ describe('safeNext', () => {
 		['/\\evil.example', '/dashboard'],
 		['https://evil.example', '/dashboard'],
 		['javascript:alert(1)', '/dashboard'],
-		['/%2F%2Fevil.example', '/%2F%2Fevil.example']
+		['/%2F%2Fevil.example', '/%2F%2Fevil.example'],
+		// Dot segments are removed when parsed and must not leave "//host".
+		['/.//evil.example', '/dashboard'],
+		['/a/..//evil.example', '/dashboard'],
+		['/%2e//evil.example', '/dashboard'],
+		['/./\\evil.example', '/dashboard'],
+		['/albums/../dashboard', '/dashboard']
 	])('%s → %s', (input, expected) => {
 		expect(safeNext(input)).toBe(expected);
 	});

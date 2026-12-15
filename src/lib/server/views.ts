@@ -1,3 +1,4 @@
+import type { UploadedFonts } from '../design/fonts.ts';
 import { logoView } from './branding.ts';
 import { galleryPath, type Gallery } from './gallery-access.ts';
 import { RESTORE_WINDOW_DAYS } from './data/context.ts';
@@ -119,6 +120,7 @@ export function galleryView(
 		folders: { id: string; name: string }[];
 		photoCount: number;
 		cover: { thumbUrl: string; previewUrl: string } | null;
+		fonts?: UploadedFonts;
 	}
 ) {
 	return {
@@ -133,6 +135,7 @@ export function galleryView(
 			logo: logoView(g)
 		},
 		design: g.design,
+		fonts: extra.fonts ?? {},
 		cover: extra.cover && {
 			photoId: g.coverPhotoId,
 			focalX: g.coverFocalX,

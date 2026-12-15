@@ -93,6 +93,7 @@ export const inputs = {
 	design: z.record(z.string(), z.unknown()),
 	preset: z.strictObject({ name: z.string(), design: z.record(z.string(), z.unknown()) }),
 	presetName: z.strictObject({ name: z.string() }),
+	fontName: z.strictObject({ name: z.string() }),
 	/** Checked in full by the data layer (photographer.ts). */
 	branding: z.strictObject({
 		businessName: z.string().optional(),

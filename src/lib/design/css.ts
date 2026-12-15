@@ -2,10 +2,10 @@
 // colours, bounded whole numbers, fixed choices) or from tables in our code (fonts), so no
 // photographer text ever reaches CSS (CLAUDE.md rule 5).
 import { derivedColours } from './colour.ts';
-import { fontStack } from './fonts.ts';
+import { fontStack, type UploadedFonts } from './fonts.ts';
 import type { GalleryDesign } from './schema.ts';
 
-export function designVars(d: GalleryDesign): Record<string, string> {
+export function designVars(d: GalleryDesign, uploads: UploadedFonts = {}): Record<string, string> {
 	const c = derivedColours(d.colors);
 	return {
 		'--g-bg': d.colors.background,
@@ -15,8 +15,8 @@ export function designVars(d: GalleryDesign): Record<string, string> {
 		'--g-muted': c.muted,
 		'--g-line': c.line,
 		'--g-soft': c.soft,
-		'--g-heading': fontStack(d.fonts.heading),
-		'--g-body': fontStack(d.fonts.body),
+		'--g-heading': fontStack(d.fonts.heading, uploads),
+		'--g-body': fontStack(d.fonts.body, uploads),
 		'--g-title': `${d.titleSize}px`,
 		'--g-gap': `${d.gap}px`,
 		'--g-radius': `${d.radius}px`,

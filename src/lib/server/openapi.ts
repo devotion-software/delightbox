@@ -126,6 +126,18 @@ const SCHEMAS = {
 			galleryBase: { type: 'string', format: 'uri' }
 		}
 	},
+	UploadedFont: {
+		type: 'object',
+		properties: {
+			id: { type: 'string' },
+			ref: { type: 'string', description: 'What a design stores in fonts.heading or fonts.body' },
+			name: { type: 'string', maxLength: 60 },
+			format: { type: 'string', enum: ['woff2', 'woff', 'ttf', 'otf'] },
+			size: { type: 'integer', description: 'Bytes' },
+			url: { type: 'string', description: 'Public, cached for good' },
+			createdAt: { type: 'string', format: 'date-time' }
+		}
+	},
 	EmailWording: {
 		type: 'object',
 		properties: {
@@ -818,6 +830,102 @@ const wordingBody = okWith('Wording', {
 });
 
 /** Branding and gallery emails (step 14). */
+const fontBody = okWith('Font', { type: 'object', properties: { font: ref('UploadedFont') } });
+
+/** Uploaded fonts (step 15). */
+const FONT_PATHS = {
+	'/api/v1/fonts': {
+		get: {
+			tags: ['Design'],
+			summary: 'Your uploaded fonts, oldest first',
+			responses: {
+				200: okWith('Fonts', {
+					type: 'object',
+					properties: { fonts: { type: 'array', items: ref('UploadedFont') } }
+				})
+			}
+		},
+		post: {
+			tags: ['Design'],
+			summary:
+				'Upload a font: the file itself as the body. WOFF2, WOFF, TTF or OTF (read from the file), up to 500 KB, 10 fonts each.',
+			parameters: [
+				{ name: 'name', in: 'query', required: true, schema: { type: 'string', maxLength: 60 } },
+				{
+					name: 'licence',
+					in: 'query',
+					required: true,
+					description: 'You confirm you have a licence to use the font on the web',
+					schema: { type: 'string', enum: ['confirmed'] }
+				}
+			],
+			requestBody: {
+				required: true,
+				content: {
+					'font/woff2': { schema: { type: 'string', format: 'binary' } },
+					'application/octet-stream': { schema: { type: 'string', format: 'binary' } }
+				}
+			},
+			responses: {
+				201: fontBody,
+				400: error('licence_needed or invalid_input (name)'),
+				409: error('font_limit: 10 fonts already'),
+				413: error('rejected_file with reason too_large'),
+				415: error('unsupported_media_type'),
+				422: error('rejected_file with reason not_a_font')
+			}
+		}
+	},
+	'/api/v1/fonts/{id}': {
+		parameters: [idParam('id')],
+		patch: {
+			tags: ['Design'],
+			summary: 'Rename a font',
+			requestBody: body({
+				type: 'object',
+				required: ['name'],
+				properties: { name: { type: 'string', maxLength: 60 } }
+			}),
+			responses: { 200: fontBody, 400: invalid, 404: notFound }
+		},
+		delete: {
+			tags: ['Design'],
+			summary:
+				'Delete a font. Albums and presets using it switch to Playfair Display (headings) and Inter (text).',
+			responses: { 204: { description: 'Deleted' }, 404: notFound }
+		}
+	},
+	'/api/v1/fonts/{id}/usage': {
+		parameters: [idParam('id')],
+		get: {
+			tags: ['Design'],
+			summary: 'Albums and presets using a font',
+			responses: {
+				200: okWith('Font usage', {
+					type: 'object',
+					properties: {
+						albums: {
+							type: 'array',
+							items: {
+								type: 'object',
+								properties: { id: { type: 'string' }, title: { type: 'string' } }
+							}
+						},
+						presets: {
+							type: 'array',
+							items: {
+								type: 'object',
+								properties: { id: { type: 'string' }, name: { type: 'string' } }
+							}
+						}
+					}
+				}),
+				404: notFound
+			}
+		}
+	}
+};
+
 const BRANDING_PATHS = {
 	'/api/v1/me/branding': {
 		get: {
@@ -1209,6 +1317,7 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			...PRESET_PATHS,
 			...ACCESS_PATHS,
 			...BRANDING_PATHS,
+			...FONT_PATHS,
 			...UPLOAD_PATHS,
 			...GALLERY_PATHS,
 			...UNLOCK_PATHS,
