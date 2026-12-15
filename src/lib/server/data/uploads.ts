@@ -5,6 +5,7 @@ import { requireAlbum } from './albums.ts';
 import { owned, type Context, type Executor } from './context.ts';
 import { ConflictError, NotFoundError, parseInput } from './errors.ts';
 import { nextPhotoPosition, requireFolder } from './folders.ts';
+import { queueDeletions } from './housekeeping.ts';
 import { album, photo, photoUpload } from './schema.ts';
 
 // Uploads (step 8). The browser sends files straight to storage; these functions keep the
@@ -212,11 +213,16 @@ export function uploadFunctions(ctx: Context, photographerId: string) {
 			return { ...p, uploadStatus: 'ready' as const };
 		},
 
-		/** Removes an unfinished upload. Returns what storage must clean up. */
+		/** Removes an unfinished upload and queues its files (and multipart upload) for deletion. */
 		cancel(photoId: string) {
 			return db.transaction(async (tx) => {
 				const { photo: p, upload } = await requirePending(tx, photographerId, photoId);
 				await tx.delete(photo).where(and(eq(photo.id, photoId), owned(photo, photographerId)));
+				await queueDeletions(tx, ctx.now(), [
+					{ key: p.originalKey, multipartId: upload.multipartId },
+					{ key: p.previewKey },
+					{ key: p.thumbKey }
+				]);
 				return {
 					keys: [p.originalKey, p.previewKey, p.thumbKey],
 					multipart: upload.multipartId

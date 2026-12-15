@@ -32,7 +32,6 @@ function fakeSender(
 const worker = (sender: EmailSender, quota: QuotaLimits = DEFAULT_QUOTA) =>
 	createEmailWorker({
 		outbox,
-		rateLimits: env.data.rateLimits,
 		sender,
 		from: 'Gallery <hello@example.com>',
 		quota,

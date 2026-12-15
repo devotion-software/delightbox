@@ -29,11 +29,11 @@ R2 endpoint, used below as `<R2_ENDPOINT>`:
 
 R2 object storage → Create bucket, three times. Choose the same location for all three.
 
-| Bucket                  | Holds                                             |
-| ----------------------- | ------------------------------------------------- |
-| `gallery-photos`        | Originals, previews and thumbnails (private)      |
-| `gallery-photos-backup` | Nightly copy of originals (job arrives in step 8) |
-| `gallery-db-backups`    | Coolify's database backups                        |
+| Bucket                  | Holds                                        |
+| ----------------------- | -------------------------------------------- |
+| `gallery-photos`        | Originals, previews and thumbnails (private) |
+| `gallery-photos-backup` | Nightly copy of originals (02:00 UTC)        |
+| `gallery-db-backups`    | Coolify's database backups                   |
 
 Leave public access **off** on all three (CLAUDE.md rule 2).
 
@@ -175,9 +175,25 @@ Photo storage (step 8), with the `gallery-app` token from 1.3:
 | `S3_ACCESS_KEY_ID`     | `gallery-app` Access Key ID   |
 | `S3_SECRET_ACCESS_KEY` | `gallery-app` Secret (secret) |
 | `S3_BUCKET_PHOTOS`     | `gallery-photos`              |
+| `S3_BUCKET_BACKUP`     | `gallery-photos-backup`       |
 
 After the first deploy, upload a photo larger than 16 MB once to check that R2 accepts
 uploads in parts from the browser (see `docs/DECISIONS.md`, step 8a).
+
+### 3.4.1 Background tasks
+
+Each app container runs the housekeeping tasks (deleting files, purging albums deleted over
+30 days ago, cancelling uploads abandoned for a day, the nightly backup of originals, removing
+expired records). A lock in the `scheduled_task` table means each runs in one container at a
+time. To see their last runs (Coolify → database → terminal, or any SQL client):
+
+```sql
+SELECT name, last_finished_at, last_result, last_error, next_run_at FROM scheduled_task;
+SELECT COUNT(*), MAX(attempts), MAX(last_error) FROM storage_deletion;
+```
+
+A growing `storage_deletion` count with errors means the app cannot delete from R2: check the
+`gallery-app` token. Rows are retried every few minutes, up to every six hours, until it works.
 
 ### 3.5 Deploy
 
@@ -231,3 +247,18 @@ Required before the beta (docs/PHASES.md). Do it once now as well.
 
 To restore production for real, use Coolify → database → Backups → Import backup. Stop the app
 first and take a fresh backup of the current state.
+
+### 5.1 Restoring photos
+
+`gallery-photos-backup` holds a copy of every original (not previews or thumbnails) made the
+night after upload, under the same keys. Deleting a photo, or purging an album, removes its
+backup copy too. To copy originals back, for example one photographer's, with the AWS CLI and
+the `gallery-app` token:
+
+```sh
+aws s3 sync s3://gallery-photos-backup/<photographerId>/ s3://gallery-photos/<photographerId>/ \
+  --endpoint-url <R2_ENDPOINT> --exclude '*' --include '*/original.jpg'
+```
+
+Previews and thumbnails are not backed up. A restored photo shows without them until a tool
+to remake them exists (not built yet: ask before relying on this).

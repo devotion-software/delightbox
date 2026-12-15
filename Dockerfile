@@ -11,7 +11,7 @@ COPY . .
 RUN DATABASE_URL=mysql://build-placeholder/none ORIGIN=https://build.invalid \
     BETTER_AUTH_SECRET=build-placeholder-not-used-at-runtime-000 \
     S3_ENDPOINT=https://build.invalid S3_ACCESS_KEY_ID=build S3_SECRET_ACCESS_KEY=build \
-    S3_BUCKET_PHOTOS=build npm run build && npm prune --omit=dev
+    S3_BUCKET_PHOTOS=build S3_BUCKET_BACKUP=build npm run build && npm prune --omit=dev
 
 # --- Run ---------------------------------------------------------------------
 FROM node:24-alpine

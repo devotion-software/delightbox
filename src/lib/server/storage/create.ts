@@ -1,6 +1,7 @@
 import {
 	AbortMultipartUploadCommand,
 	CompleteMultipartUploadCommand,
+	CopyObjectCommand,
 	CreateMultipartUploadCommand,
 	DeleteObjectsCommand,
 	GetObjectCommand,
@@ -23,6 +24,8 @@ export type StorageConfig = {
 	accessKeyId: string;
 	secretAccessKey: string;
 	bucket: string;
+	/** Nightly copies of originals (step 8b). */
+	backupBucket: string;
 };
 
 /** How long an upload link works. Long enough for a slow part on a poor connection. */
@@ -44,6 +47,33 @@ export function createStorage(config: StorageConfig) {
 		responseChecksumValidation: 'WHEN_REQUIRED'
 	});
 	const Bucket = config.bucket;
+	const Backup = config.backupBucket;
+
+	async function head(bucket: string, key: string) {
+		try {
+			const res = await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+			return { bytes: res.ContentLength ?? 0, contentType: res.ContentType ?? '' };
+		} catch (error) {
+			if (error instanceof NotFound || (error as { name?: string }).name === 'NotFound')
+				return null;
+			throw error;
+		}
+	}
+
+	async function removeFrom(bucket: string, keys: string[]) {
+		for (let i = 0; i < keys.length; i += 1000) {
+			const batch = keys.slice(i, i + 1000);
+			const res = await client.send(
+				new DeleteObjectsCommand({
+					Bucket: bucket,
+					Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true }
+				})
+			);
+			if (res.Errors?.length) {
+				throw new Error(`Could not delete ${res.Errors.length} files: ${res.Errors[0].Message}`);
+			}
+		}
+	}
 
 	return {
 		bucket: Bucket,
@@ -119,16 +149,7 @@ export function createStorage(config: StorageConfig) {
 		},
 
 		/** Size and type of a stored file, or null if it is not there. */
-		async describe(key: string) {
-			try {
-				const res = await client.send(new HeadObjectCommand({ Bucket, Key: key }));
-				return { bytes: res.ContentLength ?? 0, contentType: res.ContentType ?? '' };
-			} catch (error) {
-				if (error instanceof NotFound || (error as { name?: string }).name === 'NotFound')
-					return null;
-				throw error;
-			}
-		},
+		describe: (key: string) => head(Bucket, key),
 
 		/** The first `bytes` of a file (for checking its header). */
 		async readStart(key: string, bytes: number) {
@@ -139,21 +160,34 @@ export function createStorage(config: StorageConfig) {
 			return new Uint8Array(await res.Body.transformToByteArray());
 		},
 
-		/** Deletes files, 1000 per request (the S3 limit). Missing files are not an error. */
+		/**
+		 * Deletes files from the photo bucket and their backup copies, 1000 per request (the S3
+		 * limit). Missing files are not an error.
+		 */
 		async remove(keys: string[]) {
-			for (let i = 0; i < keys.length; i += 1000) {
-				const batch = keys.slice(i, i + 1000);
-				const res = await client.send(
-					new DeleteObjectsCommand({
-						Bucket,
-						Delete: { Objects: batch.map((Key) => ({ Key })), Quiet: true }
-					})
-				);
-				if (res.Errors?.length) {
-					throw new Error(`Could not delete ${res.Errors.length} files: ${res.Errors[0].Message}`);
-				}
-			}
+			await removeFrom(Bucket, keys);
+			await removeFrom(Backup, keys);
 		},
+
+		/**
+		 * Copies a file to the backup bucket, inside storage (it does not pass through us), and
+		 * returns the copy's size.
+		 */
+		async backUp(key: string) {
+			const res = await client.send(
+				new CopyObjectCommand({
+					Bucket: Backup,
+					Key: key,
+					CopySource: `${Bucket}/${encodeURIComponent(key).replaceAll('%2F', '/')}`
+				})
+			);
+			// A slow copy can answer 200 with an error in the body (SeaweedFS documents this);
+			// checking the copy afterwards catches it either way.
+			if (!res.CopyObjectResult) throw new Error(`Copy of ${key} returned no result`);
+			return (await head(Backup, key))?.bytes ?? null;
+		},
+
+		describeBackup: (key: string) => head(Backup, key),
 
 		close: () => client.destroy()
 	};

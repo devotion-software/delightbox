@@ -1,5 +1,6 @@
 import {
 	S3_ACCESS_KEY_ID,
+	S3_BUCKET_BACKUP,
 	S3_BUCKET_PHOTOS,
 	S3_ENDPOINT,
 	S3_REGION,
@@ -12,6 +13,7 @@ export const storage = createStorage({
 	region: S3_REGION,
 	accessKeyId: S3_ACCESS_KEY_ID,
 	secretAccessKey: S3_SECRET_ACCESS_KEY,
-	bucket: S3_BUCKET_PHOTOS
+	bucket: S3_BUCKET_PHOTOS,
+	backupBucket: S3_BUCKET_BACKUP
 });
 export { UPLOAD_LINK_SECONDS, VIEW_LINK_SECONDS } from './create.ts';

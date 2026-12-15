@@ -81,6 +81,10 @@ export const variables = defineEnvVars({
 		description: 'Private bucket for originals, previews and thumbnails.',
 		schema: z.string().min(1)
 	},
+	S3_BUCKET_BACKUP: {
+		description: 'Private bucket for the nightly copy of originals (same credentials).',
+		schema: z.string().min(1)
+	},
 
 	DEBUG_CLIENT_IP: {
 		description: 'Set to 1 to enable GET /api/v1/debug/client-ip (deploy check). Leave off.',

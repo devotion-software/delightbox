@@ -65,6 +65,13 @@ starts the upload and checks the files before the photo goes live. See `docs/DEC
 - `npm run storage:setup`: CORS and lifecycle rules on the bucket (`npm run dev` runs it with
   `--create` against SeaweedFS).
 
+## Background tasks
+
+`src/lib/server/jobs/`: the scheduler and housekeeping tasks (file deletion queue, 30-day
+album purge, abandoned uploads, nightly backup of originals, expired records). They start with
+the server; see `docs/DECISIONS.md` (step 8b). `npm run test:db` also tests storage against
+SeaweedFS, so `npm run db:up` must be running.
+
 ## Email
 
 Every email goes through the `email_outbox` table and a worker started with the server

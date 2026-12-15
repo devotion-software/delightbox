@@ -10,6 +10,7 @@ import { emailOutboxFunctions } from './email-outbox.ts';
 import { rateLimitFunctions } from './rate-limit.ts';
 import { signupFunctions } from './signup.ts';
 import { uploadFunctions } from './uploads.ts';
+import { housekeepingFunctions } from './housekeeping.ts';
 
 const ID = /^[0-9a-z]{25}$/;
 
@@ -45,6 +46,12 @@ export function createDataLayer(ctx: Context) {
 		 * the photographer ID is found in the first place (from the session, never the request).
 		 */
 		signup: signupFunctions(ctx),
+
+		/**
+		 * Background tasks (step 8b): finds work across all photographers and returns IDs only;
+		 * changes then go through forPhotographer(id).
+		 */
+		housekeeping: housekeepingFunctions(ctx),
 
 		/** System tables, not owned by any photographer. */
 		rateLimits: rateLimitFunctions(ctx),

@@ -5,7 +5,7 @@ import {
 	MAILPIT_URL,
 	RESEND_API_KEY
 } from '$app/env/private';
-import { emailOutbox, rateLimits } from '../data/index.ts';
+import { emailOutbox } from '../data/index.ts';
 import type { OutboxMessage } from '../data/email-outbox.ts';
 import { mailpitSender } from './mailpit.ts';
 import { DEFAULT_QUOTA } from './quota.ts';
@@ -24,7 +24,6 @@ const sender = pickSender();
 const worker = sender
 	? createEmailWorker({
 			outbox: emailOutbox,
-			rateLimits,
 			sender,
 			from: EMAIL_FROM,
 			quota: { ...DEFAULT_QUOTA, daily: EMAIL_DAILY_LIMIT, monthly: EMAIL_MONTHLY_LIMIT },

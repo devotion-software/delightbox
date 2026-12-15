@@ -268,11 +268,14 @@ export const photo = mysqlTable(
 		thumbKey: varchar('thumb_key', { length: 255 }).notNull(),
 		takenAt: utc('taken_at'),
 		uploadStatus: mysqlEnum('upload_status', ['pending', 'ready']).notNull().default('pending'),
+		// When the original was copied to the backup bucket (step 8b). Null: not yet.
+		backedUpAt: utc('backed_up_at'),
 		...timestamps
 	},
 	(t) => [
 		index('photo_album_position').on(t.albumId, t.position),
 		index('photo_photographer').on(t.photographerId),
+		index('photo_backup_due').on(t.backedUpAt, t.uploadStatus),
 		foreignKey({
 			name: 'photo_album_fk',
 			columns: [t.albumId, t.photographerId],
@@ -390,5 +393,44 @@ export const photoUpload = mysqlTable(
 	(t) => [
 		index('photo_upload_photographer').on(t.photographerId, t.createdAt),
 		index('photo_upload_created').on(t.createdAt)
+	]
+);
+
+/**
+ * Recurring background tasks (step 8b). Every app container checks this table; a task is
+ * run by whichever container takes its lock, so two containers never run it at once.
+ */
+export const scheduledTask = mysqlTable('scheduled_task', {
+	name: varchar('name', { length: 60 }).primaryKey(),
+	nextRunAt: utc('next_run_at').notNull(),
+	lockToken: ref('lock_token'),
+	lockedUntil: utc('locked_until'),
+	lastStartedAt: utc('last_started_at'),
+	lastFinishedAt: utc('last_finished_at'),
+	lastResult: varchar('last_result', { length: 255 }),
+	lastError: varchar('last_error', { length: 1000 })
+});
+
+/**
+ * Files to delete from storage (step 8b). Rows are written in the same transaction that
+ * removes the database rows, so a storage failure cannot leave files nobody can reach.
+ */
+export const storageDeletion = mysqlTable(
+	'storage_deletion',
+	{
+		id: id(),
+		objectKey: varchar('object_key', { length: 255 }).notNull(),
+		// Set for an unfinished multipart upload, which must be cancelled as well.
+		multipartId: varchar('multipart_id', { length: 255 }),
+		attempts: tinyint('attempts', { unsigned: true }).notNull().default(0),
+		nextAttemptAt: utc('next_attempt_at').notNull(),
+		claimToken: ref('claim_token'),
+		lockedUntil: utc('locked_until'),
+		lastError: varchar('last_error', { length: 500 }),
+		createdAt: utc('created_at').notNull()
+	},
+	(t) => [
+		index('storage_deletion_due').on(t.nextAttemptAt),
+		index('storage_deletion_claim').on(t.claimToken)
 	]
 );

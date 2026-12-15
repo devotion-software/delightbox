@@ -91,5 +91,16 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 	const client = storageClient();
 	await setupStorage({ client, bucket, origins, create: values.create });
 	console.log(`CORS set on ${bucket} for ${origins.join(', ')}`);
+	// Locally (SeaweedFS) also create the backup bucket; the app deletes from it too. It needs no
+	// CORS: browsers never reach it. On R2 it is created by hand (docs/DEPLOY.md).
+	const backup = process.env.S3_BUCKET_BACKUP;
+	if (values.create && !values.bucket && backup) {
+		try {
+			await client.send(new HeadBucketCommand({ Bucket: backup }));
+		} catch {
+			await client.send(new CreateBucketCommand({ Bucket: backup }));
+			console.log(`Created ${backup}`);
+		}
+	}
 	client.destroy();
 }

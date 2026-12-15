@@ -18,6 +18,7 @@ export const E2E = {
 		region: process.env.S3_REGION || 'auto',
 		accessKeyId: required('S3_ACCESS_KEY_ID'),
 		secretAccessKey: required('S3_SECRET_ACCESS_KEY'),
-		bucket: required('E2E_S3_BUCKET_PHOTOS')
+		bucket: required('E2E_S3_BUCKET_PHOTOS'),
+		backupBucket: required('E2E_S3_BUCKET_BACKUP')
 	}
 };

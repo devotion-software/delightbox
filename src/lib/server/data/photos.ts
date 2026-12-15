@@ -6,6 +6,7 @@ import { InvalidInputError, NotFoundError, parseInput } from './errors.ts';
 import { nextPhotoPosition, requireFolder } from './folders.ts';
 import { assertSameSet, writePositions } from './ordering.ts';
 import { album, photo } from './schema.ts';
+import { queueDeletions } from './housekeeping.ts';
 import { firstPhoto } from './uploads.ts';
 
 const ids = z.array(z.string().regex(/^[0-9a-z]{25}$/)).max(10_000);
@@ -90,7 +91,7 @@ export function photoFunctions(ctx: Context, photographerId: string) {
 		},
 
 		/**
-		 * Deletes photos for good. Returns their storage keys to delete. If the cover went, the
+		 * Deletes photos for good and queues their files for deletion. Returns the keys. If the cover went, the
 		 * first remaining photo becomes the cover.
 		 */
 		async delete(albumId: string, photoIds: string[]) {
@@ -104,13 +105,19 @@ export function photoFunctions(ctx: Context, photographerId: string) {
 					.where(and(scope, inArray(photo.id, list)));
 				if (rows.length !== new Set(list).size) throw new NotFoundError('Photo');
 				await tx.delete(photo).where(and(scope, inArray(photo.id, list)));
+				const keys = rows.flatMap((r) => [r.o, r.p, r.t]);
+				await queueDeletions(
+					tx,
+					ctx.now(),
+					keys.map((key) => ({ key }))
+				);
 				if (current.coverPhotoId && list.includes(current.coverPhotoId)) {
 					await tx
 						.update(album)
 						.set({ coverPhotoId: await firstPhoto(tx, photographerId, albumId) })
 						.where(and(eq(album.id, albumId), owned(album, photographerId)));
 				}
-				return rows.flatMap((r) => [r.o, r.p, r.t]);
+				return keys;
 			});
 		}
 	};

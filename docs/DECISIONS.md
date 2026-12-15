@@ -206,9 +206,32 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
   the cover makes the album's first remaining photo the cover.
 - The photographer sees thumbnails through links that expire after an hour, issued after the
   album lookup that only the owner passes (rule 2). Clients get theirs in step 9.
-- Deleting photos removes the rows, then the files. Until step 8b's retrying queue, a storage
-  failure there is logged and leaves unreachable files.
+- Deleting photos removes the rows and queues the files for deletion (step 8b).
 - Local development: `npm run dev` creates the SeaweedFS bucket and sets its CORS rule
   (`scripts/storage-setup.js`); the browser tests use their own bucket, `gallery-photos-e2e`.
 - Not yet checked against R2: presigned links for parts. Cloudflare documents presigned
   whole-file uploads, not parts. They work on SeaweedFS; check once R2 exists (DEPLOY.md).
+
+## Housekeeping (step 8b, 2026-12-15)
+
+- Background tasks run inside every app container. The `scheduled_task` table holds each
+  task's next run and a lock, taken with one conditional UPDATE, so a task runs in one container
+  at a time, also while Coolify runs the old and new release side by side. A container that
+  dies mid-task loses its lock when it runs out (the task's time limit plus five minutes).
+- On shutdown a long task stops at its next batch; the rest is done on its next run.
+- Files are deleted through the `storage_deletion` queue, written in the same transaction that
+  deletes the rows (photo deletion, upload cancel, album purge). The queue is worked every
+  minute and straight after a deletion. A failed batch is retried after 1 minute, doubling to at
+  most 6 hours, and never given up. Unfinished multipart uploads are cancelled with their files.
+- Each file is deleted from both the photo bucket and the backup bucket (owner, 8b plan):
+  deletion on request means deleted. Deleted albums can still be restored for 30 days.
+- Tasks: deleting queued files (every minute), purging albums deleted over 30 days ago,
+  cancelling uploads unfinished for 24 hours (not in deleted albums: the purge does those),
+  removing expired rate-limit windows and sign-up claims (each hourly), and backing up
+  originals nightly at 02:00 UTC.
+- Backup: originals only (spec), copied inside storage (CopyObject), four at a time, the copy's
+  size checked, then `photo.backed_up_at` set. A failed copy is tried again the next night.
+  The `S3_BUCKET_BACKUP` setting is required so backups cannot be switched off by omission.
+- Signup claims were never cleared before this step; the hourly task now does it.
+- The tasks find work across all photographers (`data.housekeeping`, IDs only) and make every
+  change through `forPhotographer(id)`.

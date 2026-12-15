@@ -1,6 +1,7 @@
 import type { RequestEvent } from '@sveltejs/kit';
 import { z } from 'zod';
 import { ConflictError, InvalidInputError, NotFoundError, forPhotographer } from './data/index.ts';
+import { deleteSoon } from './jobs/index.ts';
 import { storage } from './storage/index.ts';
 import { IncompleteUploadError, RejectedFileError, uploadService } from './uploads.ts';
 import { apiError } from './auth/access.ts';
@@ -13,7 +14,7 @@ export const dataFor = (event: Pick<RequestEvent, 'locals'>) =>
 
 /** Uploads and photo deletion for the signed-in photographer. */
 export const uploadsFor = (event: Pick<RequestEvent, 'locals'>) =>
-	uploadService(dataFor(event), storage);
+	uploadService(dataFor(event), storage, deleteSoon);
 
 class UnsupportedMediaType extends Error {}
 

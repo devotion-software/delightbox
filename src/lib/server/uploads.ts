@@ -45,7 +45,15 @@ export class IncompleteUploadError extends Error {
 
 type Pending = Awaited<ReturnType<PhotographerData['uploads']['get']>>;
 
-export function uploadService(data: PhotographerData, storage: Storage) {
+/**
+ * `deleteSoon` asks the deletion queue to run now rather than at its next minute; files are
+ * queued by the data layer either way.
+ */
+export function uploadService(
+	data: PhotographerData,
+	storage: Storage,
+	deleteSoon: () => void = () => undefined
+) {
 	/** Everything the client needs to send (or carry on sending) the files. */
 	async function instructions({ photo, upload }: Pending, resumed: boolean) {
 		const [preview, thumb] = await Promise.all([
@@ -89,14 +97,6 @@ export function uploadService(data: PhotographerData, storage: Storage) {
 		const multipartId = await storage.startMultipart(photo.originalKey, JPEG);
 		await data.uploads.setMultipart(photo.id, multipartId, PART_BYTES);
 		return { photo, upload: { ...upload, multipartId, partBytes: PART_BYTES } };
-	}
-
-	async function removeFiles(
-		keys: string[],
-		multipart: { key: string; multipartId: string } | null
-	) {
-		if (multipart) await storage.abortMultipart(multipart.key, multipart.multipartId);
-		await storage.remove(keys);
 	}
 
 	async function readOriginalHeader(key: string): Promise<JpegInfo> {
@@ -214,8 +214,8 @@ export function uploadService(data: PhotographerData, storage: Storage) {
 
 			const problem = await problems(pending, album.keepLocation);
 			if (problem) {
-				const removed = await data.uploads.cancel(photoId);
-				await removeFiles(removed.keys, removed.multipart);
+				await data.uploads.cancel(photoId);
+				deleteSoon();
 				throw new RejectedFileError(problem.reason, problem.message);
 			}
 			return data.uploads.finish(photoId);
@@ -223,18 +223,14 @@ export function uploadService(data: PhotographerData, storage: Storage) {
 
 		/** Stops an upload and removes whatever arrived. */
 		async cancel(photoId: string) {
-			const removed = await data.uploads.cancel(photoId);
-			await removeFiles(removed.keys, removed.multipart);
+			await data.uploads.cancel(photoId);
+			deleteSoon();
 		},
 
-		/** Deletes photos and their files. */
+		/** Deletes photos; their files are queued for deletion in the same transaction. */
 		async deletePhotos(albumId: string, photoIds: string[]) {
-			const keys = await data.photos.delete(albumId, photoIds);
-			// The rows are gone; a failure here leaves files nobody can reach. Step 8b moves this
-			// to a queue that retries.
-			await storage.remove(keys).catch((error: unknown) => {
-				console.error('Could not delete photo files', error);
-			});
+			await data.photos.delete(albumId, photoIds);
+			deleteSoon();
 		}
 	};
 }

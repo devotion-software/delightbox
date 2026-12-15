@@ -141,8 +141,8 @@ test('an original that still has GPS is rejected and its files removed, unless t
 	expect(res.status()).toBe(422);
 	expect(await res.json()).toMatchObject({ error: 'rejected_file', reason: 'location_data' });
 	expect(await photoRows(albumId)).toEqual([]);
-	expect(await storage.describe(row.original_key)).toBeNull();
-	expect(await storage.describe(row.thumb_key)).toBeNull();
+	await expect.poll(() => storage.describe(row.original_key)).toBeNull(); // deleted by the queue, moments later
+	await expect.poll(() => storage.describe(row.thumb_key)).toBeNull(); // deleted by the queue, moments later
 
 	// With "keep location" on, the same file is accepted and keeps its GPS.
 	expect((await api.patch(`/albums/${albumId}`, { keepLocation: true })).status()).toBe(200);
@@ -257,7 +257,7 @@ test('cancel removes the upload and its files; delete and cover work on photos',
 	);
 	const [, , , dRow] = await photoRows(albumId);
 	expect((await api.delete(`/albums/${albumId}/uploads/${cancelled.photoId}`)).status()).toBe(204);
-	expect(await storage.describe(dRow.original_key)).toBeNull();
+	await expect.poll(() => storage.describe(dRow.original_key)).toBeNull(); // deleted by the queue, moments later
 
 	expect((await api.put(`/albums/${albumId}/cover`, { photoId: photos[1] })).status()).toBe(200);
 	const rows = await photoRows(albumId);
@@ -267,7 +267,7 @@ test('cancel removes the upload and its files; delete and cover work on photos',
 		).status()
 	).toBe(204);
 	for (const key of [rows[1].original_key, rows[1].preview_key, rows[2].thumb_key]) {
-		expect(await storage.describe(key)).toBeNull();
+		await expect.poll(() => storage.describe(key)).toBeNull(); // deleted by the queue, moments later
 	}
 	const album = (await (await api.get(`/albums/${albumId}`)).json()) as {
 		album: { coverPhotoId: string };

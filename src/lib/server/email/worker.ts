@@ -14,7 +14,6 @@ export const backoffMs = (attempts: number) => Math.min(30_000 * 2 ** (attempts 
 
 export type EmailWorkerOptions = {
 	outbox: Outbox;
-	rateLimits: DataLayer['rateLimits'];
 	sender: EmailSender;
 	from: string;
 	quota: QuotaLimits;
@@ -100,16 +99,11 @@ export function createEmailWorker(o: EmailWorkerOptions) {
 	let timer: ReturnType<typeof setTimeout> | undefined;
 	let running: Promise<unknown> | undefined;
 	let stopped = true;
-	let lastPurge = 0;
 
 	async function tick(intervalMs: number) {
 		try {
 			running = runOnce();
 			await running;
-			if (Date.now() - lastPurge > 3_600_000) {
-				lastPurge = Date.now();
-				await o.rateLimits.purgeExpired();
-			}
 		} catch (error) {
 			const cause = (error as { cause?: Error }).cause;
 			log(`worker error: ${String(error)}${cause ? ` (cause: ${cause.message})` : ''}`);

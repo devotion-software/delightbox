@@ -1,0 +1,322 @@
+import { eq, inArray, like } from 'drizzle-orm';
+import { afterAll, beforeEach, describe, expect, it } from 'vitest';
+import { deletionBackoffMs } from '../data/housekeeping.ts';
+import { album, photo, photoUpload, scheduledTask, storageDeletion } from '../data/schema.ts';
+import { makeAccount, snapshot, testDataLayer, uploadInput } from '../data/test-fixtures.ts';
+import { createScheduler, nextRun, type TaskDefinition } from './scheduler.ts';
+import { createTasks } from './tasks.ts';
+
+const env = testDataLayer();
+afterAll(() => env.pool.end());
+
+const HOUR = 60 * 60 * 1000;
+const DAY = 24 * HOUR;
+const start = env.clock.now;
+const at = (ms: number) => (env.clock.now = new Date(start.getTime() + ms));
+
+beforeEach(async () => {
+	env.clock.now = start;
+	await env.db.delete(storageDeletion);
+	await env.db.delete(scheduledTask);
+});
+
+/** Storage that records what it was asked to do, and fails on request. */
+function fakeStorage() {
+	const s = {
+		removed: [] as string[],
+		aborted: [] as string[],
+		copied: [] as string[],
+		failRemove: false,
+		/** Backup copies of these keys fail; a number gives the copy a wrong size. */
+		badCopies: new Map<string, 'error' | number>(),
+		sizes: new Map<string, number>(),
+		remove(keys: string[]) {
+			if (s.failRemove) return Promise.reject(new Error('storage is down'));
+			s.removed.push(...keys);
+			return Promise.resolve();
+		},
+		abortMultipart(key: string, uploadId: string) {
+			s.aborted.push(`${key}#${uploadId}`);
+			return Promise.resolve();
+		},
+		backUp(key: string) {
+			const bad = s.badCopies.get(key);
+			if (bad === 'error') return Promise.reject(new Error('copy failed'));
+			s.copied.push(key);
+			return Promise.resolve(bad ?? s.sizes.get(key) ?? 20_000_000);
+		}
+	};
+	return s;
+}
+
+const queuedKeys = async (prefix: string) =>
+	(
+		await env.db
+			.select({ key: storageDeletion.objectKey })
+			.from(storageDeletion)
+			.where(like(storageDeletion.objectKey, `${prefix}%`))
+	).map((r) => r.key);
+
+describe('scheduler', () => {
+	const task = (name: string, run: TaskDefinition['run']): TaskDefinition => ({
+		name,
+		schedule: { everyMinutes: 60 },
+		maxMinutes: 10,
+		run
+	});
+
+	it('runs a task in only one of two containers at once', async () => {
+		let runs = 0;
+		let release!: () => void;
+		const slow = new Promise<void>((r) => (release = r));
+		const def = task('race', async () => {
+			runs++;
+			await slow;
+			return 'ok';
+		});
+		const one = createScheduler({
+			housekeeping: env.data.housekeeping,
+			tasks: [def],
+			now: () => env.clock.now
+		});
+		const two = createScheduler({
+			housekeeping: env.data.housekeeping,
+			tasks: [def],
+			now: () => env.clock.now
+		});
+
+		const first = one.runDue();
+		await new Promise((r) => setTimeout(r, 50));
+		expect(await two.runDue()).toEqual([]);
+		release();
+		expect(await first).toEqual(['race']);
+		expect(runs).toBe(1);
+
+		// Not due again until the next hour.
+		expect(await two.runDue()).toEqual([]);
+		at(HOUR + 1000);
+		expect(await two.runDue()).toEqual(['race']);
+	});
+
+	it('takes over a task whose container died, once the lock runs out', async () => {
+		const def = task('crash', () => Promise.resolve('ok'));
+		await env.data.housekeeping.tasks.ensure('crash', env.clock.now);
+		expect(await env.data.housekeeping.tasks.take('crash', 15 * 60_000)).not.toBeNull();
+
+		const s = createScheduler({
+			housekeeping: env.data.housekeeping,
+			tasks: [def],
+			now: () => env.clock.now
+		});
+		expect(await s.runDue()).toEqual([]);
+		at(16 * 60_000);
+		expect(await s.runDue()).toEqual(['crash']);
+	});
+
+	it('records the result or the error, and runs again on schedule after a failure', async () => {
+		const s = createScheduler({
+			housekeeping: env.data.housekeeping,
+			now: () => env.clock.now,
+			log: () => undefined,
+			tasks: [
+				task('good', () => Promise.resolve('did 3 things')),
+				task('bad', () => Promise.reject(new Error('boom')))
+			]
+		});
+		expect(await s.runDue()).toEqual(['good', 'bad']);
+		const rows = await env.data.housekeeping.tasks.list();
+		const good = rows.find((r) => r.name === 'good')!;
+		const bad = rows.find((r) => r.name === 'bad')!;
+		expect(good).toMatchObject({ lastResult: 'did 3 things', lastError: null, lockToken: null });
+		expect(bad.lastError).toContain('boom');
+		expect(bad.nextRunAt.getTime()).toBe(start.getTime() + HOUR);
+	});
+
+	it('works out the next daily run in UTC', () => {
+		const daily = { dailyAtUtcHour: 2 };
+		expect(nextRun(daily, new Date('2026-12-15T01:59:00Z')).toISOString()).toBe(
+			'2026-12-15T02:00:00.000Z'
+		);
+		expect(nextRun(daily, new Date('2026-12-15T02:00:00Z')).toISOString()).toBe(
+			'2026-12-16T02:00:00.000Z'
+		);
+		expect(nextRun(daily, new Date('2026-12-31T23:00:00Z')).toISOString()).toBe(
+			'2027-01-01T02:00:00.000Z'
+		);
+	});
+});
+
+describe('deleting files', () => {
+	it('queues files with the deletion, and keeps retrying while storage is down', async () => {
+		const p = await makeAccount(env, 'Queue');
+		const storage = fakeStorage();
+		const tasks = createTasks({ data: env.data, storage, log: () => undefined });
+
+		await p.me.photos.delete(p.albumId, [p.loosePhotos[0]]);
+		const prefix = `${p.id}/${p.albumId}/${p.loosePhotos[0]}/`; // test photos: original, preview, thumb
+		expect(await queuedKeys(prefix)).toHaveLength(3);
+
+		storage.failRemove = true;
+		expect(await tasks.deleteQueuedFiles()).toBe('deleted 0 files, 3 to retry');
+		const [row] = await env.db
+			.select()
+			.from(storageDeletion)
+			.where(like(storageDeletion.objectKey, `${prefix}%`));
+		expect(row.attempts).toBe(1);
+		expect(row.lastError).toContain('storage is down');
+		expect(row.nextAttemptAt.getTime()).toBe(start.getTime() + deletionBackoffMs(1));
+
+		// Not due yet: nothing is tried.
+		expect(await tasks.deleteQueuedFiles()).toBe('deleted 0 files');
+
+		storage.failRemove = false;
+		at(deletionBackoffMs(1));
+		expect(await tasks.deleteQueuedFiles()).toBe('deleted 3 files');
+		expect(storage.removed.filter((k) => k.startsWith(prefix))).toHaveLength(3);
+		expect(await queuedKeys(prefix)).toEqual([]);
+	});
+
+	it('backs off from one minute, doubling, up to six hours', () => {
+		expect([1, 2, 3, 10, 50].map(deletionBackoffMs)).toEqual([
+			60_000,
+			120_000,
+			240_000,
+			6 * HOUR,
+			6 * HOUR
+		]);
+	});
+
+	it('cancels the multipart upload of a cancelled upload', async () => {
+		const p = await makeAccount(env, 'QueueMultipart');
+		const storage = fakeStorage();
+		const tasks = createTasks({ data: env.data, storage });
+		await p.me.uploads.cancel(p.pendingPhotoId);
+		await tasks.deleteQueuedFiles();
+		expect(storage.aborted).toEqual([
+			`${p.id}/${p.albumId}/${p.pendingPhotoId}/original.jpg#mp-${p.id}`
+		]);
+		expect(storage.removed).toHaveLength(3);
+	});
+
+	it('rolls the queue back with the deletion', async () => {
+		const p = await makeAccount(env, 'QueueRollback');
+		// The second ID is not in the album, so the whole deletion is refused.
+		await p.me.photos.delete(p.albumId, [p.loosePhotos[0], 'x'.repeat(25)]).catch(() => undefined);
+		expect(await queuedKeys(`${p.id}/`)).toEqual([]);
+	});
+});
+
+describe('purging deleted albums', () => {
+	it('purges 30 days after deletion, not before, and touches nothing else', async () => {
+		const p = await makeAccount(env, 'PurgeJob');
+		const other = await makeAccount(env, 'PurgeJobOther');
+		const storage = fakeStorage();
+		const tasks = createTasks({ data: env.data, storage });
+		await p.me.albums.delete(p.albumId);
+		const otherBefore = await snapshot(env.db, other.id);
+		const live = await p.me.albums.get(p.secondAlbumId);
+
+		at(29 * DAY);
+		await tasks.purgeExpiredAlbums();
+		expect(await env.db.select().from(album).where(eq(album.id, p.albumId))).toHaveLength(1);
+
+		at(30 * DAY + 60_000);
+		await tasks.purgeExpiredAlbums();
+		expect(
+			await env.db
+				.select()
+				.from(album)
+				.where(inArray(album.id, [p.albumId, p.deletedAlbumId]))
+		).toEqual([]);
+		// Four photos and the unfinished upload, whose multipart upload is cancelled too.
+		expect(storage.removed.filter((k) => k.startsWith(`${p.id}/${p.albumId}/`))).toHaveLength(15);
+		expect(storage.aborted).toContain(
+			`${p.id}/${p.albumId}/${p.pendingPhotoId}/original.jpg#mp-${p.id}`
+		);
+		expect(await queuedKeys(`${p.id}/`)).toEqual([]);
+
+		expect(await p.me.albums.get(p.secondAlbumId)).toEqual(live);
+		// The other account's own deleted album went too (it is 30 days old); nothing else did.
+		const otherAfter = await snapshot(env.db, other.id);
+		expect(otherAfter.albums.map((a) => a.id)).toEqual(
+			otherBefore.albums.map((a) => a.id).filter((id) => id !== other.deletedAlbumId)
+		);
+		expect(otherAfter.photos).toEqual(otherBefore.photos);
+	});
+});
+
+describe('abandoned uploads', () => {
+	it('cancels uploads unfinished after 24 hours, with their parts', async () => {
+		const p = await makeAccount(env, 'Abandoned');
+		const storage = fakeStorage();
+		const tasks = createTasks({ data: env.data, storage });
+		at(12 * HOUR);
+		const { photo: recent } = await p.me.uploads.start(p.albumId, uploadInput('IMG_recent.jpg'));
+
+		at(24 * HOUR + 60_000);
+		await tasks.cancelAbandonedUploads();
+		const left = await env.db
+			.select({ id: photoUpload.photoId })
+			.from(photoUpload)
+			.where(eq(photoUpload.photographerId, p.id));
+		expect(left.map((r) => r.id)).toEqual([recent.id]);
+		expect(await env.db.select().from(photo).where(eq(photo.id, p.pendingPhotoId))).toEqual([]);
+		// Other accounts' old test uploads are cancelled too; check this account's.
+		const mine = (keys: string[]) => keys.filter((k) => k.startsWith(`${p.id}/`));
+		expect(mine(storage.aborted)).toEqual([
+			`${p.id}/${p.albumId}/${p.pendingPhotoId}/original.jpg#mp-${p.id}`
+		]);
+		expect(mine(storage.removed)).toHaveLength(3);
+		expect(await p.me.photos.list(p.albumId)).toHaveLength(4);
+	});
+
+	it('leaves uploads in a deleted album to the album purge (it can still be restored)', async () => {
+		const p = await makeAccount(env, 'AbandonedDeleted');
+		const tasks = createTasks({ data: env.data, storage: fakeStorage() });
+		await p.me.albums.delete(p.albumId);
+		at(2 * DAY);
+		await tasks.cancelAbandonedUploads();
+		expect(await env.db.select().from(photo).where(eq(photo.id, p.pendingPhotoId))).toHaveLength(1);
+	});
+});
+
+describe('backups', () => {
+	it('copies ready originals once, records it, and retries failures the next run', async () => {
+		const p = await makeAccount(env, 'Backup');
+		const storage = fakeStorage();
+		const tasks = createTasks({ data: env.data, storage, log: () => undefined });
+		const key = async (id: string) =>
+			(await env.db.select({ k: photo.originalKey }).from(photo).where(eq(photo.id, id)))[0].k;
+		const [broken, wrongSize] = await Promise.all([key(p.photoIds[0]), key(p.photoIds[1])]);
+		storage.badCopies.set(broken, 'error');
+		storage.badCopies.set(wrongSize, 123);
+
+		await tasks.backUpOriginals();
+		const rows = await env.db
+			.select({ id: photo.id, backedUpAt: photo.backedUpAt, status: photo.uploadStatus })
+			.from(photo)
+			.where(eq(photo.photographerId, p.id));
+		const backed = rows.filter((r) => r.backedUpAt).map((r) => r.id);
+		expect(backed.sort()).toEqual([p.photoIds[2], p.photoIds[3]].sort());
+		// The unfinished upload is not copied.
+		expect(storage.copied.some((k) => k.includes(p.pendingPhotoId))).toBe(false);
+		// Each failure was tried once in this run.
+		expect(storage.copied.filter((k) => k === wrongSize)).toHaveLength(1);
+
+		storage.badCopies.clear();
+		storage.copied = [];
+		await tasks.backUpOriginals();
+		expect(storage.copied.filter((k) => k.startsWith(`${p.id}/`)).sort()).toEqual(
+			[broken, wrongSize].sort()
+		);
+	});
+});
+
+describe('expired records', () => {
+	it('runs both clean-ups', async () => {
+		const tasks = createTasks({ data: env.data, storage: fakeStorage() });
+		expect(await tasks.removeExpiredRecords()).toMatch(
+			/^removed \d+ rate-limit windows, \d+ sign-up claims$/
+		);
+	});
+});

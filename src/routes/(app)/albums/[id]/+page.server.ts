@@ -2,6 +2,7 @@ import { error, redirect } from '@sveltejs/kit';
 import { forPhotographer, NotFoundError } from '#lib/server/data/index.ts';
 import { attempt, optionalDate, text } from '#lib/server/form.ts';
 import { ownerPhotos } from '#lib/server/photo-links.ts';
+import { deleteSoon } from '#lib/server/jobs/index.ts';
 import { storage } from '#lib/server/storage/index.ts';
 import { uploadService } from '#lib/server/uploads.ts';
 import { albumView, folderView, pendingUploadView } from '#lib/server/views.ts';
@@ -96,7 +97,7 @@ export const actions: Actions = {
 	deletePhotos: async ({ locals, params, request }) => {
 		const form = await request.formData();
 		const ids = form.getAll('photoId').filter((v): v is string => typeof v === 'string');
-		const service = uploadService(forPhotographer(locals.photographerId!), storage);
+		const service = uploadService(forPhotographer(locals.photographerId!), storage, deleteSoon);
 		await orNotFound(() => service.deletePhotos(params.id, ids));
 		return {
 			form: 'photos',
@@ -131,7 +132,7 @@ export const actions: Actions = {
 	/** Cancels every unfinished upload from an earlier visit. */
 	cancelPending: async ({ locals, params }) => {
 		const data = forPhotographer(locals.photographerId!);
-		const service = uploadService(data, storage);
+		const service = uploadService(data, storage, deleteSoon);
 		await orNotFound(async () => {
 			for (const { photo } of await data.uploads.listPending(params.id)) {
 				await service.cancel(photo.id);

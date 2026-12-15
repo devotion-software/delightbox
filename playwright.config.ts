@@ -21,7 +21,8 @@ export default defineConfig({
 			S3_REGION: E2E.storage.region,
 			S3_ACCESS_KEY_ID: E2E.storage.accessKeyId,
 			S3_SECRET_ACCESS_KEY: E2E.storage.secretAccessKey,
-			S3_BUCKET_PHOTOS: E2E.storage.bucket
+			S3_BUCKET_PHOTOS: E2E.storage.bucket,
+			S3_BUCKET_BACKUP: E2E.storage.backupBucket
 		}
 	}
 });

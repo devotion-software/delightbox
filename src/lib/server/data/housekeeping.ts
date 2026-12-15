@@ -1,0 +1,220 @@
+import {
+	and,
+	asc,
+	eq,
+	inArray,
+	isNotNull,
+	isNull,
+	lt,
+	lte,
+	notInArray,
+	or,
+	sql
+} from 'drizzle-orm';
+import { newId } from '../ids.ts';
+import { restoreCutoff, type Context, type Executor } from './context.ts';
+import { album, photo, photoUpload, scheduledTask, storageDeletion } from './schema.ts';
+
+// System housekeeping (step 8b). Deliberately unscoped: these functions find work across every
+// photographer (albums past their restore window, abandoned uploads, originals to back up).
+// They return IDs only; anything that changes a photographer's data is then done through
+// forPhotographer(id), so the tenancy layer still does the deleting.
+
+/** Unfinished uploads are cancelled after this long. */
+export const ABANDONED_UPLOAD_HOURS = 24;
+
+/** A file to delete; with a multipart ID, the unfinished upload is cancelled too. */
+export type DeletionItem = { key: string; multipartId?: string | null };
+
+/** Waits between attempts to delete a file: 1 min, doubling, at most 6 hours. Never gives up. */
+export const deletionBackoffMs = (attempts: number) =>
+	Math.min(60_000 * 2 ** Math.max(0, attempts - 1), 6 * 3_600_000);
+
+/**
+ * Queues files for deletion. Call inside the transaction that removes their rows, so the two
+ * happen together or not at all.
+ */
+export async function queueDeletions(exec: Executor, now: Date, items: DeletionItem[]) {
+	for (let i = 0; i < items.length; i += 500) {
+		await exec.insert(storageDeletion).values(
+			items.slice(i, i + 500).map((item) => ({
+				id: newId(),
+				objectKey: item.key,
+				multipartId: item.multipartId ?? null,
+				nextAttemptAt: now,
+				createdAt: now
+			}))
+		);
+	}
+}
+
+export function housekeepingFunctions(ctx: Context) {
+	const { db } = ctx;
+
+	return {
+		deletions: {
+			/** Due deletions, locked to the caller for `lockMs`. */
+			async claim(limit: number, lockMs: number) {
+				const token = newId();
+				const now = ctx.now();
+				await db
+					.update(storageDeletion)
+					.set({
+						claimToken: token,
+						lockedUntil: new Date(now.getTime() + lockMs),
+						attempts: sql`least(${storageDeletion.attempts} + 1, 255)`
+					})
+					.where(
+						and(
+							lte(storageDeletion.nextAttemptAt, now),
+							or(isNull(storageDeletion.lockedUntil), lt(storageDeletion.lockedUntil, now))
+						)
+					)
+					.orderBy(asc(storageDeletion.nextAttemptAt), asc(storageDeletion.id))
+					.limit(limit);
+				return db.select().from(storageDeletion).where(eq(storageDeletion.claimToken, token));
+			},
+
+			/** Removes rows whose files are gone. */
+			async done(ids: string[]) {
+				if (ids.length) await db.delete(storageDeletion).where(inArray(storageDeletion.id, ids));
+			},
+
+			/** Puts rows back for a later try. */
+			async retryLater(rows: { id: string; attempts: number }[], error: string) {
+				const now = ctx.now().getTime();
+				for (const row of rows) {
+					await db
+						.update(storageDeletion)
+						.set({
+							claimToken: null,
+							lockedUntil: null,
+							lastError: error.slice(0, 500),
+							nextAttemptAt: new Date(now + deletionBackoffMs(row.attempts))
+						})
+						.where(eq(storageDeletion.id, row.id));
+				}
+			},
+
+			async pending() {
+				const [row] = await db
+					.select({ n: sql<number>`count(*)`.mapWith(Number) })
+					.from(storageDeletion);
+				return row.n;
+			}
+		},
+
+		/** Deleted albums past their restore window: [{ photographerId, albumId }]. */
+		expiredAlbums(limit: number) {
+			return db
+				.select({ photographerId: album.photographerId, albumId: album.id })
+				.from(album)
+				.where(and(isNotNull(album.deletedAt), lte(album.deletedAt, restoreCutoff(ctx.now()))))
+				.orderBy(asc(album.deletedAt))
+				.limit(limit);
+		},
+
+		/**
+		 * Uploads left unfinished for a day: [{ photographerId, photoId }]. Those in deleted
+		 * albums are left to the album purge, which cancels them with the album.
+		 */
+		abandonedUploads(limit: number) {
+			const cutoff = new Date(ctx.now().getTime() - ABANDONED_UPLOAD_HOURS * 3_600_000);
+			return db
+				.select({ photographerId: photoUpload.photographerId, photoId: photoUpload.photoId })
+				.from(photoUpload)
+				.innerJoin(photo, eq(photo.id, photoUpload.photoId))
+				.innerJoin(album, eq(album.id, photo.albumId))
+				.where(and(lte(photoUpload.createdAt, cutoff), isNull(album.deletedAt)))
+				.orderBy(asc(photoUpload.createdAt))
+				.limit(limit);
+		},
+
+		backups: {
+			/** Ready photos whose original has not been copied to the backup bucket yet. */
+			due(limit: number, skip: string[] = []) {
+				return db
+					.select({
+						id: photo.id,
+						originalKey: photo.originalKey,
+						originalBytes: photo.originalBytes
+					})
+					.from(photo)
+					.where(
+						and(
+							isNull(photo.backedUpAt),
+							eq(photo.uploadStatus, 'ready'),
+							skip.length ? notInArray(photo.id, skip) : undefined
+						)
+					)
+					.orderBy(asc(photo.createdAt), asc(photo.id))
+					.limit(limit);
+			},
+
+			async markDone(photoIds: string[]) {
+				if (photoIds.length === 0) return;
+				await db
+					.update(photo)
+					.set({ backedUpAt: ctx.now() })
+					.where(and(inArray(photo.id, photoIds), isNull(photo.backedUpAt)));
+			}
+		},
+
+		tasks: {
+			/** Adds a task the first time it is seen; leaves an existing one alone. */
+			async ensure(name: string, firstRunAt: Date) {
+				await db
+					.insert(scheduledTask)
+					.values({ name, nextRunAt: firstRunAt })
+					.onDuplicateKeyUpdate({ set: { name: sql`${scheduledTask.name}` } });
+			},
+
+			/**
+			 * Takes the task if it is due and nobody holds it. Returns a token, or null if another
+			 * container has it (or it is not due).
+			 */
+			async take(name: string, lockMs: number) {
+				const token = newId();
+				const now = ctx.now();
+				const [result] = await db
+					.update(scheduledTask)
+					.set({
+						lockToken: token,
+						lockedUntil: new Date(now.getTime() + lockMs),
+						lastStartedAt: now
+					})
+					.where(
+						and(
+							eq(scheduledTask.name, name),
+							lte(scheduledTask.nextRunAt, now),
+							or(isNull(scheduledTask.lockedUntil), lt(scheduledTask.lockedUntil, now))
+						)
+					);
+				return result.affectedRows === 1 ? token : null;
+			},
+
+			/** Releases the task and sets its next run. Ignored if the lock was lost meanwhile. */
+			async finish(
+				name: string,
+				token: string,
+				outcome: { nextRunAt: Date; result?: string; error?: string }
+			) {
+				await db
+					.update(scheduledTask)
+					.set({
+						lockToken: null,
+						lockedUntil: null,
+						nextRunAt: outcome.nextRunAt,
+						lastFinishedAt: ctx.now(),
+						lastResult: outcome.result?.slice(0, 255) ?? null,
+						lastError: outcome.error?.slice(0, 1000) ?? null
+					})
+					.where(and(eq(scheduledTask.name, name), eq(scheduledTask.lockToken, token)));
+			},
+
+			list: () => db.select().from(scheduledTask).orderBy(asc(scheduledTask.name))
+		}
+	};
+}
+
+export type Housekeeping = ReturnType<typeof housekeepingFunctions>;

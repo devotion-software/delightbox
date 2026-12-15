@@ -1,0 +1,139 @@
+import type { DataLayer } from '../data/layer.ts';
+import { NotFoundError } from '../data/errors.ts';
+import type { Storage } from '../storage/create.ts';
+
+// The housekeeping tasks (step 8b). Each returns a one-line summary for scheduled_task.
+// Work across photographers is found with data.housekeeping (IDs only); changes go through
+// data.forPhotographer(id), the tenancy layer.
+
+type Deps = {
+	data: Pick<DataLayer, 'housekeeping' | 'forPhotographer' | 'rateLimits' | 'signup'>;
+	storage: Pick<Storage, 'abortMultipart' | 'remove' | 'backUp'>;
+	log?: (message: string) => void;
+};
+
+/** Says whether a task may start another batch (false once its time is up, or on shutdown). */
+type TimeLeft = () => boolean;
+const always: TimeLeft = () => true;
+
+const DELETE_BATCH = 1000;
+const DELETE_LOCK_MS = 5 * 60_000;
+const BACKUP_BATCH = 100;
+const BACKUP_COPIES_AT_ONCE = 4;
+/** Files that failed to copy in one run before it gives up until tomorrow. */
+const BACKUP_MAX_FAILURES = 50;
+
+async function inParallel<T>(items: T[], limit: number, task: (item: T) => Promise<void>) {
+	let next = 0;
+	await Promise.all(
+		Array.from({ length: Math.min(limit, items.length) }, async () => {
+			while (next < items.length) await task(items[next++]);
+		})
+	);
+}
+
+export function createTasks({ data, storage, log = console.log }: Deps) {
+	const { housekeeping } = data;
+
+	/** Deletes queued files, batch by batch, until the queue has nothing due. */
+	async function deleteQueuedFiles(timeLeft: TimeLeft = always) {
+		let deleted = 0;
+		let failed = 0;
+		for (;;) {
+			const rows = await housekeeping.deletions.claim(DELETE_BATCH, DELETE_LOCK_MS);
+			if (rows.length === 0) break;
+			try {
+				for (const row of rows) {
+					if (row.multipartId) await storage.abortMultipart(row.objectKey, row.multipartId);
+				}
+				await storage.remove(rows.map((r) => r.objectKey));
+				await housekeeping.deletions.done(rows.map((r) => r.id));
+				deleted += rows.length;
+			} catch (error) {
+				await housekeeping.deletions.retryLater(rows, String(error));
+				failed += rows.length;
+				log(`[jobs] file deletion failed, will retry: ${String(error)}`);
+				break;
+			}
+			if (rows.length < DELETE_BATCH || !timeLeft()) break;
+		}
+		return `deleted ${deleted} files${failed ? `, ${failed} to retry` : ''}`;
+	}
+
+	/** Albums deleted more than 30 days ago go for good. */
+	async function purgeExpiredAlbums(timeLeft: TimeLeft = always) {
+		let purged = 0;
+		for (;;) {
+			const due = await housekeeping.expiredAlbums(50);
+			for (const { photographerId, albumId } of due) {
+				await data.forPhotographer(photographerId).purge.album(albumId);
+				purged++;
+			}
+			if (due.length < 50 || !timeLeft()) break;
+		}
+		if (purged) await deleteQueuedFiles(timeLeft);
+		return `purged ${purged} albums`;
+	}
+
+	/** Uploads unfinished for a day are cancelled and their parts removed. */
+	async function cancelAbandonedUploads(timeLeft: TimeLeft = always) {
+		let cancelled = 0;
+		for (;;) {
+			const due = await housekeeping.abandonedUploads(100);
+			for (const { photographerId, photoId } of due) {
+				try {
+					await data.forPhotographer(photographerId).uploads.cancel(photoId);
+					cancelled++;
+				} catch (error) {
+					// Finished or cancelled since it was listed.
+					if (!(error instanceof NotFoundError)) throw error;
+				}
+			}
+			if (due.length < 100 || !timeLeft()) break;
+		}
+		if (cancelled) await deleteQueuedFiles(timeLeft);
+		return `cancelled ${cancelled} uploads`;
+	}
+
+	/** Copies originals not yet backed up to the backup bucket (inside storage). */
+	async function backUpOriginals(timeLeft: TimeLeft = always) {
+		let copied = 0;
+		const failed: string[] = [];
+		while (failed.length < BACKUP_MAX_FAILURES && timeLeft()) {
+			const due = await housekeeping.backups.due(BACKUP_BATCH, failed);
+			if (due.length === 0) break;
+			const done: string[] = [];
+			await inParallel(due, BACKUP_COPIES_AT_ONCE, async (p) => {
+				try {
+					const bytes = await storage.backUp(p.originalKey);
+					if (bytes !== p.originalBytes)
+						throw new Error(`copy is ${bytes} bytes, expected ${p.originalBytes}`);
+					done.push(p.id);
+				} catch (error) {
+					failed.push(p.id);
+					log(`[jobs] backup of ${p.id} failed, will retry tomorrow: ${String(error)}`);
+				}
+			});
+			await housekeeping.backups.markDone(done);
+			copied += done.length;
+		}
+		return `backed up ${copied} originals${failed.length ? `, ${failed.length} failed` : ''}`;
+	}
+
+	/** Rate-limit windows and sign-up claims past their expiry. */
+	async function removeExpiredRecords() {
+		const limits = await data.rateLimits.purgeExpired();
+		const claims = await data.signup.purgeExpired();
+		return `removed ${limits} rate-limit windows, ${claims} sign-up claims`;
+	}
+
+	return {
+		deleteQueuedFiles,
+		purgeExpiredAlbums,
+		cancelAbandonedUploads,
+		backUpOriginals,
+		removeExpiredRecords
+	};
+}
+
+export type Tasks = ReturnType<typeof createTasks>;
