@@ -26,14 +26,21 @@ test('create, read, rename, fold, delete and restore an album', async ({ request
 	expect(created.status()).toBe(201);
 	const { album } = (await created.json()) as { album: Album };
 	expect(album).toMatchObject({ title: 'Amelia & Tom', slug: 'amelia-and-tom', status: 'draft' });
-	// Only the documented fields: never PIN or password hashes, design or access tokens.
+	// Only the documented fields: never PIN or password hashes or access tokens.
 	expect(Object.keys(album).sort()).toEqual(
 		[
+			'coverFocalX',
+			'coverFocalY',
 			'coverPhotoId',
 			'createdAt',
+			'design',
+			'downloadMode',
+			'favouritesEnabled',
 			'keepLocation',
 			'id',
 			'photoCount',
+			'printOrdersEnabled',
+			'publishedAt',
 			'shootDate',
 			'slug',
 			'status',
@@ -181,7 +188,12 @@ test('the API document lists the album endpoints', async ({ request }) => {
 			'/api/v1/albums/{id}/photos/delete',
 			'/api/v1/albums/{id}/photos/place',
 			'/api/v1/albums/{id}/folders/order',
-			'/api/v1/albums/{id}/cover'
+			'/api/v1/albums/{id}/cover',
+			'/api/v1/albums/{id}/design',
+			'/api/v1/albums/{id}/publish',
+			'/api/v1/albums/{id}/unpublish',
+			'/api/v1/presets',
+			'/api/v1/presets/{id}'
 		])
 	);
 	expect(Object.keys(doc.paths['/api/v1/albums/{id}'])).toEqual(

@@ -69,7 +69,8 @@ starts the upload and checks the files before the photo goes live. See `docs/DEC
 
 `src/lib/design/` holds the design schema, starting points, fonts, colour maths and photo
 layouts; `src/lib/components/gallery/` draws a gallery from a design. See `docs/DECISIONS.md`
-(step 11).
+(step 11). The editor (`src/routes/(editor)/`, `src/lib/components/editor/`) changes a design
+with a live preview and publishes the album (step 12).
 
 ## Arranging
 

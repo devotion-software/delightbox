@@ -146,6 +146,13 @@ export const actions: Actions = {
 		return { form: 'photos', notice: 'Unfinished uploads cancelled.' };
 	},
 
+	unpublish: async ({ locals, params }) => {
+		await orNotFound(() =>
+			forPhotographer(locals.photographerId!).albums.setStatus(params.id, 'draft')
+		);
+		return { form: 'sharing', notice: 'Unpublished. The gallery address now opens nothing.' };
+	},
+
 	deleteAlbum: async ({ locals, params }) => {
 		await orNotFound(() => forPhotographer(locals.photographerId!).albums.delete(params.id));
 		redirect(303, '/dashboard');

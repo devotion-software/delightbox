@@ -138,6 +138,12 @@
 						<span><strong>{point.name}</strong><span class="muted">{point.about}</span></span>
 					</label>
 				{/each}
+				{#each data.presets as preset (preset.id)}
+					<label class="choice">
+						<input type="radio" name="startingPoint" value="preset:{preset.id}" />
+						<span><strong>{preset.name}</strong><span class="muted">Your preset</span></span>
+					</label>
+				{/each}
 			</fieldset>
 			<div class="dialog-actions">
 				<Button onclick={close}>Cancel</Button>

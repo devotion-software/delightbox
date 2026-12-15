@@ -261,8 +261,8 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
   An old slug redirects (308) to the current address. It loads every photo at once; links are
   fetched again 10 minutes before expiry, when the tab is shown again after that, and when an
   image fails (at most every 30 seconds).
-- Albums cannot be published from the app until the editor (step 12); tests publish directly.
-  A published album shows an "Open gallery" link on its page.
+- Albums are published from the editor's last step (step 12). A published album shows an
+  "Open gallery" link and an Unpublish button on its page.
 
 ## Arranging (step 10, 2026-12-15)
 
@@ -317,3 +317,36 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
   has a 480 px cover; Cinematic has a 480 px cover (the mockup's 680 is above the spec's 480
   limit) and 300 px rows (the mockup's 380 is above the 320 limit).
 - Images use the 800 px thumbnail or the preview, whichever suits the tile size (`srcset`).
+
+## Editor (step 12, 2026-12-15)
+
+- `/albums/{id}/design?step=…`: the eight questions from the spec, one at a time, with a
+  progress bar that jumps to any step. Its own full-screen layout (no admin header).
+- Live preview: the real gallery page in a frame (`/albums/{id}/preview`, owner only, not
+  cached), at computer width (1280 px, scaled to fit) or phone width (390 px). The editor sends
+  each change as a message; the frame accepts messages only from the page that framed it and
+  checks every design against the schema before drawing it. On phones the preview opens over
+  the questions.
+- Design changes save automatically half a second after the last change (one save at a time,
+  always the latest), through `PUT /api/v1/albums/{id}/design`. Leaving the editor saves first.
+- Step 1 handles folders (add, rename, delete, reorder). Photos are still moved on the album page.
+- Step 2 replaces the design with a starting point or preset but keeps the welcome message.
+- Step 3 has quick colour sets from the mockups (Paper, Graphite, Sand, Sage) and warns below
+  4.5:1 for text and 3:1 for the accent.
+- Step 5 shows only the sliders that apply: columns for the even grid and masonry columns, row
+  height for masonry rows (the even grid crops to 4:5, so it has no height setting).
+- Step 6 has the page blocks (drag, touch or keyboard), the welcome message, and the cover:
+  choose a photo, then click or use the arrow keys to set the focal point.
+- Step 7 shows "Anyone with the link" and the address until access modes arrive (step 13).
+- Step 8 saves favourites, downloads (free or off; paid is shown but disabled until online
+  sales) and print orders through `PATCH /albums/{id}`, then publishes.
+- Publishing (`POST /albums/{id}/publish`) needs at least one finished photo (409
+  `empty_album`). `POST /albums/{id}/unpublish` takes it offline; so does Unpublish on the album
+  page.
+- Presets: "Save as preset" on every step; rename and delete in step 2; the new-album dialog
+  offers them too. API: `GET/POST /presets`, `PATCH/DELETE /presets/{id}`.
+- The album API now includes the album's design, cover focal point, client actions and
+  publish time (the owner's own data; nothing secret).
+- A side menu keeps the title in the side column even when "title on cover" is chosen.
+- Owner photo links in the preview last at least an hour; a preview left open longer needs a
+  reload (the frame does not refresh links itself).

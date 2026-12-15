@@ -18,7 +18,14 @@ export function albumView(a: AlbumRow & { photoCount?: number; totalBytes?: numb
 		status: a.status,
 		shootDate: a.shootDate,
 		coverPhotoId: a.coverPhotoId,
+		coverFocalX: a.coverFocalX,
+		coverFocalY: a.coverFocalY,
 		keepLocation: a.keepLocation,
+		design: a.design,
+		favouritesEnabled: a.favouritesEnabled,
+		downloadMode: a.downloadMode,
+		printOrdersEnabled: a.printOrdersEnabled,
+		publishedAt: a.publishedAt,
 		photoCount: a.photoCount ?? 0,
 		totalBytes: a.totalBytes ?? 0,
 		createdAt: a.createdAt,
@@ -41,7 +48,14 @@ export function folderView(
 	return { id: f.id, name: f.name, position: f.position, photoCount: f.photoCount ?? 0 };
 }
 
+type PresetRow = Awaited<ReturnType<PhotographerData['presets']['list']>>[number];
+
+export function presetView(p: PresetRow) {
+	return { id: p.id, name: p.name, design: p.design, createdAt: p.createdAt };
+}
+
 export type AlbumView = ReturnType<typeof albumView>;
+export type PresetView = ReturnType<typeof presetView>;
 export type DeletedAlbumView = ReturnType<typeof deletedAlbumView>;
 export type FolderView = ReturnType<typeof folderView>;
 

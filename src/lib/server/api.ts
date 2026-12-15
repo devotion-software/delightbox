@@ -77,13 +77,22 @@ export const inputs = {
 	createAlbum: z.strictObject({
 		title: z.string(),
 		shootDate: z.string().nullable().optional(),
-		startingPoint: z.enum(['editorial', 'studio', 'cinematic']).optional()
+		startingPoint: z.enum(['editorial', 'studio', 'cinematic']).optional(),
+		presetId: z.string().optional()
 	}),
 	updateAlbum: z.strictObject({
 		title: z.string().optional(),
 		shootDate: z.string().nullable().optional(),
-		keepLocation: z.boolean().optional()
+		keepLocation: z.boolean().optional(),
+		favouritesEnabled: z.boolean().optional(),
+		// Paid downloads arrive with digital sales (Phase 4).
+		downloadMode: z.enum(['free', 'off']).optional(),
+		printOrdersEnabled: z.boolean().optional()
 	}),
+	/** Checked in full by the data layer (the design schema). */
+	design: z.record(z.string(), z.unknown()),
+	preset: z.strictObject({ name: z.string(), design: z.record(z.string(), z.unknown()) }),
+	presetName: z.strictObject({ name: z.string() }),
 	folderName: z.strictObject({ name: z.string() }),
 	/** Checked in full by the data layer (uploads.ts); any object gets that far. */
 	startUpload: z.record(z.string(), z.unknown()),
@@ -91,7 +100,11 @@ export const inputs = {
 		partNumbers: z.array(z.number().int().min(1).max(10_000)).min(1).max(100)
 	}),
 	photoIds: z.strictObject({ photoIds: z.array(z.string()).min(1).max(1000) }),
-	cover: z.strictObject({ photoId: z.string() }),
+	cover: z.strictObject({
+		photoId: z.string().optional(),
+		focalX: z.number().int().min(0).max(100).optional(),
+		focalY: z.number().int().min(0).max(100).optional()
+	}),
 	/** Checked in full by the data layer (photos.place). */
 	placePhotos: z.strictObject({
 		photoIds: z.array(z.string()).min(1).max(2000),

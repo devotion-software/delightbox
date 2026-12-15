@@ -92,6 +92,27 @@ describe('albums', () => {
 		expect(await fails(p.me.albums.setDesign(p.albumId, bad))).toBeInstanceOf(InvalidInputError);
 	});
 
+	it('will not publish an album without finished photos', async () => {
+		const p = await makeAccount(env, 'Empty');
+		const empty = await p.me.albums.create({ title: 'Nothing yet' });
+		const error = await fails(p.me.albums.setStatus(empty.id, 'published'));
+		expect(error).toBeInstanceOf(ConflictError);
+		expect((error as ConflictError).code).toBe('empty_album');
+		await p.me.albums.setStatus(empty.id, 'draft');
+	});
+
+	it('changes only the focal point when no photo is given', async () => {
+		const p = await makeAccount(env, 'Focal');
+		const before = await p.me.albums.get(p.albumId);
+		await p.me.albums.setCover(p.albumId, { focalX: 20, focalY: 80 });
+		const after = await p.me.albums.get(p.albumId);
+		expect([after.coverPhotoId, after.coverFocalX, after.coverFocalY]).toEqual([
+			before.coverPhotoId,
+			20,
+			80
+		]);
+	});
+
 	it('keeps the first publish time when republished', async () => {
 		const p = await makeAccount(env, 'Publish');
 		const first = (await p.me.albums.get(p.albumId)).publishedAt;

@@ -135,7 +135,7 @@ export function fontStack(font: string): string {
 }
 
 /** @font-face rules for the fonts a design uses (each library font once). */
-export function fontFaces(design: Pick<GalleryDesign, 'fonts'>): string {
+export function fontFaces(design: { fonts: { heading: string; body: string } }): string {
 	const names = [...new Set([design.fonts.heading, design.fonts.body])];
 	return names
 		.flatMap((name) =>
@@ -152,4 +152,11 @@ export function fontPreloads(design: Pick<GalleryDesign, 'fonts'>): string[] {
 	return [...new Set([design.fonts.heading, design.fonts.body])].flatMap((n) =>
 		LIBRARY[n] ? [LIBRARY[n].faces[0].url] : []
 	);
+}
+
+/** @font-face rules for every library font (the editor shows each choice in its own font). */
+export function allFontFaces(): string {
+	return Object.keys(LIBRARY)
+		.map((name) => fontFaces({ fonts: { heading: name, body: name } }))
+		.join('\n');
 }

@@ -1,0 +1,38 @@
+import { error } from '@sveltejs/kit';
+import { forPhotographer, NotFoundError } from '#lib/server/data/index.ts';
+import { galleryPath } from '#lib/server/gallery-access.ts';
+import { ownerPhotos } from '#lib/server/served-photos.ts';
+import { albumView, folderView, presetView } from '#lib/server/views.ts';
+import type { PageServerLoad } from './$types';
+
+export const load: PageServerLoad = async ({ locals, params }) => {
+	const data = forPhotographer(locals.photographerId!);
+	try {
+		const album = await data.albums.get(params.id);
+		const [me, folders, photos, presets] = await Promise.all([
+			data.photographer.get(),
+			data.folders.list(album.id),
+			ownerPhotos(data, album.id),
+			data.presets.list()
+		]);
+		return {
+			album: albumView(album),
+			folders: folders.map(folderView),
+			// For choosing the cover: thumbnails only.
+			photos: photos.photos.map((p) => ({
+				id: p.id,
+				folderId: p.folderId,
+				filename: p.filename,
+				width: p.width,
+				height: p.height,
+				thumbUrl: p.thumbUrl,
+				previewUrl: p.previewUrl
+			})),
+			presets: presets.map(presetView),
+			galleryPath: galleryPath(me.slug, album.slug, album.urlKey)
+		};
+	} catch (e) {
+		if (e instanceof NotFoundError) error(404, 'Album not found');
+		throw e;
+	}
+};

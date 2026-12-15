@@ -7,10 +7,11 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const data = forPhotographer(locals.photographerId!);
-	const [albums, deleted, storedBytes] = await Promise.all([
+	const [albums, deleted, storedBytes, presets] = await Promise.all([
 		data.albums.list(),
 		data.albums.listDeleted(),
-		data.albums.storedBytes()
+		data.albums.storedBytes(),
+		data.presets.list()
 	]);
 	const covers = await coverThumbs(
 		data,
@@ -22,6 +23,7 @@ export const load: PageServerLoad = async ({ locals }) => {
 			coverUrl: a.coverPhotoId ? (covers.get(a.coverPhotoId) ?? null) : null
 		})),
 		deleted: deleted.map(deletedAlbumView),
+		presets: presets.map((p) => ({ id: p.id, name: p.name })),
 		storedBytes
 	};
 };
@@ -36,7 +38,10 @@ export const actions: Actions = {
 			forPhotographer(locals.photographerId!).albums.create({
 				title: text(form, 'title'),
 				shootDate: optionalDate(form, 'shootDate'),
-				startingPoint: STARTING_POINTS.find((p) => p === point) ?? 'editorial'
+				// "preset:{id}" starts from a saved preset (checked as theirs by the data layer).
+				...(point.startsWith('preset:')
+					? { presetId: point.slice('preset:'.length) }
+					: { startingPoint: STARTING_POINTS.find((p) => p === point) ?? 'editorial' })
 			})
 		);
 		if (!result.ok) return result.failure;

@@ -19,6 +19,7 @@
 	let renaming = $state<string | null>(null);
 	let deleteFolderOpen = $state(false);
 	let deleteAlbumOpen = $state(false);
+	let unpublishOpen = $state(false);
 	let folderToDelete = $state<{ id: string; name: string; photoCount: number } | null>(null);
 
 	// Arranging: photo and folder moves are saved in order; the page reloads its data after.
@@ -69,8 +70,13 @@
 <p class="back"><a href={resolve('dashboard')}>← Albums</a></p>
 
 <header class="title">
-	<h1>{data.album.title}</h1>
-	<p class="muted">{albumMeta(data.album)}</p>
+	<div>
+		<h1>{data.album.title}</h1>
+		<p class="muted">{albumMeta(data.album)}</p>
+	</div>
+	<a class="design" href={resolve('/(editor)/albums/[id]/design', { id: data.album.id })}>
+		{data.album.status === 'published' ? 'Edit design' : 'Design and publish'}
+	</a>
 </header>
 
 <div class="layout">
@@ -227,14 +233,17 @@
 
 		<section aria-labelledby="status-heading" class="panel">
 			<h2 id="status-heading">Sharing</h2>
+			{#if noticeFor('sharing')}<Notice kind="ok"><p>{noticeFor('sharing')}</p></Notice>{/if}
 			{#if data.galleryPath}
-				<p class="muted">Clients with the link can open this album.</p>
+				<p class="muted">Published. Clients with the link can open this album.</p>
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- a path built on the server -->
 				<a href={data.galleryPath} target="_blank" rel="noopener">Open gallery</a>
+				<Button onclick={() => (unpublishOpen = true)}>Unpublish</Button>
 			{:else}
-				<p class="muted">
-					This album is a draft. Designing and sharing it with clients come in later steps.
-				</p>
+				<p class="muted">This album is a draft: its gallery address opens nothing yet.</p>
+				<a href={resolve('/(editor)/albums/[id]/design', { id: data.album.id })}>
+					Design and publish
+				</a>
 			{/if}
 		</section>
 
@@ -274,6 +283,26 @@
 	{/snippet}
 </Dialog>
 
+<Dialog bind:open={unpublishOpen} title="Unpublish {data.album.title}?">
+	{#snippet children(close)}
+		<p>The gallery address will stop working until you publish again. Nothing is deleted.</p>
+		<form
+			method="POST"
+			action="?/unpublish"
+			class="dialog-actions"
+			use:enhance={() => {
+				return async ({ update }) => {
+					unpublishOpen = false;
+					await update();
+				};
+			}}
+		>
+			<Button onclick={close}>Cancel</Button>
+			<Button type="submit" variant="primary">Unpublish</Button>
+		</form>
+	{/snippet}
+</Dialog>
+
 <Dialog bind:open={deleteAlbumOpen} title="Delete {data.album.title}?">
 	{#snippet children(close)}
 		<p>
@@ -296,7 +325,23 @@
 		text-decoration: none;
 	}
 	.title {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: flex-start;
+		justify-content: space-between;
+		gap: 16px;
 		margin-bottom: 32px;
+	}
+	.design {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		padding: 0 20px;
+		border-radius: 999px;
+		background: var(--fg);
+		color: var(--bg);
+		font-weight: 600;
+		text-decoration: none;
 	}
 	.title h1 {
 		overflow-wrap: anywhere;

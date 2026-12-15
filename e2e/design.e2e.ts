@@ -188,6 +188,18 @@ test('blocks follow the saved order, hidden ones are left out, and the menu jump
 	await expectAccessible(page);
 });
 
+test('a side menu keeps the title in the side column, even when set to go on the cover', async ({
+	page,
+	request
+}) => {
+	const g = await gallery(page, request, 'cinematic', (d) => {
+		d.menu = 'side';
+	});
+	await page.goto(g.path);
+	await expect(page.getByRole('heading', { level: 1 })).toHaveCount(1);
+	await expect(page.locator('aside h1')).toBeVisible();
+});
+
 test('loads only the fonts it uses, from this site', async ({ page, request }) => {
 	const g = await gallery(page, request, 'studio');
 	const fonts: string[] = [];

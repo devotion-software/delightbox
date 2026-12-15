@@ -66,13 +66,13 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 	const me = data.forPhotographer(id);
 
 	const main = await me.albums.create({ title: `${name} wedding`, shootDate: '2026-06-14' });
-	await me.albums.setStatus(main.id, 'published');
 	const f1 = await me.folders.create(main.id, 'Getting ready');
 	const f2 = await me.folders.create(main.id, 'Ceremony');
 	const p1 = await insertPhoto(db, id, main.id, f1.id, 0);
 	const p2 = await insertPhoto(db, id, main.id, f1.id, 1);
 	const p3 = await insertPhoto(db, id, main.id, f2.id, 0);
 	const loose = await insertPhoto(db, id, main.id, null, 0);
+	await me.albums.setStatus(main.id, 'published');
 	await me.albums.setCover(main.id, { photoId: p1, focalX: 30, focalY: 60 });
 
 	const second = await me.albums.create({ title: `${name} family`, startingPoint: 'studio' });

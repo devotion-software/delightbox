@@ -9,7 +9,7 @@ import {
 import { newUrlKey } from '../ids.ts';
 import { slugify } from '../slugs.ts';
 import { owned, restoreCutoff, type Context, type Executor } from './context.ts';
-import { ER_DUP_ENTRY, NotFoundError, dbErrno, parseInput } from './errors.ts';
+import { ConflictError, ER_DUP_ENTRY, NotFoundError, dbErrno, parseInput } from './errors.ts';
 import { album, designPreset, photo } from './schema.ts';
 
 const title = z.string().trim().min(1).max(200);
@@ -33,7 +33,8 @@ const updateInput = z.strictObject({
 });
 
 const coverInput = z.strictObject({
-	photoId: id.nullable(),
+	/** Omitted: keep the cover and change only the focal point. */
+	photoId: id.nullable().optional(),
 	focalX: z.number().int().min(0).max(100).optional(),
 	focalY: z.number().int().min(0).max(100).optional()
 });
@@ -172,17 +173,34 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 			await db
 				.update(album)
 				.set({
-					coverPhotoId: values.photoId,
+					...(values.photoId !== undefined ? { coverPhotoId: values.photoId } : {}),
 					...(values.focalX !== undefined ? { coverFocalX: values.focalX } : {}),
 					...(values.focalY !== undefined ? { coverFocalY: values.focalY } : {})
 				})
 				.where(and(eq(album.id, albumId), owned(album, photographerId)));
 		},
 
-		/** Publishing makes the gallery reachable by its address; access rules still apply. */
+		/**
+		 * Publishing makes the gallery reachable by its address; access rules still apply. An album
+		 * needs at least one finished photo to be published.
+		 */
 		async setStatus(albumId: string, status: 'draft' | 'published') {
 			const value = parseInput(z.enum(['draft', 'published']), status);
 			const current = await requireAlbum(db, photographerId, albumId);
+			if (value === 'published') {
+				const [ready] = await db
+					.select({ id: photo.id })
+					.from(photo)
+					.where(
+						and(
+							eq(photo.albumId, albumId),
+							owned(photo, photographerId),
+							eq(photo.uploadStatus, 'ready')
+						)
+					)
+					.limit(1);
+				if (!ready) throw new ConflictError('empty_album', 'Add photos before publishing');
+			}
 			await db
 				.update(album)
 				.set({

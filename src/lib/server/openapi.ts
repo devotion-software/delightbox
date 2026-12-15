@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { galleryDesignSchema } from '../design/schema.ts';
 import type { Auth } from './auth/create.ts';
 import { AUTH_BASE_PATH, HTTP_PATHS } from './auth/create.ts';
 
@@ -31,7 +33,27 @@ const idParam = (name: string) => ({
 	schema: { type: 'string' }
 });
 
+const designJsonSchema: Record<string, unknown> = z.toJSONSchema(galleryDesignSchema, {
+	io: 'input'
+});
+delete designJsonSchema.$schema;
+
 const SCHEMAS = {
+	GalleryDesign: {
+		...designJsonSchema,
+		description:
+			'How a client gallery looks. Data only: colours are 6-digit hex, fonts come from a fixed ' +
+			'list, numbers have ranges, and blocks list each type exactly once.'
+	},
+	Preset: {
+		type: 'object',
+		properties: {
+			id: { type: 'string' },
+			name: { type: 'string', maxLength: 80 },
+			design: ref('GalleryDesign'),
+			createdAt: { type: 'string', format: 'date-time' }
+		}
+	},
 	Album: {
 		type: 'object',
 		properties: {
@@ -41,6 +63,13 @@ const SCHEMAS = {
 			status: { type: 'string', enum: ['draft', 'published'] },
 			shootDate: { type: ['string', 'null'], format: 'date' },
 			coverPhotoId: { type: ['string', 'null'] },
+			coverFocalX: { type: 'integer', minimum: 0, maximum: 100, description: '% from the left' },
+			coverFocalY: { type: 'integer', minimum: 0, maximum: 100, description: '% from the top' },
+			design: ref('GalleryDesign'),
+			favouritesEnabled: { type: 'boolean' },
+			downloadMode: { type: 'string', enum: ['free', 'paid', 'off'] },
+			printOrdersEnabled: { type: 'boolean' },
+			publishedAt: { type: ['string', 'null'], format: 'date-time' },
 			keepLocation: {
 				type: 'boolean',
 				description: 'When false (default), uploads must have no GPS data; the server checks.'
@@ -199,7 +228,8 @@ const ALBUM_PATHS = {
 						type: 'string',
 						enum: ['editorial', 'studio', 'cinematic'],
 						default: 'editorial'
-					}
+					},
+					presetId: { type: 'string', description: 'Start from a saved preset instead' }
 				}
 			}),
 			responses: {
@@ -235,14 +265,20 @@ const ALBUM_PATHS = {
 		},
 		patch: {
 			tags: ['Albums'],
-			summary: 'Rename or re-date an album',
+			summary: "Change an album's details and client actions",
 			description:
-				'Changing the title changes the slug in the gallery address; old links keep working.',
+				'Changing the title changes the slug in the gallery address; old links keep working. ' +
+				'Client actions are saved now; clients see them as each feature ships. Paid downloads ' +
+				'arrive with digital sales.',
 			requestBody: body({
 				type: 'object',
 				properties: {
 					title: { type: 'string', maxLength: 200 },
-					shootDate: { type: ['string', 'null'], format: 'date' }
+					shootDate: { type: ['string', 'null'], format: 'date' },
+					keepLocation: { type: 'boolean' },
+					favouritesEnabled: { type: 'boolean' },
+					downloadMode: { type: 'string', enum: ['free', 'off'] },
+					printOrdersEnabled: { type: 'boolean' }
 				}
 			}),
 			responses: {
@@ -501,16 +537,108 @@ const UPLOAD_PATHS = {
 		parameters: [idParam('id')],
 		put: {
 			tags: ['Photos'],
-			summary: "Make one of the album's photos its cover",
+			summary: "Choose the album's cover photo and its focal point",
+			description: 'Leave out photoId to move only the focal point.',
 			requestBody: body({
 				type: 'object',
-				required: ['photoId'],
-				properties: { photoId: { type: 'string' } }
+				properties: {
+					photoId: { type: 'string' },
+					focalX: { type: 'integer', minimum: 0, maximum: 100 },
+					focalY: { type: 'integer', minimum: 0, maximum: 100 }
+				}
 			}),
 			responses: {
 				200: okWith('Album', { type: 'object', properties: { album: ref('Album') } }),
 				404: notFound
 			}
+		}
+	},
+	'/api/v1/albums/{id}/design': {
+		parameters: [idParam('id')],
+		put: {
+			tags: ['Design'],
+			summary: "Replace the album's gallery design",
+			requestBody: body(ref('GalleryDesign')),
+			responses: {
+				200: okWith('Saved', { type: 'object', properties: { design: ref('GalleryDesign') } }),
+				400: invalid,
+				404: notFound
+			}
+		}
+	},
+	'/api/v1/albums/{id}/publish': {
+		parameters: [idParam('id')],
+		post: {
+			tags: ['Albums'],
+			summary: 'Publish: the gallery opens at its address (access rules still apply)',
+			responses: {
+				200: okWith('Published', {
+					type: 'object',
+					properties: { album: ref('Album'), galleryPath: { type: 'string' } }
+				}),
+				404: notFound,
+				409: error('empty_album: add a photo first')
+			}
+		}
+	},
+	'/api/v1/albums/{id}/unpublish': {
+		parameters: [idParam('id')],
+		post: {
+			tags: ['Albums'],
+			summary: 'Unpublish: the gallery address answers 404 again',
+			responses: {
+				200: okWith('Unpublished', {
+					type: 'object',
+					properties: { album: ref('Album'), galleryPath: { type: 'null' } }
+				}),
+				404: notFound
+			}
+		}
+	}
+};
+
+const PRESET_PATHS = {
+	'/api/v1/presets': {
+		get: {
+			tags: ['Design'],
+			summary: 'Saved design presets, by name',
+			responses: {
+				200: okWith('Presets', {
+					type: 'object',
+					properties: { presets: { type: 'array', items: ref('Preset') } }
+				})
+			}
+		},
+		post: {
+			tags: ['Design'],
+			summary: 'Save a design as a preset',
+			requestBody: body({
+				type: 'object',
+				required: ['name', 'design'],
+				properties: { name: { type: 'string', maxLength: 80 }, design: ref('GalleryDesign') }
+			}),
+			responses: {
+				201: okWith('Saved', { type: 'object', properties: { preset: ref('Preset') } }),
+				400: invalid
+			}
+		}
+	},
+	'/api/v1/presets/{id}': {
+		parameters: [idParam('id')],
+		patch: {
+			tags: ['Design'],
+			summary: 'Rename a preset',
+			requestBody: body({
+				type: 'object',
+				required: ['name'],
+				properties: { name: { type: 'string', maxLength: 80 } }
+			}),
+			responses: { 204: { description: 'Renamed' }, 400: invalid, 404: notFound }
+		},
+		delete: {
+			tags: ['Design'],
+			summary: 'Delete a preset (albums keep their own copy of the design)',
+			responses: { 204: { description: 'Deleted' }, 404: notFound }
 		}
 	}
 };
@@ -679,6 +807,13 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			}
 		},
 		security: [{ bearerAuth: [] }, { cookieAuth: [] }],
-		paths: { ...OWN_PATHS, ...ALBUM_PATHS, ...UPLOAD_PATHS, ...GALLERY_PATHS, ...authPaths }
+		paths: {
+			...OWN_PATHS,
+			...ALBUM_PATHS,
+			...PRESET_PATHS,
+			...UPLOAD_PATHS,
+			...GALLERY_PATHS,
+			...authPaths
+		}
 	};
 }

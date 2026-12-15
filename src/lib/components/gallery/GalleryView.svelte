@@ -49,7 +49,10 @@
 	const visible = (type: BlockType) => design.blocks.some((b) => b.type === type && b.visible);
 	const side = $derived(design.menu === 'side');
 	const cover = $derived(visible('cover') ? gallery.cover : null);
-	const titleOnCover = $derived(!!cover && design.titlePosition === 'on-cover' && visible('title'));
+	// With a side menu the title lives in the side column, so it never goes on the cover.
+	const titleOnCover = $derived(
+		!!cover && !side && design.titlePosition === 'on-cover' && visible('title')
+	);
 	// In a side layout the title, menu and buttons move to the side column.
 	const SIDE: BlockType[] = ['title', 'menu', 'buttons'];
 	const order = $derived(design.blocks.filter((b) => b.visible).map((b) => b.type));
