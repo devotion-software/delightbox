@@ -1,0 +1,108 @@
+// Test-only helpers for *.db.test.ts files. Never imported by app code.
+import { asc, eq } from 'drizzle-orm';
+import { startingDesign } from '../../design/starting-points.ts';
+import { newId } from '../ids.ts';
+import { createDb } from './db.ts';
+import { createDataLayer } from './layer.ts';
+import { album, designPreset, folder, photo, photographer } from './schema.ts';
+
+export function testDataLayer() {
+	const url = process.env.TEST_DATABASE_URL;
+	if (!url) throw new Error('TEST_DATABASE_URL is not set');
+	const { db, pool } = createDb(url);
+	const clock = { now: new Date() };
+	const data = createDataLayer({ db, now: () => clock.now });
+	return { db, pool, data, clock };
+}
+
+type Db = ReturnType<typeof testDataLayer>['db'];
+
+/** Inserts a photo directly: creating photos belongs to upload (step 8). */
+export async function insertPhoto(
+	db: Db,
+	photographerId: string,
+	albumId: string,
+	folderId: string | null,
+	position: number
+) {
+	const id = newId();
+	const base = `${photographerId}/${albumId}/${id}`;
+	await db.insert(photo).values({
+		id,
+		photographerId,
+		albumId,
+		folderId,
+		position,
+		filename: `IMG_${position}.jpg`,
+		mimeType: 'image/jpeg',
+		width: 6000,
+		height: 4000,
+		originalBytes: 20_000_000,
+		originalKey: `${base}/original`,
+		previewKey: `${base}/preview`,
+		thumbKey: `${base}/thumb`,
+		uploadStatus: 'ready'
+	});
+	return id;
+}
+
+/**
+ * A photographer with one full live album (two folders, photos in each and one loose,
+ * a cover), a second live album, a deleted album and a preset.
+ */
+export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: string) {
+	const { db, data } = env;
+	const { id } = await data.createPhotographer({ businessName: name });
+	const me = data.forPhotographer(id);
+
+	const main = await me.albums.create({ title: `${name} wedding`, shootDate: '2026-06-14' });
+	await me.albums.setStatus(main.id, 'published');
+	const f1 = await me.folders.create(main.id, 'Getting ready');
+	const f2 = await me.folders.create(main.id, 'Ceremony');
+	const p1 = await insertPhoto(db, id, main.id, f1.id, 0);
+	const p2 = await insertPhoto(db, id, main.id, f1.id, 1);
+	const p3 = await insertPhoto(db, id, main.id, f2.id, 0);
+	const loose = await insertPhoto(db, id, main.id, null, 0);
+	await me.albums.setCover(main.id, { photoId: p1, focalX: 30, focalY: 60 });
+
+	const second = await me.albums.create({ title: `${name} family`, startingPoint: 'studio' });
+	const gone = await me.albums.create({ title: `${name} old` });
+	await me.albums.delete(gone.id);
+	const presetId = await me.presets.create('Dark', startingDesign('cinematic'));
+
+	return {
+		id,
+		me,
+		albumId: main.id,
+		urlKey: main.urlKey,
+		secondAlbumId: second.id,
+		deletedAlbumId: gone.id,
+		folderIds: [f1.id, f2.id],
+		folder1Photos: [p1, p2],
+		folder2Photos: [p3],
+		loosePhotos: [loose],
+		photoIds: [p1, p2, p3, loose],
+		presetId
+	};
+}
+
+/** Every row a photographer owns, in a stable order, for before/after comparison. */
+export async function snapshot(db: Db, photographerId: string) {
+	const byId = <T extends { id: string }>(rows: T[]) =>
+		rows.sort((a, b) => a.id.localeCompare(b.id));
+	return {
+		photographer: await db.select().from(photographer).where(eq(photographer.id, photographerId)),
+		albums: byId(await db.select().from(album).where(eq(album.photographerId, photographerId))),
+		folders: byId(await db.select().from(folder).where(eq(folder.photographerId, photographerId))),
+		photos: byId(
+			await db
+				.select()
+				.from(photo)
+				.where(eq(photo.photographerId, photographerId))
+				.orderBy(asc(photo.id))
+		),
+		presets: byId(
+			await db.select().from(designPreset).where(eq(designPreset.photographerId, photographerId))
+		)
+	};
+}

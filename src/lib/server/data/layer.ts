@@ -1,0 +1,40 @@
+import type { Context } from './context.ts';
+import { albumFunctions } from './albums.ts';
+import { folderFunctions } from './folders.ts';
+import { findGalleryByKey } from './gallery.ts';
+import { createPhotographer, photographerFunctions } from './photographer.ts';
+import { photoFunctions } from './photos.ts';
+import { presetFunctions } from './presets.ts';
+import { purgeFunctions } from './purge.ts';
+
+const ID = /^[0-9a-z]{25}$/;
+
+/**
+ * The data layer (CLAUDE.md rule 1). Photographer data is reachable only through
+ * forPhotographer(id); every function it returns is limited to that photographer.
+ * The other entry points are deliberately unscoped and say why.
+ */
+export function createDataLayer(ctx: Context) {
+	return {
+		forPhotographer: (photographerId: string) => {
+			if (!ID.test(photographerId)) throw new Error('forPhotographer needs a photographer ID');
+			return {
+				photographer: photographerFunctions(ctx, photographerId),
+				albums: albumFunctions(ctx, photographerId),
+				folders: folderFunctions(ctx, photographerId),
+				photos: photoFunctions(ctx, photographerId),
+				presets: presetFunctions(ctx, photographerId),
+				purge: purgeFunctions(ctx, photographerId)
+			};
+		},
+
+		/** Sign-up (step 6): creates the tenant, so there is no photographer to scope to yet. */
+		createPhotographer: (input: { businessName: string }) => createPhotographer(ctx, input),
+
+		/** Clients (no account) opening a gallery by the key in its address. Read-only. */
+		findGalleryByKey: (key: string) => findGalleryByKey(ctx, key)
+	};
+}
+
+export type DataLayer = ReturnType<typeof createDataLayer>;
+export type PhotographerData = ReturnType<DataLayer['forPhotographer']>;

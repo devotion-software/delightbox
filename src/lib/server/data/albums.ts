@@ -1,0 +1,224 @@
+import { and, desc, eq, gt, isNotNull, isNull, sql } from 'drizzle-orm';
+import { z } from 'zod';
+import { galleryDesignSchema, type GalleryDesign } from '../../design/schema.ts';
+import {
+	STARTING_POINTS,
+	startingDesign,
+	DEFAULT_STARTING_POINT
+} from '../../design/starting-points.ts';
+import { newUrlKey } from '../ids.ts';
+import { slugify } from '../slugs.ts';
+import { owned, restoreCutoff, type Context, type Executor } from './context.ts';
+import { ER_DUP_ENTRY, NotFoundError, dbErrno, parseInput } from './errors.ts';
+import { album, designPreset, photo } from './schema.ts';
+
+const title = z.string().trim().min(1).max(200);
+const shootDate = z.iso.date().nullable();
+const id = z.string().regex(/^[0-9a-z]{25}$/);
+
+const createInput = z.strictObject({
+	title,
+	shootDate: shootDate.optional(),
+	startingPoint: z.enum(STARTING_POINTS).optional(),
+	presetId: id.optional()
+});
+
+const updateInput = z.strictObject({
+	title: title.optional(),
+	shootDate: shootDate.optional(),
+	favouritesEnabled: z.boolean().optional(),
+	downloadMode: z.enum(['free', 'paid', 'off']).optional(),
+	printOrdersEnabled: z.boolean().optional(),
+	keepLocation: z.boolean().optional()
+});
+
+const coverInput = z.strictObject({
+	photoId: id.nullable(),
+	focalX: z.number().int().min(0).max(100).optional(),
+	focalY: z.number().int().min(0).max(100).optional()
+});
+
+const albumSlug = (t: string) => slugify(t, 80, 'album');
+
+/**
+ * Loads a live (not deleted) album owned by this photographer, or throws NotFound.
+ * Folder and photo functions call this first, so a deleted album is read-only to them.
+ */
+export async function requireAlbum(exec: Executor, photographerId: string, albumId: string) {
+	const [row] = await exec
+		.select()
+		.from(album)
+		.where(and(eq(album.id, albumId), owned(album, photographerId), isNull(album.deletedAt)));
+	if (!row) throw new NotFoundError('Album');
+	return row;
+}
+
+export function albumFunctions(ctx: Context, photographerId: string) {
+	const { db } = ctx;
+
+	return {
+		/** Live albums, newest first, with photo count and total original size. */
+		async list() {
+			const rows = await db
+				.select()
+				.from(album)
+				.where(and(owned(album, photographerId), isNull(album.deletedAt)))
+				.orderBy(desc(album.createdAt));
+			const totals = await db
+				.select({
+					albumId: photo.albumId,
+					photoCount: sql<number>`count(*)`.mapWith(Number),
+					totalBytes: sql<number>`coalesce(sum(${photo.originalBytes}), 0)`.mapWith(Number)
+				})
+				.from(photo)
+				.where(owned(photo, photographerId))
+				.groupBy(photo.albumId);
+			const byAlbum = new Map(totals.map((t) => [t.albumId, t]));
+			return rows.map((a) => ({
+				...a,
+				photoCount: byAlbum.get(a.id)?.photoCount ?? 0,
+				totalBytes: byAlbum.get(a.id)?.totalBytes ?? 0
+			}));
+		},
+
+		get: (albumId: string) => requireAlbum(db, photographerId, albumId),
+
+		async create(input: z.input<typeof createInput>) {
+			const values = parseInput(createInput, input);
+			let design: GalleryDesign;
+			if (values.presetId) {
+				const [preset] = await db
+					.select({ design: designPreset.design })
+					.from(designPreset)
+					.where(and(eq(designPreset.id, values.presetId), owned(designPreset, photographerId)));
+				if (!preset) throw new NotFoundError('Preset');
+				design = preset.design;
+			} else {
+				design = startingDesign(values.startingPoint ?? DEFAULT_STARTING_POINT);
+			}
+
+			// The URL key is unique across everyone; retry on the rare collision.
+			for (let attempt = 0; attempt < 5; attempt++) {
+				try {
+					const [row] = await db
+						.insert(album)
+						.values({
+							photographerId,
+							title: values.title,
+							slug: albumSlug(values.title),
+							urlKey: newUrlKey(),
+							shootDate: values.shootDate ?? null,
+							design
+						})
+						.$returningId();
+					return requireAlbum(db, photographerId, row.id);
+				} catch (error) {
+					if (dbErrno(error) !== ER_DUP_ENTRY) throw error;
+				}
+			}
+			throw new Error('Could not allocate a gallery address');
+		},
+
+		/** Changing the title changes the slug. Old links still work: lookups use the key. */
+		async update(albumId: string, input: z.input<typeof updateInput>) {
+			const values = parseInput(updateInput, input);
+			await requireAlbum(db, photographerId, albumId);
+			await db
+				.update(album)
+				.set({ ...values, ...(values.title ? { slug: albumSlug(values.title) } : {}) })
+				.where(and(eq(album.id, albumId), owned(album, photographerId)));
+			return requireAlbum(db, photographerId, albumId);
+		},
+
+		async setDesign(albumId: string, design: unknown) {
+			const parsed = parseInput(galleryDesignSchema, design);
+			await requireAlbum(db, photographerId, albumId);
+			await db
+				.update(album)
+				.set({ design: parsed })
+				.where(and(eq(album.id, albumId), owned(album, photographerId)));
+		},
+
+		/** The cover must be a photo in this album (the database cannot check this). */
+		async setCover(albumId: string, input: z.input<typeof coverInput>) {
+			const values = parseInput(coverInput, input);
+			await requireAlbum(db, photographerId, albumId);
+			if (values.photoId) {
+				const [p] = await db
+					.select({ id: photo.id })
+					.from(photo)
+					.where(
+						and(
+							eq(photo.id, values.photoId),
+							eq(photo.albumId, albumId),
+							owned(photo, photographerId)
+						)
+					);
+				if (!p) throw new NotFoundError('Photo');
+			}
+			await db
+				.update(album)
+				.set({
+					coverPhotoId: values.photoId,
+					...(values.focalX !== undefined ? { coverFocalX: values.focalX } : {}),
+					...(values.focalY !== undefined ? { coverFocalY: values.focalY } : {})
+				})
+				.where(and(eq(album.id, albumId), owned(album, photographerId)));
+		},
+
+		/** Publishing makes the gallery reachable by its address; access rules still apply. */
+		async setStatus(albumId: string, status: 'draft' | 'published') {
+			const value = parseInput(z.enum(['draft', 'published']), status);
+			const current = await requireAlbum(db, photographerId, albumId);
+			await db
+				.update(album)
+				.set({
+					status: value,
+					publishedAt:
+						value === 'published' ? (current.publishedAt ?? ctx.now()) : current.publishedAt
+				})
+				.where(and(eq(album.id, albumId), owned(album, photographerId)));
+		},
+
+		/** Hides the album and starts the 30-day restore window. */
+		async delete(albumId: string) {
+			await requireAlbum(db, photographerId, albumId);
+			await db
+				.update(album)
+				.set({ deletedAt: ctx.now() })
+				.where(and(eq(album.id, albumId), owned(album, photographerId)));
+		},
+
+		/** Deleted albums still inside the restore window, most recently deleted first. */
+		listDeleted() {
+			return db
+				.select()
+				.from(album)
+				.where(
+					and(
+						owned(album, photographerId),
+						isNotNull(album.deletedAt),
+						gt(album.deletedAt, restoreCutoff(ctx.now()))
+					)
+				)
+				.orderBy(desc(album.deletedAt));
+		},
+
+		/** Only within 30 days of deletion. After that the album counts as gone. */
+		async restore(albumId: string) {
+			const [result] = await db
+				.update(album)
+				.set({ deletedAt: null })
+				.where(
+					and(
+						eq(album.id, albumId),
+						owned(album, photographerId),
+						isNotNull(album.deletedAt),
+						gt(album.deletedAt, restoreCutoff(ctx.now()))
+					)
+				);
+			if (result.affectedRows === 0) throw new NotFoundError('Album');
+			return requireAlbum(db, photographerId, albumId);
+		}
+	};
+}

@@ -75,3 +75,16 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
   does not parse it, and validating on read stops a bad row from reaching a page.
 - A folder holding photos cannot be deleted, and nor can its album, until the photos are moved or
   deleted. Deletion code always removes photos first (it must delete their files anyway).
+
+## Data layer (step 3, 2026-12-15)
+
+- All photographer data goes through `forPhotographer(id)` in `src/lib/server/data/`. The only
+  unscoped entry points are `createPhotographer` (sign-up) and `findGalleryByKey` (clients).
+- Another photographer's ID gives "not found", the same as a missing ID, so nobody can learn that
+  someone else's album exists.
+- An album's slug follows its title. Old links keep working because lookups use only the 8-character
+  key; the gallery page will redirect to the current address.
+- Reserved photographer slugs are listed in `src/lib/server/slugs.ts`.
+- Deleted albums cannot be restored after 30 days, even if the purge job has not run yet.
+- `isolation.db.test.ts` fails if any `forPhotographer` function lacks an isolation case, so new
+  functions cannot skip one.

@@ -47,8 +47,20 @@ tests always use the schema that will be deployed.
 Review and commit every generated migration. Do not use `drizzle-kit push`: it has known
 MariaDB bugs (see `docs/DECISIONS.md`).
 
+## Data layer and tenancy
+
 Only files in `src/lib/server/data/` may import the database client; ESLint fails the
-build otherwise. This is how tenancy is enforced (CLAUDE.md rule 1).
+build otherwise. Everything else uses the data layer (CLAUDE.md rule 1):
+
+```ts
+import { forPhotographer } from '#lib/server/data/index.ts';
+
+const data = forPhotographer(photographerId); // every function is limited to this photographer
+await data.albums.list();
+```
+
+When you add a function to `forPhotographer`, add an isolation case for it in
+`src/lib/server/data/isolation.db.test.ts`. A test fails until you do.
 
 ## Health check
 

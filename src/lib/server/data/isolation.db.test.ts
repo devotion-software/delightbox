@@ -1,0 +1,285 @@
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { startingDesign } from '../../design/starting-points.ts';
+import { InvalidInputError, NotFoundError } from './errors.ts';
+import type { PhotographerData } from './layer.ts';
+import { makeAccount, snapshot, testDataLayer } from './test-fixtures.ts';
+
+// CLAUDE.md rule 1: one account cannot read or change another's data.
+// Photographer B calls every data-layer function with photographer A's IDs (or a mix of
+// both). Each call must fail, and every row A owns must be byte-for-byte unchanged.
+
+const env = testDataLayer();
+afterAll(() => env.pool.end());
+
+let a: Awaited<ReturnType<typeof makeAccount>>;
+let b: Awaited<ReturnType<typeof makeAccount>>;
+
+beforeAll(async () => {
+	a = await makeAccount(env, 'Alpha Studio');
+	b = await makeAccount(env, 'Beta Studio');
+});
+
+type Case = {
+	/** `area.function`, matched against the coverage guard below. */
+	fn: string;
+	does: string;
+	call: (bData: PhotographerData) => Promise<unknown>;
+	error: typeof NotFoundError | typeof InvalidInputError;
+};
+
+// Built lazily: a and b exist only after beforeAll.
+const cases = (): Case[] => [
+	// Albums
+	{
+		fn: 'albums.get',
+		does: "reads A's album",
+		call: (d) => d.albums.get(a.albumId),
+		error: NotFoundError
+	},
+	{
+		fn: 'albums.update',
+		does: "renames A's album",
+		call: (d) => d.albums.update(a.albumId, { title: 'Hijacked' }),
+		error: NotFoundError
+	},
+	{
+		fn: 'albums.setDesign',
+		does: "restyles A's album",
+		call: (d) => d.albums.setDesign(a.albumId, startingDesign('cinematic')),
+		error: NotFoundError
+	},
+	{
+		fn: 'albums.setCover',
+		does: "clears A's cover",
+		call: (d) => d.albums.setCover(a.albumId, { photoId: null }),
+		error: NotFoundError
+	},
+	{
+		fn: 'albums.setCover',
+		does: "uses A's photo as B's cover",
+		call: (d) => d.albums.setCover(b.albumId, { photoId: a.photoIds[0] }),
+		error: NotFoundError
+	},
+	{
+		fn: 'albums.setStatus',
+		does: "unpublishes A's album",
+		call: (d) => d.albums.setStatus(a.albumId, 'draft'),
+		error: NotFoundError
+	},
+	{
+		fn: 'albums.delete',
+		does: "deletes A's album",
+		call: (d) => d.albums.delete(a.albumId),
+		error: NotFoundError
+	},
+	{
+		fn: 'albums.restore',
+		does: "restores A's deleted album",
+		call: (d) => d.albums.restore(a.deletedAlbumId),
+		error: NotFoundError
+	},
+	{
+		fn: 'albums.create',
+		does: "creates an album from A's preset",
+		call: (d) => d.albums.create({ title: 'Copy', presetId: a.presetId }),
+		error: NotFoundError
+	},
+
+	// Folders
+	{
+		fn: 'folders.list',
+		does: "lists A's folders",
+		call: (d) => d.folders.list(a.albumId),
+		error: NotFoundError
+	},
+	{
+		fn: 'folders.create',
+		does: "adds a folder to A's album",
+		call: (d) => d.folders.create(a.albumId, 'Mine now'),
+		error: NotFoundError
+	},
+	{
+		fn: 'folders.rename',
+		does: "renames A's folder",
+		call: (d) => d.folders.rename(a.folderIds[0], 'Hijacked'),
+		error: NotFoundError
+	},
+	{
+		fn: 'folders.reorder',
+		does: "reorders A's folders",
+		call: (d) => d.folders.reorder(a.albumId, [...a.folderIds].reverse()),
+		error: NotFoundError
+	},
+	{
+		fn: 'folders.reorder',
+		does: "slips A's folder into B's order",
+		call: (d) => d.folders.reorder(b.albumId, [...b.folderIds, a.folderIds[0]]),
+		error: InvalidInputError
+	},
+	{
+		fn: 'folders.reorder',
+		does: "swaps one of B's folders for A's",
+		call: (d) => d.folders.reorder(b.albumId, [b.folderIds[0], a.folderIds[0]]),
+		error: InvalidInputError
+	},
+	{
+		fn: 'folders.delete',
+		does: "deletes A's folder",
+		call: (d) => d.folders.delete(a.folderIds[0]),
+		error: NotFoundError
+	},
+
+	// Photos
+	{
+		fn: 'photos.list',
+		does: "lists A's photos",
+		call: (d) => d.photos.list(a.albumId),
+		error: NotFoundError
+	},
+	{
+		fn: 'photos.reorder',
+		does: "reorders A's photos",
+		call: (d) => d.photos.reorder(a.albumId, a.folderIds[0], [...a.folder1Photos].reverse()),
+		error: NotFoundError
+	},
+	{
+		fn: 'photos.reorder',
+		does: "reorders A's folder inside B's album",
+		call: (d) => d.photos.reorder(b.albumId, a.folderIds[0], [...a.folder1Photos].reverse()),
+		error: NotFoundError
+	},
+	{
+		fn: 'photos.reorder',
+		does: "slips A's photo into B's order",
+		call: (d) => d.photos.reorder(b.albumId, null, [...b.loosePhotos, a.loosePhotos[0]]),
+		error: InvalidInputError
+	},
+	{
+		fn: 'photos.move',
+		does: "moves A's photo within A's album",
+		call: (d) => d.photos.move(a.albumId, [a.photoIds[0]], null),
+		error: NotFoundError
+	},
+	{
+		fn: 'photos.move',
+		does: "moves A's photo into B's album",
+		call: (d) => d.photos.move(b.albumId, [a.photoIds[0]], null),
+		error: NotFoundError
+	},
+	{
+		fn: 'photos.move',
+		does: "moves B's and A's photos together",
+		call: (d) => d.photos.move(b.albumId, [b.photoIds[0], a.photoIds[0]], b.folderIds[1]),
+		error: NotFoundError
+	},
+	{
+		fn: 'photos.move',
+		does: "moves B's photo into A's folder",
+		call: (d) => d.photos.move(b.albumId, [b.photoIds[0]], a.folderIds[0]),
+		error: NotFoundError
+	},
+
+	// Presets
+	{
+		fn: 'presets.rename',
+		does: "renames A's preset",
+		call: (d) => d.presets.rename(a.presetId, 'Hijacked'),
+		error: NotFoundError
+	},
+	{
+		fn: 'presets.delete',
+		does: "deletes A's preset",
+		call: (d) => d.presets.delete(a.presetId),
+		error: NotFoundError
+	},
+
+	// Purge
+	{
+		fn: 'purge.album',
+		does: "permanently deletes A's album",
+		call: (d) => d.purge.album(a.albumId),
+		error: NotFoundError
+	},
+	{
+		fn: 'purge.album',
+		does: "permanently deletes A's deleted album",
+		call: (d) => d.purge.album(a.deletedAlbumId),
+		error: NotFoundError
+	}
+];
+
+// Functions that take no IDs of another photographer. Each is tested separately below.
+const SCOPED_WITHOUT_IDS = [
+	'photographer.get',
+	'photographer.update',
+	'albums.list',
+	'albums.listDeleted',
+	'presets.list',
+	'presets.create',
+	'purge.account'
+];
+
+describe('isolation between photographers', () => {
+	it('every data-layer function is covered by an isolation test', () => {
+		const all = Object.entries(env.data.forPhotographer(a.id)).flatMap(([area, fns]) =>
+			Object.keys(fns).map((fn) => `${area}.${fn}`)
+		);
+		const covered = new Set([...cases().map((c) => c.fn), ...SCOPED_WITHOUT_IDS]);
+		const missing = all.filter((fn) => !covered.has(fn));
+		expect(missing, 'add an isolation case for each of these').toEqual([]);
+	});
+
+	it("B's calls with A's IDs all fail and leave A's data unchanged", async () => {
+		const bData = env.data.forPhotographer(b.id);
+		for (const c of cases()) {
+			const before = await snapshot(env.db, a.id);
+			const error = await c.call(bData).then(
+				() => null,
+				(e: unknown) => e
+			);
+			expect(error, `B ${c.does}: expected ${c.error.name}`).toBeInstanceOf(c.error);
+			expect(await snapshot(env.db, a.id), `B ${c.does}: A's data changed`).toEqual(before);
+		}
+	});
+
+	it("lists show only the caller's own items", async () => {
+		const bData = env.data.forPhotographer(b.id);
+		const aAlbums = [a.albumId, a.secondAlbumId, a.deletedAlbumId];
+		for (const row of await bData.albums.list()) expect(aAlbums).not.toContain(row.id);
+		for (const row of await bData.albums.listDeleted()) expect(aAlbums).not.toContain(row.id);
+		for (const row of await bData.presets.list()) expect(row.id).not.toBe(a.presetId);
+		expect(await bData.albums.list()).toHaveLength(2);
+		expect(await bData.albums.listDeleted()).toHaveLength(1);
+	});
+
+	it("photographer.get and update touch only the caller's row", async () => {
+		const before = await snapshot(env.db, a.id);
+		const bData = env.data.forPhotographer(b.id);
+		expect((await bData.photographer.get()).id).toBe(b.id);
+		await bData.photographer.update({ businessName: 'Beta Renamed', brandColour: '#123456' });
+		expect(await snapshot(env.db, a.id)).toEqual(before);
+	});
+
+	it('creating as B never adds rows to A', async () => {
+		const before = await snapshot(env.db, a.id);
+		const bData = env.data.forPhotographer(b.id);
+		await bData.albums.create({ title: 'New' });
+		await bData.presets.create('New', startingDesign('studio'));
+		expect(await snapshot(env.db, a.id)).toEqual(before);
+	});
+
+	it("purging B's account deletes nothing of A's", async () => {
+		const c = await makeAccount(env, 'Gamma Studio');
+		const before = await snapshot(env.db, a.id);
+		await env.data.forPhotographer(c.id).purge.account();
+		expect(await snapshot(env.db, a.id)).toEqual(before);
+		const gone = await snapshot(env.db, c.id);
+		expect(Object.values(gone).every((rows) => rows.length === 0)).toBe(true);
+	});
+
+	it('refuses to build a data layer without a valid photographer ID', () => {
+		for (const bad of ['', "' OR 1=1 --", 'A'.repeat(25), a.id + 'x']) {
+			expect(() => env.data.forPhotographer(bad)).toThrow();
+		}
+	});
+});

@@ -1,8 +1,14 @@
 import { DATABASE_URL } from '$app/env/private';
 import { createDb, ping } from './db.ts';
+import { createDataLayer } from './layer.ts';
 
-// One pool for the whole server process.
+// One pool and one data layer for the whole server process.
 const { db } = createDb(DATABASE_URL);
+const data = createDataLayer({ db, now: () => new Date() });
+
+export const { forPhotographer, createPhotographer, findGalleryByKey } = data;
+export { NotFoundError, InvalidInputError } from './errors.ts';
+export type { PhotographerData } from './layer.ts';
 
 export async function checkDatabase(): Promise<boolean> {
 	try {

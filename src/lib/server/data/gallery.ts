@@ -1,0 +1,42 @@
+import { and, eq, isNull } from 'drizzle-orm';
+import { z } from 'zod';
+import type { Context } from './context.ts';
+import { album, photographer } from './schema.ts';
+
+const urlKey = z.string().regex(/^[0-9a-z]{8}$/);
+
+/**
+ * Client side: find a published, live gallery by the key in its address. Not scoped to a
+ * photographer, because clients have no account. Returns only what the gallery page needs,
+ * never access secrets. Whether this visitor may open it is decided in step 13.
+ */
+export async function findGalleryByKey(ctx: Context, key: string) {
+	if (!urlKey.safeParse(key).success) return null;
+	const [row] = await ctx.db
+		.select({
+			albumId: album.id,
+			photographerId: album.photographerId,
+			title: album.title,
+			slug: album.slug,
+			shootDate: album.shootDate,
+			design: album.design,
+			coverPhotoId: album.coverPhotoId,
+			coverFocalX: album.coverFocalX,
+			coverFocalY: album.coverFocalY,
+			accessMode: album.accessMode,
+			favouritesEnabled: album.favouritesEnabled,
+			downloadMode: album.downloadMode,
+			printOrdersEnabled: album.printOrdersEnabled,
+			expiresAt: album.expiresAt,
+			studioSlug: photographer.slug,
+			businessName: photographer.businessName,
+			brandColour: photographer.brandColour,
+			logoKey: photographer.logoKey
+		})
+		.from(album)
+		.innerJoin(photographer, eq(photographer.id, album.photographerId))
+		.where(and(eq(album.urlKey, key), eq(album.status, 'published'), isNull(album.deletedAt)));
+	if (!row) return null;
+	if (row.expiresAt && row.expiresAt <= ctx.now()) return null;
+	return row;
+}

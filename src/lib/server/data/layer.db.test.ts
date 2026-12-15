@@ -1,0 +1,287 @@
+import { eq } from 'drizzle-orm';
+import { afterAll, describe, expect, it } from 'vitest';
+import { startingDesign } from '../../design/starting-points.ts';
+import { InvalidInputError, NotFoundError } from './errors.ts';
+import { album } from './schema.ts';
+import { insertPhoto, makeAccount, testDataLayer } from './test-fixtures.ts';
+
+const env = testDataLayer();
+afterAll(() => env.pool.end());
+
+const DAY = 24 * 60 * 60 * 1000;
+const fails = (p: Promise<unknown>) =>
+	p.then(
+		() => null,
+		(e: unknown) => e
+	);
+
+describe('photographers', () => {
+	it('derives a unique slug from the business name', async () => {
+		const name = `Nörth Light & Co ${Date.now()}`;
+		const first = await env.data.createPhotographer({ businessName: name });
+		const second = await env.data.createPhotographer({ businessName: name });
+		expect(first.slug).toMatch(/^north-light-and-co-\d+$/);
+		expect(second.slug).toBe(`${first.slug}-2`);
+	});
+
+	it('never takes a reserved word as a slug', async () => {
+		const { slug } = await env.data.createPhotographer({ businessName: 'Admin' });
+		expect(slug).toMatch(/^admin-studio(-\d+)?$/);
+	});
+
+	it('rejects a non-hex brand colour', async () => {
+		const p = await makeAccount(env, 'Colour');
+		expect(await fails(p.me.photographer.update({ brandColour: 'red' }))).toBeInstanceOf(
+			InvalidInputError
+		);
+	});
+});
+
+describe('albums', () => {
+	it('creates with a slug, an 8-character key and the chosen starting point', async () => {
+		const p = await makeAccount(env, 'Create');
+		const a = await p.me.albums.create({ title: 'Amelia & Tom', startingPoint: 'cinematic' });
+		expect(a.slug).toBe('amelia-and-tom');
+		expect(a.urlKey).toMatch(/^[0-9a-z]{8}$/);
+		expect(a.status).toBe('draft');
+		expect(a.design).toEqual(startingDesign('cinematic'));
+	});
+
+	it('defaults to Editorial, and can start from a preset', async () => {
+		const p = await makeAccount(env, 'Preset');
+		expect((await p.me.albums.create({ title: 'X' })).design).toEqual(startingDesign('editorial'));
+		const fromPreset = await p.me.albums.create({ title: 'Y', presetId: p.presetId });
+		expect(fromPreset.design).toEqual(startingDesign('cinematic'));
+	});
+
+	it('changes the slug with the title but keeps the key', async () => {
+		const p = await makeAccount(env, 'Rename');
+		const before = await p.me.albums.get(p.albumId);
+		const after = await p.me.albums.update(p.albumId, { title: 'Harper Family' });
+		expect(after.slug).toBe('harper-family');
+		expect(after.urlKey).toBe(before.urlKey);
+	});
+
+	it('lists photo counts and total size', async () => {
+		const p = await makeAccount(env, 'Counts');
+		const rows = await p.me.albums.list();
+		const main = rows.find((r) => r.id === p.albumId)!;
+		expect(main.photoCount).toBe(4);
+		expect(main.totalBytes).toBe(4 * 20_000_000);
+		expect(rows.find((r) => r.id === p.secondAlbumId)!.photoCount).toBe(0);
+		expect(rows.map((r) => r.id)).not.toContain(p.deletedAlbumId);
+	});
+
+	it('only accepts a cover from the same album', async () => {
+		const p = await makeAccount(env, 'Cover');
+		const other = await insertPhoto(env.db, p.id, p.secondAlbumId, null, 0);
+		expect(await fails(p.me.albums.setCover(p.albumId, { photoId: other }))).toBeInstanceOf(
+			NotFoundError
+		);
+		await p.me.albums.setCover(p.albumId, { photoId: p.photoIds[2], focalX: 10 });
+		const a = await p.me.albums.get(p.albumId);
+		expect([a.coverPhotoId, a.coverFocalX, a.coverFocalY]).toEqual([p.photoIds[2], 10, 60]);
+	});
+
+	it('rejects an invalid design', async () => {
+		const p = await makeAccount(env, 'Design');
+		const bad = {
+			...startingDesign('studio'),
+			colors: { background: 'url(x)', text: '#000000', accent: '#000000' }
+		};
+		expect(await fails(p.me.albums.setDesign(p.albumId, bad))).toBeInstanceOf(InvalidInputError);
+	});
+
+	it('keeps the first publish time when republished', async () => {
+		const p = await makeAccount(env, 'Publish');
+		const first = (await p.me.albums.get(p.albumId)).publishedAt;
+		await p.me.albums.setStatus(p.albumId, 'draft');
+		await p.me.albums.setStatus(p.albumId, 'published');
+		expect((await p.me.albums.get(p.albumId)).publishedAt).toEqual(first);
+	});
+});
+
+describe('deleting and restoring albums', () => {
+	it('hides a deleted album from everything but listDeleted and restore', async () => {
+		const p = await makeAccount(env, 'Hide');
+		await p.me.albums.delete(p.albumId);
+		expect(await fails(p.me.albums.get(p.albumId))).toBeInstanceOf(NotFoundError);
+		expect(await fails(p.me.folders.list(p.albumId))).toBeInstanceOf(NotFoundError);
+		expect(await fails(p.me.photos.list(p.albumId))).toBeInstanceOf(NotFoundError);
+		expect(await fails(p.me.folders.rename(p.folderIds[0], 'x'))).toBeInstanceOf(NotFoundError);
+		expect((await p.me.albums.listDeleted()).map((a) => a.id)).toContain(p.albumId);
+
+		await p.me.albums.restore(p.albumId);
+		expect((await p.me.albums.get(p.albumId)).deletedAt).toBeNull();
+		expect(await p.me.photos.list(p.albumId)).toHaveLength(4);
+	});
+
+	it('cannot restore after 30 days', async () => {
+		const p = await makeAccount(env, 'Window');
+		const start = env.clock.now;
+		try {
+			await p.me.albums.delete(p.albumId);
+			env.clock.now = new Date(start.getTime() + 29 * DAY);
+			expect((await p.me.albums.listDeleted()).map((a) => a.id)).toContain(p.albumId);
+
+			env.clock.now = new Date(start.getTime() + 30 * DAY + 1000);
+			expect((await p.me.albums.listDeleted()).map((a) => a.id)).not.toContain(p.albumId);
+			expect(await fails(p.me.albums.restore(p.albumId))).toBeInstanceOf(NotFoundError);
+		} finally {
+			env.clock.now = start;
+		}
+	});
+
+	it('cannot restore a live album', async () => {
+		const p = await makeAccount(env, 'Live');
+		expect(await fails(p.me.albums.restore(p.albumId))).toBeInstanceOf(NotFoundError);
+	});
+});
+
+describe('folders', () => {
+	it('adds folders at the end and reorders them', async () => {
+		const p = await makeAccount(env, 'Folders');
+		const f3 = await p.me.folders.create(p.albumId, 'Party');
+		expect(f3.position).toBe(2);
+		await p.me.folders.reorder(p.albumId, [f3.id, p.folderIds[1], p.folderIds[0]]);
+		const rows = await p.me.folders.list(p.albumId);
+		expect(rows.map((f) => f.id)).toEqual([f3.id, p.folderIds[1], p.folderIds[0]]);
+		expect(rows.map((f) => f.photoCount)).toEqual([0, 1, 2]);
+	});
+
+	it('refuses a reorder that leaves a folder out or repeats one', async () => {
+		const p = await makeAccount(env, 'Partial');
+		expect(await fails(p.me.folders.reorder(p.albumId, [p.folderIds[0]]))).toBeInstanceOf(
+			InvalidInputError
+		);
+		expect(
+			await fails(p.me.folders.reorder(p.albumId, [p.folderIds[0], p.folderIds[0]]))
+		).toBeInstanceOf(InvalidInputError);
+	});
+
+	it('keeps photos when a folder is deleted, moving them to the end of the loose photos', async () => {
+		const p = await makeAccount(env, 'Keep');
+		await p.me.folders.delete(p.folderIds[0]);
+		const photos = await p.me.photos.list(p.albumId);
+		expect(photos).toHaveLength(4);
+		const loose = photos.filter((x) => x.folderId === null).sort((x, y) => x.position - y.position);
+		expect(loose.map((x) => x.id)).toEqual([...p.loosePhotos, ...p.folder1Photos]);
+		expect((await p.me.folders.list(p.albumId)).map((f) => f.id)).toEqual([p.folderIds[1]]);
+	});
+
+	it('rejects a blank or over-long name', async () => {
+		const p = await makeAccount(env, 'Names');
+		expect(await fails(p.me.folders.create(p.albumId, '   '))).toBeInstanceOf(InvalidInputError);
+		expect(await fails(p.me.folders.rename(p.folderIds[0], 'x'.repeat(121)))).toBeInstanceOf(
+			InvalidInputError
+		);
+	});
+});
+
+describe('photos', () => {
+	const group = async (p: Awaited<ReturnType<typeof makeAccount>>, folderId: string | null) =>
+		(await p.me.photos.list(p.albumId))
+			.filter((x) => x.folderId === folderId)
+			.sort((x, y) => x.position - y.position)
+			.map((x) => x.id);
+
+	it('reorders one group', async () => {
+		const p = await makeAccount(env, 'Reorder');
+		const reversed = [...p.folder1Photos].reverse();
+		await p.me.photos.reorder(p.albumId, p.folderIds[0], reversed);
+		expect(await group(p, p.folderIds[0])).toEqual(reversed);
+	});
+
+	it('refuses a reorder with photos from another group', async () => {
+		const p = await makeAccount(env, 'Mixed');
+		expect(
+			await fails(
+				p.me.photos.reorder(p.albumId, p.folderIds[0], [...p.folder1Photos, ...p.folder2Photos])
+			)
+		).toBeInstanceOf(InvalidInputError);
+	});
+
+	it('moves photos to the end of a folder, in the order given', async () => {
+		const p = await makeAccount(env, 'Move');
+		await p.me.photos.move(p.albumId, [p.loosePhotos[0], p.folder1Photos[1]], p.folderIds[1]);
+		expect(await group(p, p.folderIds[1])).toEqual([
+			...p.folder2Photos,
+			p.loosePhotos[0],
+			p.folder1Photos[1]
+		]);
+		expect(await group(p, null)).toEqual([]);
+		expect(await group(p, p.folderIds[0])).toEqual([p.folder1Photos[0]]);
+	});
+
+	it("will not move a photo into another album's folder", async () => {
+		const p = await makeAccount(env, 'Albums');
+		const f = await p.me.folders.create(p.secondAlbumId, 'Elsewhere');
+		expect(await fails(p.me.photos.move(p.albumId, [p.photoIds[0]], f.id))).toBeInstanceOf(
+			NotFoundError
+		);
+	});
+});
+
+describe('presets', () => {
+	it('lists by name, renames and deletes', async () => {
+		const p = await makeAccount(env, 'Presets');
+		const id = await p.me.presets.create('Airy', startingDesign('editorial'));
+		expect((await p.me.presets.list()).map((x) => x.name)).toEqual(['Airy', 'Dark']);
+		await p.me.presets.rename(id, 'Bright');
+		await p.me.presets.delete(p.presetId);
+		expect((await p.me.presets.list()).map((x) => x.name)).toEqual(['Bright']);
+	});
+
+	it('rejects an invalid design', async () => {
+		const p = await makeAccount(env, 'BadPreset');
+		expect(await fails(p.me.presets.create('Bad', { version: 1 }))).toBeInstanceOf(
+			InvalidInputError
+		);
+	});
+});
+
+describe('purging', () => {
+	it('deletes an album with folders and returns every stored file', async () => {
+		const p = await makeAccount(env, 'Purge');
+		const keys = await p.me.purge.album(p.albumId);
+		expect(keys).toHaveLength(4 * 3);
+		expect(keys.every((k) => k.startsWith(`${p.id}/${p.albumId}/`))).toBe(true);
+		expect(await env.db.select().from(album).where(eq(album.id, p.albumId))).toHaveLength(0);
+	});
+
+	it('can purge a deleted album', async () => {
+		const p = await makeAccount(env, 'PurgeDeleted');
+		expect(await p.me.purge.album(p.deletedAlbumId)).toEqual([]);
+	});
+});
+
+describe('client gallery lookup', () => {
+	it('finds a published album by key, without any access secrets', async () => {
+		const p = await makeAccount(env, 'Lookup');
+		const g = await env.data.findGalleryByKey(p.urlKey);
+		expect(g?.albumId).toBe(p.albumId);
+		expect(g?.businessName).toBe('Lookup');
+		expect(Object.keys(g!).filter((k) => /hash|secret|token|pin|password/i.test(k))).toEqual([]);
+	});
+
+	it('does not find drafts, deleted or expired albums, or malformed keys', async () => {
+		const p = await makeAccount(env, 'Hidden');
+		await p.me.albums.setStatus(p.albumId, 'draft');
+		expect(await env.data.findGalleryByKey(p.urlKey)).toBeNull();
+
+		await p.me.albums.setStatus(p.albumId, 'published');
+		await env.db
+			.update(album)
+			.set({ expiresAt: new Date(env.clock.now.getTime() - 1000) })
+			.where(eq(album.id, p.albumId));
+		expect(await env.data.findGalleryByKey(p.urlKey)).toBeNull();
+
+		await env.db.update(album).set({ expiresAt: null }).where(eq(album.id, p.albumId));
+		await p.me.albums.delete(p.albumId);
+		expect(await env.data.findGalleryByKey(p.urlKey)).toBeNull();
+
+		for (const bad of ['', 'ABCDEFGH', "x' or '1", p.urlKey + 'x']) {
+			expect(await env.data.findGalleryByKey(bad)).toBeNull();
+		}
+	});
+});

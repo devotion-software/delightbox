@@ -4,7 +4,7 @@ About 16 weeks at 10 hours a week; beta after week 12. These are estimates. Fini
 
 ## 1. Galleries (weeks 1-8)
 
-- [ ] Project skeleton, Drizzle schema, tenancy data layer and isolation tests
+- [x] Project skeleton, Drizzle schema, tenancy data layer and isolation tests
 - [ ] Coolify deploy, database backups, R2 buckets
 - [ ] Sign-up, emailed codes with resend, passkeys
 - [ ] Albums, folders, resumable upload, location-data removal
