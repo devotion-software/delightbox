@@ -138,7 +138,18 @@ proxy on, also restrict the server's firewall to Cloudflare's IP ranges; otherwi
 reach the server directly and send a fake `CF-Connecting-IP`. Step 5 adds a check that the IP
 the app sees is the visitor's real one.
 
-Later steps add R2, Resend and auth variables (see `.env.example`).
+Email (step 5):
+
+| Name                                        | Value                                                                   |
+| ------------------------------------------- | ----------------------------------------------------------------------- |
+| `RESEND_API_KEY`                            | From Resend → API Keys, "Sending access" only, limited to `<DOMAIN>`    |
+| `EMAIL_FROM`                                | e.g. `<Product name> <hello@<DOMAIN>>` (must be on the verified domain) |
+| `EMAIL_DAILY_LIMIT` / `EMAIL_MONTHLY_LIMIT` | `100` / `3000` on Resend's free plan; `0` = no limit                    |
+
+Before sending, verify `<DOMAIN>` in Resend → Domains and add the DNS records it shows
+(SPF, DKIM, and a DMARC record). Until then Resend only sends to your own account address.
+
+Later steps add R2 and auth variables (see `.env.example`).
 
 ### 3.5 Deploy
 
@@ -146,6 +157,17 @@ Deploy. On start the container applies migrations (`scripts/start.sh`) and then 
 migration fails, the container never becomes healthy and the previous one keeps serving.
 
 Check: `https://<DOMAIN>/api/v1/health` returns `{"status":"ok","database":"ok"}`.
+
+### 3.6 Check the visitor IP (once, and after any proxy change)
+
+Rate limits depend on the app seeing each visitor's real IP.
+
+1. Set `DEBUG_CLIENT_IP=1` and redeploy.
+2. On your phone, using mobile data (not Wi-Fi), open `https://<DOMAIN>/api/v1/debug/client-ip`.
+3. `address` must match what a "what is my IP" site shows on the same phone. If it shows a
+   Cloudflare or private (10.x, 172.16-31.x, 192.168.x) address, fix `ADDRESS_HEADER` /
+   `XFF_DEPTH` and repeat.
+4. Remove `DEBUG_CLIENT_IP` and redeploy.
 
 ## 4. Migrations and rolling deploys
 

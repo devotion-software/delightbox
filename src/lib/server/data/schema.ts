@@ -6,6 +6,8 @@ import {
 	foreignKey,
 	index,
 	int,
+	mediumtext,
+	primaryKey,
 	mysqlEnum,
 	mysqlTable,
 	tinyint,
@@ -169,4 +171,65 @@ export const designPreset = mysqlTable(
 		...timestamps
 	},
 	(t) => [index('design_preset_photographer').on(t.photographerId)]
+);
+
+// --- System tables (not owned by a photographer) --------------------------------------
+
+/**
+ * Rate-limit counters, one row per key per time window. Shared by every container, so limits
+ * hold during a deploy when old and new run together. `key_hash` is SHA-256 of the policy,
+ * dimension and value: no emails or IPs are stored.
+ */
+export const rateLimit = mysqlTable(
+	'rate_limit',
+	{
+		keyHash: char('key_hash', { length: 64 }).notNull(),
+		windowStart: bigint('window_start', { mode: 'number', unsigned: true }).notNull(), // epoch ms
+		count: int('count', { unsigned: true }).notNull(),
+		expiresAt: utc('expires_at').notNull()
+	},
+	(t) => [
+		primaryKey({ name: 'rate_limit_pk', columns: [t.keyHash, t.windowStart] }),
+		index('rate_limit_expires').on(t.expiresAt)
+	]
+);
+
+/**
+ * Every email the app sends goes through here (Resend's free tier: 100 a day, 3,000 a month,
+ * shared by all email). Sign-in code bodies are wiped once sent or expired (CLAUDE.md rule 4).
+ */
+export const emailOutbox = mysqlTable(
+	'email_outbox',
+	{
+		id: id(),
+		kind: varchar('kind', { length: 40 }).notNull(),
+		// 0 = sign-in codes (may use the reserve), 1 = everything else.
+		priority: tinyint('priority', { unsigned: true }).notNull(),
+		toAddress: varchar('to_address', { length: 320 }).notNull(),
+		subject: varchar('subject', { length: 255 }).notNull(),
+		html: mediumtext('html'),
+		text: mediumtext('text'),
+		// Set for emails carrying a secret: body is wiped after sending or at this time.
+		wipeAt: utc('wipe_at'),
+		status: mysqlEnum('status', ['queued', 'sending', 'sent', 'failed'])
+			.notNull()
+			.default('queued'),
+		attempts: tinyint('attempts', { unsigned: true }).notNull().default(0),
+		nextAttemptAt: utc('next_attempt_at').notNull(),
+		claimToken: ref('claim_token'),
+		lockedUntil: utc('locked_until'),
+		providerId: varchar('provider_id', { length: 100 }),
+		lastError: varchar('last_error', { length: 500 }),
+		// Deleting an account deletes its emails too: they hold client addresses.
+		photographerId: ref('photographer_id').references(() => photographer.id, {
+			onDelete: 'cascade'
+		}),
+		sentAt: utc('sent_at'),
+		...timestamps
+	},
+	(t) => [
+		index('email_outbox_due').on(t.status, t.priority, t.nextAttemptAt),
+		index('email_outbox_sent_at').on(t.sentAt),
+		index('email_outbox_claim').on(t.claimToken)
+	]
 );

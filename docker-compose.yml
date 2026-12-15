@@ -41,6 +41,14 @@ services:
     volumes:
       - ./docker/init-buckets.sh:/init-buckets.sh:ro
 
+  # Catches email in development: web UI at http://localhost:8030.
+  mailpit:
+    image: axllent/mailpit:v1.35.1
+    container_name: gallery-mailpit
+    ports:
+      - '1030:1025'
+      - '8030:8025'
+
 volumes:
   mariadb-data:
   seaweedfs-data:

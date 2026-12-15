@@ -102,3 +102,17 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - **Waiting on the product name:** Git repo (private GitHub, Coolify GitHub App), domain, whether
   DNS goes through Cloudflare's proxy (suggested: yes), and R2 location (suggested: EU
   jurisdiction, which cannot be changed after a bucket is created).
+
+## Rate limits and email (step 5, 2026-12-15)
+
+- Rate limits live in MariaDB (shared by old and new containers during a deploy) as sliding
+  windows. Keys are SHA-256 hashes: no emails or IPs are stored. All limits are in
+  `src/lib/server/limits.ts`. Refused attempts still count.
+- All email goes through the `email_outbox` table and a worker inside the app. Sign-in codes are
+  sent first and tried immediately; 20 a day and 200 a month are kept for them. Other email
+  waits for the next reset (midnight UTC, or the 1st of the month) once its share is used.
+- Emails carrying a secret are wiped once sent, or failed and wiped when the secret expires.
+  Sent and failed emails are deleted after 90 days. An account deletion deletes its emails.
+- No per-photographer email limit before the beta. **Upgrade Resend before the beta**: 100 a day
+  will run out quickly with real photographers. Then set `EMAIL_DAILY_LIMIT=0` (no daily cap).
+- Local email goes to Mailpit (http://localhost:8030). `npm run dev` applies migrations first.

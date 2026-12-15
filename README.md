@@ -10,12 +10,22 @@ Needs Node 22.17+ (`nvm use`) and Docker.
 ```bash
 cp .env.example .env
 npm install
-npm run db:up        # MariaDB on :3315, SeaweedFS (stands in for R2) on :8333
-npm run dev          # http://localhost:5173
+npm run db:up        # MariaDB :3315, SeaweedFS (stands in for R2) :8333, Mailpit :8030
+npm run dev          # applies migrations, then http://localhost:5173
 ```
 
 `npm run db:up` also creates the `gallery_test` database and the three buckets the
 first time it runs. `npm run db:down` stops everything; data is kept in Docker volumes.
+
+## Email
+
+Every email goes through the `email_outbox` table and a worker started with the server
+(`src/hooks.server.ts`). Locally it goes to Mailpit: read it at http://localhost:8030.
+Send email with `sendEmail()` from `src/lib/server/email/index.ts`.
+
+## Rate limits
+
+All limits are in `src/lib/server/limits.ts`.
 
 ## Checks
 

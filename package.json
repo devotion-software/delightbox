@@ -8,7 +8,7 @@
 		"#lib/*": "./src/lib/*"
 	},
 	"scripts": {
-		"dev": "vite dev",
+		"dev": "npm run db:migrate:deploy && vite dev",
 		"build": "vite build",
 		"preview": "vite preview",
 		"start": "node build",
@@ -58,6 +58,7 @@
 	"dependencies": {
 		"drizzle-orm": "^0.45.4",
 		"mysql2": "^3.26.7",
+		"resend": "^6.45.0",
 		"zod": "^4.6.7"
 	},
 	"engines": {

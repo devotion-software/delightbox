@@ -4,7 +4,15 @@ import { startingDesign } from '../../design/starting-points.ts';
 import { newId } from '../ids.ts';
 import { createDb } from './db.ts';
 import { createDataLayer } from './layer.ts';
-import { album, designPreset, folder, photo, photographer } from './schema.ts';
+import {
+	album,
+	designPreset,
+	emailOutbox,
+	folder,
+	photo,
+	photographer,
+	rateLimit
+} from './schema.ts';
 
 export function testDataLayer() {
 	const url = process.env.TEST_DATABASE_URL;
@@ -105,4 +113,10 @@ export async function snapshot(db: Db, photographerId: string) {
 			await db.select().from(designPreset).where(eq(designPreset.photographerId, photographerId))
 		)
 	};
+}
+
+/** Empties system tables that tests count across (email quotas, rate limits). */
+export async function clearSystemTables(db: Db) {
+	await db.delete(emailOutbox);
+	await db.delete(rateLimit);
 }

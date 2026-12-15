@@ -8,6 +8,13 @@
       "when": 1797295253295,
       "tag": "0000_init",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "5",
+      "when": 1797296766569,
+      "tag": "0001_rate_limit_and_email_outbox",
+      "breakpoints": true
     }
   ]
 }

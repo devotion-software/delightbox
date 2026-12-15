@@ -6,6 +6,8 @@ import { createPhotographer, photographerFunctions } from './photographer.ts';
 import { photoFunctions } from './photos.ts';
 import { presetFunctions } from './presets.ts';
 import { purgeFunctions } from './purge.ts';
+import { emailOutboxFunctions } from './email-outbox.ts';
+import { rateLimitFunctions } from './rate-limit.ts';
 
 const ID = /^[0-9a-z]{25}$/;
 
@@ -32,7 +34,11 @@ export function createDataLayer(ctx: Context) {
 		createPhotographer: (input: { businessName: string }) => createPhotographer(ctx, input),
 
 		/** Clients (no account) opening a gallery by the key in its address. Read-only. */
-		findGalleryByKey: (key: string) => findGalleryByKey(ctx, key)
+		findGalleryByKey: (key: string) => findGalleryByKey(ctx, key),
+
+		/** System tables, not owned by any photographer. */
+		rateLimits: rateLimitFunctions(ctx),
+		emailOutbox: emailOutboxFunctions(ctx)
 	};
 }
 

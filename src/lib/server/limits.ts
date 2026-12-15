@@ -1,0 +1,45 @@
+import type { Rule } from './data/rate-limit.ts';
+
+// Every rate limit in the app (CLAUDE.md rule 4: rate-limit every guess and code request).
+// Values are normalised before hashing: emails lower-cased and trimmed.
+
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+export const LIMITS = {
+	/** Photographer asks for a sign-in code. */
+	signinCodeRequest: [
+		{ dimension: 'email', limit: 5, windowMs: HOUR },
+		{ dimension: 'ip', limit: 20, windowMs: HOUR }
+	],
+	/** Photographer types a sign-in code. Better Auth also limits attempts per code (step 6). */
+	signinCodeGuess: [{ dimension: 'ip', limit: 30, windowMs: 15 * MINUTE }],
+	/** Client guesses an album PIN or password. The per-album rule stops guessing spread over many IPs. */
+	albumSecretGuess: [
+		{ dimension: 'albumIp', limit: 10, windowMs: 15 * MINUTE },
+		{ dimension: 'album', limit: 50, windowMs: HOUR }
+	],
+	/** Invited client asks for an emailed code. */
+	inviteCodeRequest: [
+		{ dimension: 'email', limit: 5, windowMs: HOUR },
+		{ dimension: 'ip', limit: 20, windowMs: HOUR }
+	]
+} as const satisfies Record<string, readonly Rule[]>;
+
+export type LimitName = keyof typeof LIMITS;
+export type LimitValues<N extends LimitName> = Record<
+	(typeof LIMITS)[N][number]['dimension'],
+	string
+>;
+
+export const normaliseEmail = (email: string) => email.trim().toLowerCase();
+
+export type LimitOutcome = { allowed: true } | { allowed: false; retryAfterSeconds: number };
+
+/** A 429 with Retry-After, for API routes. Pages show their own message instead. */
+export function tooManyRequests(outcome: { retryAfterSeconds: number }) {
+	return Response.json(
+		{ error: 'too_many_requests', retryAfterSeconds: outcome.retryAfterSeconds },
+		{ status: 429, headers: { 'retry-after': String(outcome.retryAfterSeconds) } }
+	);
+}
