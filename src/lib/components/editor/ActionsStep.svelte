@@ -19,8 +19,10 @@
 		settings: Settings;
 		publishedPath: string | null;
 		sending: SendDialogData;
+		/** After a save, so the preview shows the change (hearts on or off). */
+		onsaved?: () => void;
 	};
-	let { albumId, settings, publishedPath, sending }: Props = $props();
+	let { albumId, settings, publishedPath, sending, onsaved = () => {} }: Props = $props();
 	let sendOpen = $state(false);
 	let sentNotice = $state('');
 
@@ -45,7 +47,10 @@
 		}
 		status = 'Saving…';
 		request('PATCH', `/albums/${albumId}`, body).then(
-			() => (status = 'Saved'),
+			() => {
+				status = 'Saved';
+				onsaved();
+			},
 			(e: unknown) => (status = e instanceof Error ? e.message : 'Not saved.')
 		);
 	});

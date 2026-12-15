@@ -14,6 +14,7 @@ export const {
 	isCurrentLogo,
 	isCurrentFont,
 	clientAccess,
+	clientFavourites,
 	signup,
 	rateLimits,
 	emailOutbox,
@@ -47,3 +48,4 @@ export async function checkDatabase(): Promise<boolean> {
 /** Closes the pool at shutdown; an open pool would keep the process alive. */
 export const closeDatabase = () => pool.end();
 export { FONT_FALLBACK, MAX_FONTS } from './fonts.ts';
+export { MAX_LISTS_PER_ALBUM, type ListOwner } from './favourites.ts';

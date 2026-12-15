@@ -32,10 +32,13 @@ export const accessFor = (event: GalleryEvent, key: string) =>
 		}
 	);
 
-/** Runs `handler` for an open gallery; any other outcome becomes its error response. */
+/**
+ * Runs `handler` for an open gallery; any other outcome becomes its error response. The
+ * handler returns a JSON body, null (400 invalid_input) or a Response of its own.
+ */
 export async function withGallery(
 	event: GalleryEvent & Pick<RequestEvent, 'params'>,
-	handler: (gallery: Gallery, key: string) => Promise<unknown>
+	handler: (gallery: Gallery, key: string, visitor: { email: string | null }) => Promise<unknown>
 ) {
 	const key = event.params.key ?? '';
 	const access = await accessFor(event, key);
@@ -47,8 +50,12 @@ export async function withGallery(
 		case 'locked':
 			return apiError(401, 'locked', { mode: access.mode });
 		case 'open': {
-			const body = await handler(access.gallery, key);
+			const body = await handler(access.gallery, key, { email: access.email });
 			if (body === null) return apiError(400, 'invalid_input');
+			if (body instanceof Response) {
+				for (const [name, value] of Object.entries(GALLERY_HEADERS)) body.headers.set(name, value);
+				return body;
+			}
 			return Response.json(body, { headers: GALLERY_HEADERS });
 		}
 	}

@@ -35,6 +35,10 @@ export const LIMITS = {
 	galleryView: [{ dimension: 'ip', limit: 600, windowMs: 10 * MINUTE }],
 	/** Someone opens a gallery address that does not exist: a guess at an album key. */
 	galleryKeyGuess: [{ dimension: 'ip', limit: 30, windowMs: 10 * MINUTE }],
+	/** Client adds or removes a favourite, or renames their list. */
+	favouriteChange: [{ dimension: 'ip', limit: 300, windowMs: 10 * MINUTE }],
+	/** Client starts a favourites list under a name (each shows on the photographer's page). */
+	favouriteListStart: [{ dimension: 'ip', limit: 10, windowMs: HOUR }],
 	/** Invited client asks for an emailed code. */
 	inviteCodeRequest: [
 		{ dimension: 'email', limit: 5, windowMs: HOUR },

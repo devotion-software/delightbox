@@ -501,3 +501,42 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
   - A real iPhone and Android phone on the deployed site: upload, arrange (touch dragging),
     editor, gallery, locked pages. Passkeys and secure cookies need https, so this waits for
     the deploy.
+
+## Phase 2 answers (owner, 2026-12-15)
+
+- A watermarked album with free downloads gives the clean original: the watermark protects
+  viewing. The editor warns when both are on (steps 17 and 19).
+- Clients not invited by email give a name (no email) before their first favourite.
+- Zips are offered per folder and for a client's favourites too, as well as the whole album.
+- 30 days after expiry an album is deleted for good (not moved to Deleted for another 30).
+- Zips stream through the app server; its bandwidth is acceptable for now.
+
+## Favourites (step 16)
+
+- One list per client per album. An invited client's (named emails) follows their confirmed
+  email, so it is the same on every device. Anyone else's follows a random token in a cookie
+  for that album (`favourites_{key}`, httpOnly, a year); only its SHA-256 is stored. Clearing
+  cookies or changing browser starts a new list.
+- Those clients give their name (up to 80 characters) in a dialog before their first pick,
+  so the photographer knows whose list it is. They can change it through the API.
+- Hearts sit on each photo (top right, 44 px, the mockups' dark disc) and in the viewer. The
+  buttons block shows "Favourites (n)", which shows only the client's picks; pressed again,
+  "Show all photos". If the photographer hides the buttons block, hearts still work but there
+  is no filter. A heart changes at once and is saved in the background; a failed save puts it
+  back and says so.
+- The editor's preview shows hearts when favourites are on; they work there but save nothing.
+  Turning favourites off hides the hearts and the API refuses changes (403); lists are kept.
+- The photographer sees each list with at least one photo on the album page (newest change
+  first): name or email, count, thumbnails, "Copy file names" (comma-separated, for
+  Lightroom's Filename filter), "Download CSV" (Filename, Folder, in the order picked; cells
+  that a spreadsheet would run as a formula start with a quote mark) and Remove.
+- Limits: 300 favourite changes per IP in 10 minutes; 10 new named lists per IP an hour; 500
+  lists per album (409 `list_limit`), so made-up visitors cannot grow the page without end.
+  The photographer can remove a made-up list.
+- Client API: `GET/PATCH /galleries/{key}/favourites`, `PUT/DELETE
+/galleries/{key}/favourites/{photoId}` (the first PUT without an invited email needs
+  `{name}`: 400 `name_needed`). Photographer API: `GET /albums/{id}/favourites`, `DELETE
+/albums/{id}/favourites/{listId}`, `GET /albums/{id}/favourites/{listId}/export` (CSV).
+- Deleting a photo takes it off every list; deleting an album or account removes its lists.
+- The gallery access check now passes on the session's confirmed email (`galleryAccess`), and
+  a valid session is looked up before the share-link and owner shortcuts so its email is known.

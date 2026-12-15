@@ -57,6 +57,13 @@
       "when": 1797345507221,
       "tag": "0007_uploaded_fonts",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "5",
+      "when": 1797357851774,
+      "tag": "0008_favourites",
+      "breakpoints": true
     }
   ]
 }

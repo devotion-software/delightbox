@@ -421,6 +421,57 @@ export const galleryEmail = mysqlTable(
 );
 
 /**
+ * One client's favourites in one album (step 16). An invited client's list follows their
+ * confirmed email; anyone else's follows a random token in a cookie for that album (only its
+ * SHA-256 is stored). Those clients give a name, so the photographer knows whose list it is.
+ */
+export const favouriteList = mysqlTable(
+	'favourite_list',
+	{
+		id: id(),
+		photographerId: ref('photographer_id').notNull(),
+		albumId: ref('album_id').notNull(),
+		email: email('email'),
+		tokenHash: char('token_hash', { length: 64 }).unique(),
+		name: varchar('name', { length: 80 }),
+		...timestamps
+	},
+	(t) => [
+		uniqueIndex('favourite_list_id_photographer').on(t.id, t.photographerId),
+		uniqueIndex('favourite_list_album_email').on(t.albumId, t.email),
+		foreignKey({
+			name: 'favourite_list_album_fk',
+			columns: [t.albumId, t.photographerId],
+			foreignColumns: [album.id, album.photographerId]
+		}).onDelete('cascade')
+	]
+);
+
+/** A photo in a favourites list. Deleting the photo or the list removes it. */
+export const favourite = mysqlTable(
+	'favourite',
+	{
+		listId: ref('list_id').notNull(),
+		photoId: ref('photo_id')
+			.notNull()
+			.references(() => photo.id, { onDelete: 'cascade' }),
+		photographerId: ref('photographer_id').notNull(),
+		createdAt: utc('created_at')
+			.notNull()
+			.$defaultFn(() => new Date())
+	},
+	(t) => [
+		primaryKey({ columns: [t.listId, t.photoId] }),
+		index('favourite_photo').on(t.photoId),
+		foreignKey({
+			name: 'favourite_list_fk',
+			columns: [t.listId, t.photographerId],
+			foreignColumns: [favouriteList.id, favouriteList.photographerId]
+		}).onDelete('cascade')
+	]
+);
+
+/**
  * A photographer's uploaded font (step 15), usable in any of their designs as `upload:{id}`.
  * Served publicly from /brand/, like logos.
  */

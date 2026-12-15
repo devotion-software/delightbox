@@ -397,6 +397,26 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 
+	// Favourites (step 16)
+	{
+		fn: 'favourites.list',
+		does: "reads A's clients' favourites",
+		call: (d) => d.favourites.list(a.albumId),
+		error: NotFoundError
+	},
+	{
+		fn: 'favourites.delete',
+		does: "removes a list from A's album",
+		call: (d) => d.favourites.delete(a.albumId, a.favouriteListId),
+		error: NotFoundError
+	},
+	{
+		fn: 'favourites.delete',
+		does: "removes A's list by naming B's own album",
+		call: (d) => d.favourites.delete(b.albumId, a.favouriteListId),
+		error: NotFoundError
+	},
+
 	// Purge
 	{
 		fn: 'purge.album',

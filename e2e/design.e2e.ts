@@ -174,7 +174,8 @@ test('blocks follow the saved order, hidden ones are left out, and the menu jump
 	const order = await page
 		.locator('main > *')
 		.evaluateAll((els: Element[]) => els.map((e) => e.classList[0] ?? ''));
-	expect(order).toEqual(['title', 'welcome', 'menu', 'photos']);
+	// The buttons block shows once it has something in it (favourites, step 16).
+	expect(order).toEqual(['title', 'welcome', 'menu', 'photos', 'buttons']);
 	// The welcome message is text, never markup.
 	await expect(page.getByText('<b>Enjoy</b> the photos!')).toBeVisible();
 	await expect(page.locator('.welcome b')).toHaveCount(0);

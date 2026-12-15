@@ -126,6 +126,35 @@ const SCHEMAS = {
 			galleryBase: { type: 'string', format: 'uri' }
 		}
 	},
+	FavouriteList: {
+		type: 'object',
+		description: "One client's favourites in an album",
+		properties: {
+			id: { type: 'string' },
+			who: { type: 'string', description: "The client's name, or their email if invited" },
+			email: { type: ['string', 'null'] },
+			updatedAt: { type: 'string', format: 'date-time' },
+			photos: {
+				type: 'array',
+				description: 'In the order the client picked them',
+				items: {
+					type: 'object',
+					properties: {
+						id: { type: 'string' },
+						filename: { type: 'string' },
+						folder: { type: ['string', 'null'] }
+					}
+				}
+			}
+		}
+	},
+	ClientFavourites: {
+		type: 'object',
+		properties: {
+			name: { type: ['string', 'null'], description: 'Null for invited clients' },
+			photoIds: { type: 'array', items: { type: 'string' } }
+		}
+	},
 	UploadedFont: {
 		type: 'object',
 		properties: {
@@ -1203,6 +1232,126 @@ const UNLOCK_PATHS = {
 	}
 };
 
+/** Favourites (step 16): the photographer's side. */
+const FAVOURITE_PATHS = {
+	'/api/v1/albums/{id}/favourites': {
+		parameters: [albumId],
+		get: {
+			tags: ['Favourites'],
+			summary: "Clients' favourites in this album: one list per client, newest change first",
+			responses: {
+				200: okWith('Lists', {
+					type: 'object',
+					properties: { lists: { type: 'array', items: ref('FavouriteList') } }
+				}),
+				404: notFound
+			}
+		}
+	},
+	'/api/v1/albums/{id}/favourites/{listId}': {
+		parameters: [albumId, idParam('listId')],
+		delete: {
+			tags: ['Favourites'],
+			summary: "Remove one client's list. Their next pick starts a new one.",
+			responses: { 204: { description: 'Removed' }, 404: notFound }
+		}
+	},
+	'/api/v1/albums/{id}/favourites/{listId}/export': {
+		parameters: [albumId, idParam('listId')],
+		get: {
+			tags: ['Favourites'],
+			summary: 'The list as CSV (Filename, Folder), in the order picked',
+			responses: {
+				200: {
+					description: 'CSV file',
+					content: { 'text/csv': { schema: { type: 'string' } } }
+				},
+				404: notFound
+			}
+		}
+	}
+};
+
+const favouritesReply = okWith("The visitor's favourites", {
+	type: 'object',
+	properties: { favourites: ref('ClientFavourites') }
+});
+const favouriteErrors = {
+	403: error('favourites_off: this album does not take favourites'),
+	...galleryErrors
+};
+
+/** Favourites (step 16): the client's side. No account; a cookie or an invited email. */
+const CLIENT_FAVOURITE_PATHS = {
+	'/api/v1/galleries/{key}/favourites': {
+		parameters: [keyParam],
+		get: {
+			tags: ['Client galleries'],
+			summary:
+				"The visitor's favourites. Null when the album has them off; needsName when the first pick needs a name.",
+			security: [],
+			responses: {
+				200: okWith('Favourites', {
+					type: 'object',
+					properties: {
+						favourites: {
+							oneOf: [
+								{ type: 'null' },
+								{
+									allOf: [
+										ref('ClientFavourites'),
+										{ type: 'object', properties: { needsName: { type: 'boolean' } } }
+									]
+								}
+							]
+						}
+					}
+				}),
+				...galleryErrors
+			}
+		},
+		patch: {
+			tags: ['Client galleries'],
+			summary: "Change the name on the visitor's list (not for invited clients)",
+			security: [],
+			requestBody: body({
+				type: 'object',
+				required: ['name'],
+				properties: { name: { type: 'string', minLength: 1, maxLength: 80 } }
+			}),
+			responses: { 200: favouritesReply, 400: invalid, ...favouriteErrors }
+		}
+	},
+	'/api/v1/galleries/{key}/favourites/{photoId}': {
+		parameters: [keyParam, photoIdParam],
+		put: {
+			tags: ['Client galleries'],
+			summary:
+				"Add a photo. A visitor's first pick needs { name } unless they were invited by email; it sets the album's favourites cookie (httpOnly, 1 year).",
+			security: [],
+			requestBody: {
+				required: false,
+				content: json({
+					type: 'object',
+					properties: { name: { type: 'string', minLength: 1, maxLength: 80 } }
+				})
+			},
+			responses: {
+				200: favouritesReply,
+				400: error('name_needed, or invalid_input'),
+				409: error('list_limit: the album has too many lists'),
+				...favouriteErrors
+			}
+		},
+		delete: {
+			tags: ['Client galleries'],
+			summary: 'Take a photo off the list',
+			security: [],
+			responses: { 200: favouritesReply, ...favouriteErrors }
+		}
+	}
+};
+
 const OWN_PATHS = {
 	'/api/v1/health': {
 		get: {
@@ -1321,6 +1470,8 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			...UPLOAD_PATHS,
 			...GALLERY_PATHS,
 			...UNLOCK_PATHS,
+			...FAVOURITE_PATHS,
+			...CLIENT_FAVOURITE_PATHS,
 			...authPaths
 		}
 	};

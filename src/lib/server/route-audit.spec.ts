@@ -30,6 +30,9 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	'api/v1/albums/[id]/access/+server.ts': { kind: 'photographer' },
 	'api/v1/albums/[id]/cover/+server.ts': { kind: 'photographer' },
 	'api/v1/albums/[id]/design/+server.ts': { kind: 'photographer' },
+	'api/v1/albums/[id]/favourites/+server.ts': { kind: 'photographer' },
+	'api/v1/albums/[id]/favourites/[listId]/+server.ts': { kind: 'photographer' },
+	'api/v1/albums/[id]/favourites/[listId]/export/+server.ts': { kind: 'photographer' },
 	'api/v1/albums/[id]/folders/+server.ts': { kind: 'photographer' },
 	'api/v1/albums/[id]/folders/[folderId]/+server.ts': { kind: 'photographer' },
 	'api/v1/albums/[id]/folders/order/+server.ts': { kind: 'photographer' },
@@ -66,6 +69,8 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	'api/v1/galleries/[key]/unlock/+server.ts': { kind: 'client' },
 	'api/v1/galleries/[key]/code/+server.ts': { kind: 'client' },
 	'api/v1/galleries/[key]/code/verify/+server.ts': { kind: 'client' },
+	'api/v1/galleries/[key]/favourites/+server.ts': { kind: 'client' },
+	'api/v1/galleries/[key]/favourites/[photoId]/+server.ts': { kind: 'client' },
 	'i/[token]/+server.ts': { kind: 'client' },
 
 	// Public

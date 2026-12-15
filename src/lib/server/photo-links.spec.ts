@@ -82,7 +82,12 @@ describe('gallery access', () => {
 		sessionToken: undefined,
 		...over
 	});
-	const deps = (found: Gallery | null, over: string[] = [], sessionFor?: string) => {
+	const deps = (
+		found: Gallery | null,
+		over: string[] = [],
+		sessionFor?: string,
+		email: string | null = null
+	) => {
 		const limit = vi.fn<AccessDeps['limit']>((name) =>
 			Promise.resolve(
 				over.includes(name) ? { allowed: false, retryAfterSeconds: 60 } : { allowed: true }
@@ -91,7 +96,7 @@ describe('gallery access', () => {
 		const findSession = vi.fn<AccessDeps['findSession']>((albumId, hash, version) =>
 			Promise.resolve(
 				sessionFor && albumId === 'album' && hash === sha256(sessionFor) && version === 3
-					? { id: 's', via: 'pin' as const, email: null as string | null }
+					? { id: 's', via: 'pin' as const, email }
 					: null
 			)
 		);
@@ -100,7 +105,11 @@ describe('gallery access', () => {
 
 	it('opens a share-link gallery and counts only the visit', async () => {
 		const d = deps(gallery);
-		expect(await galleryAccess(d, 'abcd1234', visitor())).toEqual({ status: 'open', gallery });
+		expect(await galleryAccess(d, 'abcd1234', visitor())).toEqual({
+			status: 'open',
+			gallery,
+			email: null
+		});
 		expect(d.limit.mock.calls).toEqual([['galleryView', '1.2.3.4']]);
 	});
 
@@ -135,6 +144,14 @@ describe('gallery access', () => {
 		expect(
 			(await galleryAccess(changed, 'abcd1234', visitor({ sessionToken: 'token' }))).status
 		).toBe('locked');
+	});
+
+	it("passes on an invited client's confirmed email (favourites follow it)", async () => {
+		const d = deps({ ...pin, accessMode: 'invite_emails' }, [], 'token', 'ann@example.com');
+		expect(await galleryAccess(d, 'abcd1234', visitor({ sessionToken: 'token' }))).toMatchObject({
+			status: 'open',
+			email: 'ann@example.com'
+		});
 	});
 
 	it('opens it for the photographer who owns it, and no other', async () => {

@@ -9,6 +9,8 @@ import {
 	albumInvite,
 	clientSession,
 	uploadedFont,
+	favourite,
+	favouriteList,
 	designPreset,
 	emailOutbox,
 	folder,
@@ -85,6 +87,10 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 	const [invite] = await me.access.addInvites(main.id, [`guest@${id}.test`]);
 	const { photo: pendingPhoto } = await me.uploads.start(main.id, uploadInput('IMG_pending.jpg'));
 	await me.uploads.setMultipart(pendingPhoto.id, `mp-${id}`, 8 * 1024 * 1024);
+	const gallery = { albumId: main.id, photographerId: id };
+	await data.clientFavourites.add(gallery, { email: `guest@${id}.test` }, p1);
+	await data.clientFavourites.add(gallery, { tokenHash: `t${id}`.padEnd(64, '0') }, p3, 'Ann');
+	const [favouriteList] = await me.favourites.list(main.id);
 
 	return {
 		id,
@@ -100,7 +106,8 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 		photoIds: [p1, p2, p3, loose],
 		pendingPhotoId: pendingPhoto.id,
 		presetId,
-		inviteId: invite.id
+		inviteId: invite.id,
+		favouriteListId: favouriteList.id
 	};
 }
 
@@ -148,7 +155,15 @@ export async function snapshot(db: Db, photographerId: string) {
 		),
 		fonts: byId(
 			await db.select().from(uploadedFont).where(eq(uploadedFont.photographerId, photographerId))
-		)
+		),
+		favouriteLists: byId(
+			await db.select().from(favouriteList).where(eq(favouriteList.photographerId, photographerId))
+		),
+		favourites: await db
+			.select()
+			.from(favourite)
+			.where(eq(favourite.photographerId, photographerId))
+			.orderBy(asc(favourite.listId), asc(favourite.photoId))
 	};
 }
 

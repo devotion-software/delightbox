@@ -10,7 +10,8 @@ export type Gallery = NonNullable<Awaited<ReturnType<DataLayer['findGalleryByKey
 export type LockedMode = Exclude<Gallery['accessMode'], 'share_link'>;
 
 export type GalleryAccess =
-	| { status: 'open'; gallery: Gallery }
+	/** `email`: the invited client's confirmed address, when their session has one. */
+	| { status: 'open'; gallery: Gallery; email: string | null }
 	/**
 	 * Exists, but this visitor has not unlocked it. The gallery is for the server's own use
 	 * (unlocking); pages must show only the mode and the studio name.
@@ -51,16 +52,17 @@ export async function galleryAccess(
 		if (!guess.allowed) return { status: 'limited', retryAfterSeconds: guess.retryAfterSeconds };
 		return { status: 'missing' };
 	}
-	if (gallery.accessMode === 'share_link') return { status: 'open', gallery };
-	if (visitor.photographerId === gallery.photographerId) return { status: 'open', gallery };
 	if (visitor.sessionToken) {
 		const session = await deps.findSession(
 			gallery.albumId,
 			sha256(visitor.sessionToken),
 			gallery.accessVersion
 		);
-		if (session) return { status: 'open', gallery };
+		if (session) return { status: 'open', gallery, email: session.email };
 	}
+	if (gallery.accessMode === 'share_link') return { status: 'open', gallery, email: null };
+	if (visitor.photographerId === gallery.photographerId)
+		return { status: 'open', gallery, email: null };
 	return { status: 'locked', mode: gallery.accessMode, gallery };
 }
 

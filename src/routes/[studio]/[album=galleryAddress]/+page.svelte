@@ -1,5 +1,6 @@
 <script lang="ts">
 	import GalleryView from '#lib/components/gallery/GalleryView.svelte';
+	import { Favourites } from '#lib/gallery/favourites.svelte.ts';
 	import { GalleryPhotos } from '#lib/gallery/photos.svelte.ts';
 	import type { PageProps } from './$types';
 
@@ -11,6 +12,10 @@
 	const gallery = data.gallery;
 	// svelte-ignore state_referenced_locally
 	const store = data.photos && gallery ? new GalleryPhotos(gallery.key, data.photos) : null;
+
+	// svelte-ignore state_referenced_locally
+	const favourites =
+		data.favourites && gallery ? new Favourites(gallery.key, data.favourites) : null;
 
 	$effect(() => store?.start());
 
@@ -143,6 +148,7 @@
 		photos={store.photos}
 		{initialWidth}
 		onimageerror={() => store.imageFailed()}
+		{favourites}
 	/>
 {/if}
 

@@ -6,6 +6,7 @@ import { folderFunctions } from './folders.ts';
 import { galleryEmailFunctions } from './gallery-emails.ts';
 import { findGalleryByKey, isCurrentFont, isCurrentLogo } from './gallery.ts';
 import { fontFunctions } from './fonts.ts';
+import { clientFavouriteFunctions, favouriteFunctions } from './favourites.ts';
 import { createPhotographer, photographerFunctions } from './photographer.ts';
 import { photoFunctions } from './photos.ts';
 import { presetFunctions } from './presets.ts';
@@ -37,6 +38,7 @@ export function createDataLayer(ctx: Context) {
 				uploads: uploadFunctions(ctx, photographerId),
 				presets: presetFunctions(ctx, photographerId),
 				fonts: fontFunctions(ctx, photographerId),
+				favourites: favouriteFunctions(ctx, photographerId),
 				purge: purgeFunctions(ctx, photographerId)
 			};
 		},
@@ -59,6 +61,12 @@ export function createDataLayer(ctx: Context) {
 		 * because clients have no account; each call starts from an album the server found.
 		 */
 		clientAccess: clientAccessFunctions(ctx),
+
+		/**
+		 * Clients' favourites (step 16). Unscoped for the same reason: each call starts from an
+		 * album the server found and the visitor's confirmed email or cookie token.
+		 */
+		clientFavourites: clientFavouriteFunctions(ctx),
 
 		/**
 		 * Sign-up and the link from a signed-in user to their photographer. Unscoped: it is how

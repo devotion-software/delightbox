@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { columnsFor, justifiedRows, masonryColumns, rowHeightFor } from '#lib/design/grid.ts';
 	import type { GalleryDesign } from '#lib/design/schema.ts';
+	import type { Favourites } from '#lib/gallery/favourites.svelte.ts';
 	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
+	import HeartButton from './HeartButton.svelte';
 
 	// One section's photos in the design's layout: an even grid (cropped tiles), masonry
 	// columns or justified rows (neither crops). Layouts come from stored photo sizes.
@@ -13,8 +15,19 @@
 		width: number;
 		onopen: (photo: ClientPhoto) => void;
 		onimageerror: () => void;
+		/** Hearts on each photo, when the album has favourites on. */
+		favourites?: Favourites | null;
+		onfavourite?: (photo: ClientPhoto) => void;
 	};
-	let { photos, design, width, onopen, onimageerror }: Props = $props();
+	let {
+		photos,
+		design,
+		width,
+		onopen,
+		onimageerror,
+		favourites = null,
+		onfavourite = () => {}
+	}: Props = $props();
 
 	const columns = $derived(columnsFor(design.columns, width));
 	const tileWidth = $derived((width - design.gap * (columns - 1)) / columns);
@@ -51,6 +64,15 @@
 				onerror={onimageerror}
 			/>
 		</button>
+		{#if favourites}
+			<div class="heart">
+				<HeartButton
+					pressed={favourites.has(photo.id)}
+					filename={photo.filename}
+					onclick={() => onfavourite(photo)}
+				/>
+			</div>
+		{/if}
 		{#if design.showFilenames}<figcaption>{photo.filename}</figcaption>{/if}
 	</figure>
 {/snippet}
@@ -119,7 +141,13 @@
 		height: var(--h);
 	}
 	.tile {
+		position: relative;
 		margin: 0;
+	}
+	.heart {
+		position: absolute;
+		top: 8px;
+		right: 8px;
 	}
 	button {
 		display: block;

@@ -7,6 +7,7 @@ import {
 	verifyCode,
 	type UnlockOutcome
 } from '#lib/server/client-unlock.ts';
+import { favouritesFor } from '#lib/server/favourites.ts';
 import { accessFor, GALLERY_HEADERS } from '#lib/server/gallery-api.ts';
 import { allClientPhotos, clientGallery } from '#lib/server/served-photos.ts';
 import type { Actions, PageServerLoad } from './$types';
@@ -35,6 +36,7 @@ export const load: PageServerLoad = async (event) => {
 			},
 			gallery: null,
 			photos: null,
+			favourites: null,
 			phone: false
 		};
 
@@ -52,6 +54,7 @@ export const load: PageServerLoad = async (event) => {
 		brand: null,
 		gallery,
 		photos: await allClientPhotos(access.gallery),
+		favourites: await favouritesFor(event, access.gallery, key, { email: access.email }),
 		phone
 	};
 };

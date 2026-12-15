@@ -2,6 +2,7 @@
 	import { invalidateAll } from '$app/navigation';
 	import GalleryView from '#lib/components/gallery/GalleryView.svelte';
 	import { galleryDesignSchema } from '#lib/design/schema.ts';
+	import { Favourites } from '#lib/gallery/favourites.svelte.ts';
 	import type { PageProps } from './$types';
 
 	// The gallery as clients will see it, inside the editor's frame. The editor sends each
@@ -23,6 +24,13 @@
 				? { ...data.gallery.cover, focalX: focal.x, focalY: focal.y }
 				: data.gallery.cover
 	});
+
+	// Hearts work here but save nothing (no gallery key): the photographer sees how they look.
+	const favourites = $derived(
+		data.gallery.favouritesEnabled
+			? new Favourites(null, { name: null, photoIds: [], needsName: false })
+			: null
+	);
 
 	type Message =
 		| { type: 'design'; design: unknown }
@@ -60,7 +68,7 @@
 	<meta name="robots" content="noindex" />
 </svelte:head>
 
-<GalleryView {design} {gallery} photos={data.photos} initialWidth={1232} />
+<GalleryView {design} {gallery} photos={data.photos} initialWidth={1232} {favourites} />
 
 <style>
 	:global(body) {

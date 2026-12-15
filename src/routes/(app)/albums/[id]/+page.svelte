@@ -8,6 +8,7 @@
 	import Button from '#lib/components/admin/Button.svelte';
 	import Dialog from '#lib/components/admin/Dialog.svelte';
 	import SendDialog from '#lib/components/admin/SendDialog.svelte';
+	import FavouritesPanel from '#lib/components/admin/FavouritesPanel.svelte';
 	import Field from '#lib/components/admin/Field.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
 	import PhotoGrid from '#lib/components/admin/PhotoGrid.svelte';
@@ -34,6 +35,7 @@
 		invite_emails: 'Only invited email addresses can open it',
 		invite_link: 'It opens only from its private invite link'
 	} as const;
+	const thumbs = $derived(new Map(data.photos.map((p) => [p.id, p.thumbUrl])));
 	let folderToDelete = $state<{ id: string; name: string; photoCount: number } | null>(null);
 
 	// Arranging: photo and folder moves are saved in order; the page reloads its data after.
@@ -196,6 +198,13 @@
 				<Button type="submit">Add folder</Button>
 			</form>
 		</section>
+
+		<FavouritesPanel
+			albumId={data.album.id}
+			enabled={data.album.favouritesEnabled}
+			lists={data.favourites}
+			{thumbs}
+		/>
 	</div>
 
 	<aside class="side">

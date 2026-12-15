@@ -30,7 +30,8 @@ export async function previewData(data: PhotographerData, albumId: string) {
 				: null,
 			folders: folders.map((f) => ({ id: f.id, name: f.name })),
 			// All of them: the editor can switch to any while the preview is open.
-			fonts: fontMap(fonts)
+			fonts: fontMap(fonts),
+			favouritesEnabled: album.favouritesEnabled
 		},
 		photos: photos.photos.map((p) => ({
 			id: p.id,

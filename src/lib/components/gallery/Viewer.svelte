@@ -1,10 +1,17 @@
 <script lang="ts">
+	import type { Favourites } from '#lib/gallery/favourites.svelte.ts';
 	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
+	import HeartButton from './HeartButton.svelte';
 
 	// The full-screen viewer, in the gallery's colours. Arrow keys step; Escape closes.
 
-	type Props = { photos: ClientPhoto[]; onimageerror: () => void };
-	let { photos, onimageerror }: Props = $props();
+	type Props = {
+		photos: ClientPhoto[];
+		onimageerror: () => void;
+		favourites?: Favourites | null;
+		onfavourite?: (photo: ClientPhoto) => void;
+	};
+	let { photos, onimageerror, favourites = null, onfavourite = () => {} }: Props = $props();
 
 	let index = $state<number | null>(null);
 	let dialog = $state<HTMLDialogElement>();
@@ -12,8 +19,13 @@
 
 	export function open(photo: ClientPhoto) {
 		index = photos.indexOf(photo);
-		dialog?.showModal();
+		if (!dialog?.open) dialog?.showModal();
 	}
+	// Un-hearting the last photo while showing only favourites leaves nothing to show.
+	$effect(() => {
+		if (index !== null && photos.length === 0) dialog?.close();
+		else if (index !== null && index >= photos.length) index = photos.length - 1;
+	});
 	function step(by: number) {
 		if (index === null) return;
 		index = (index + by + photos.length) % photos.length;
@@ -38,6 +50,14 @@
 			<button type="button" onclick={() => step(-1)}>Previous</button>
 			<span>{(index ?? 0) + 1} of {photos.length}</span>
 			<button type="button" onclick={() => step(1)}>Next</button>
+			{#if favourites}
+				<HeartButton
+					variant="plain"
+					pressed={favourites.has(current.id)}
+					filename={current.filename}
+					onclick={() => onfavourite(current)}
+				/>
+			{/if}
 			<button type="button" onclick={() => dialog?.close()}>Close</button>
 		</div>
 	{/if}

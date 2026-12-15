@@ -3,7 +3,9 @@
 	import { fontFaces, fontPreloads, type UploadedFonts } from '#lib/design/fonts.ts';
 	import type { BlockType, GalleryDesign } from '#lib/design/schema.ts';
 	import { plural } from '#lib/format.ts';
+	import type { Favourites } from '#lib/gallery/favourites.svelte.ts';
 	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
+	import NameDialog from './NameDialog.svelte';
 	import PhotoSection from './PhotoSection.svelte';
 	import Viewer from './Viewer.svelte';
 
@@ -26,8 +28,28 @@
 		/** Width to lay photos out for before the browser measures (phones vs computers). */
 		initialWidth: number;
 		onimageerror?: () => void;
+		/** The visitor's favourites; null when the album has them off. */
+		favourites?: Favourites | null;
 	};
-	let { design, gallery, photos, initialWidth, onimageerror = () => {} }: Props = $props();
+	let {
+		design,
+		gallery,
+		photos: allPhotos,
+		initialWidth,
+		onimageerror = () => {},
+		favourites = null
+	}: Props = $props();
+
+	// "Favourites (n)" shows only the visitor's picks; pressing it again shows every photo.
+	let onlyFavourites = $state(false);
+	const photos = $derived(
+		onlyFavourites && favourites ? allPhotos.filter((p) => favourites.has(p.id)) : allPhotos
+	);
+
+	let nameDialog = $state<{ ask: (photo: ClientPhoto) => void }>();
+	function favourite(photo: ClientPhoto) {
+		if (favourites?.toggle(photo.id) === 'name') nameDialog?.ask(photo);
+	}
 
 	const vars = $derived(styleAttr(designVars(design, gallery.fonts)));
 	const faces = $derived(fontFaces(design, gallery.fonts));
@@ -125,7 +147,7 @@
 		<h1>{gallery.title}</h1>
 		{#if side && (date || design.showCounts)}
 			<p class="meta">
-				{[date, design.showCounts ? plural(photos.length, 'photo') : null]
+				{[date, design.showCounts ? plural(allPhotos.length, 'photo') : null]
 					.filter(Boolean)
 					.join(' · ')}
 			</p>
@@ -177,7 +199,13 @@
 		{@render menu()}
 	{:else if type === 'photos'}
 		<div class="photos" id="photos" bind:clientWidth={measured}>
-			{#if photos.length === 0}<p class="empty">There are no photos in this gallery yet.</p>{/if}
+			{#if photos.length === 0}
+				<p class="empty">
+					{onlyFavourites
+						? 'You have no favourites yet. Tap the heart on a photo to add it.'
+						: 'There are no photos in this gallery yet.'}
+				</p>
+			{/if}
 			{#each sections as s (s.id)}
 				<section id={s.id} aria-label={s.name ?? 'Photos'}>
 					{#if s.name}<h2>{s.name}</h2>{/if}
@@ -187,12 +215,25 @@
 						{width}
 						onopen={(p: ClientPhoto) => viewer?.open(p)}
 						{onimageerror}
+						{favourites}
+						onfavourite={favourite}
 					/>
 				</section>
 			{/each}
 		</div>
+	{:else if type === 'buttons' && favourites}
+		<!-- Downloads (step 17) and prints (Phase 5) join these as they ship. -->
+		<div class="buttons">
+			<button
+				type="button"
+				class="action"
+				aria-pressed={onlyFavourites}
+				onclick={() => (onlyFavourites = !onlyFavourites)}
+			>
+				{onlyFavourites ? 'Show all photos' : `Favourites (${favourites.count})`}
+			</button>
+		</div>
 	{/if}
-	<!-- Buttons: download, favourites and prints arrive with those features (Phase 2 and 5). -->
 {/snippet}
 
 {#snippet studio()}
@@ -230,7 +271,17 @@
 	<footer>Photography by {gallery.studio.name}</footer>
 </div>
 
-<Viewer bind:this={viewer} {photos} {onimageerror} />
+<Viewer bind:this={viewer} {photos} {onimageerror} {favourites} onfavourite={favourite} />
+
+{#if favourites}
+	<NameDialog
+		bind:this={nameDialog}
+		studio={gallery.studio.name}
+		style={vars}
+		onsave={(name: string, photo: ClientPhoto) => favourites.start(name, photo.id)}
+	/>
+	<p class="status" role="status" style={vars}>{favourites.message}</p>
+{/if}
 
 <style>
 	.gallery {
@@ -362,6 +413,44 @@
 	.view:focus-visible {
 		outline: 3px solid #fff;
 		outline-offset: 3px;
+	}
+
+	/* Buttons */
+	.buttons {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		justify-content: var(--g-justify);
+	}
+	.action {
+		min-height: 44px;
+		padding: 0 22px;
+		border: 1px solid var(--g-line);
+		border-radius: min(var(--g-radius), 22px);
+		background: none;
+		color: var(--g-fg);
+		font: inherit;
+		cursor: pointer;
+	}
+	.action[aria-pressed='true'] {
+		border-color: var(--g-fg);
+	}
+	.action:focus-visible {
+		outline: 3px solid var(--g-fg);
+		outline-offset: 2px;
+	}
+	.status:not(:empty) {
+		position: fixed;
+		bottom: 16px;
+		left: 50%;
+		z-index: 10;
+		max-width: calc(100vw - 32px);
+		margin: 0;
+		padding: 12px 18px;
+		border-radius: 10px;
+		background: var(--g-fg);
+		color: var(--g-bg);
+		transform: translateX(-50%);
 	}
 
 	/* Menu */

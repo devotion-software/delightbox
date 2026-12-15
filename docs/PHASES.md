@@ -21,7 +21,7 @@ deploy, two real shoots, and real phones.
 ## 2. Delivery (weeks 9-10)
 
 - [ ] Downloads, streamed zips, download control
-- [ ] Favourites and file-list export
+- [x] Favourites and file-list export
 - [ ] Custom watermarks, album expiry
 
 **Done when:** a 500-photo album downloads cleanly.
