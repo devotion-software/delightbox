@@ -1,0 +1,182 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Split screen editor, fully customisable</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600&family=Inter:wght@400;500&family=Cormorant+Garamond:wght@500&family=Space+Grotesk:wght@500&family=Playfair+Display:wght@500&family=DM+Serif+Display&display=swap">
+<style>body{margin:0}button,input{font:inherit}button{cursor:pointer}label{cursor:pointer}</style>
+</helmet>
+<div style="min-height: 900px; display: flex; flex-wrap: wrap; background: #ffffff; color: #161616; font-family: Manrope, sans-serif; font-size: 14px">
+  <section style="flex: 1 1 400px; box-sizing: border-box; padding: 32px; display: flex; flex-direction: column; gap: 20px">
+    <div><div style="color: #5f5f5f">← Albums</div><h1 style="margin: 8px 0 0; font-size: 22px; font-weight: 600">Amelia &amp; Tom</h1></div>
+    <div><div style="color: #5f5f5f">Step {{num}} of {{total}}</div><div style="display: flex; gap: 4px"><sc-for list="{{bars}}" as="b" hint-placeholder-count="8"><button onClick="{{b.go}}" aria-label="{{b.label}}" style="flex: 1; height: 44px; padding: 0; border: 0; background: none"><span style="display: block; height: 4px; background: {{b.fill}}"></span></button></sc-for></div></div>
+    <h2 style="margin: 0; font-family: 'Cormorant Garamond', serif; font-weight: 500; font-size: 34px; line-height: 1.15">{{question}}</h2>
+    <sc-if value="{{isFolders}}" hint-placeholder-val="{{true}}">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <sc-for list="{{folders}}" as="f" hint-placeholder-count="4">
+          <button draggable="true" onDragStart="{{f.dragStart}}" onDragOver="{{allow}}" onDrop="{{f.drop}}" onDragEnd="{{dragEnd}}" onClick="{{f.open}}" onKeyDown="{{f.key}}" style="min-height: 52px; display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 0 16px; border-radius: 12px; border: 1px solid {{f.line}}; background: {{f.bg}}; color: #161616; cursor: grab"><span style="display: flex; gap: 12px; align-items: center"><span aria-hidden="true" style="color: #5f5f5f">⠿</span><span style="font-weight: 600">{{f.name}}</span></span><span style="color: #5f5f5f">{{f.count}}</span></button>
+        </sc-for>
+        <button onClick="{{addFolder}}" style="height: 48px; border: 1px dashed #8a8a86; border-radius: 12px; background: none; color: #161616">+ New folder</button>
+        </div>
+    </sc-if>
+    <sc-if value="{{isColours}}" hint-placeholder-val="{{false}}">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <sc-for list="{{colours}}" as="c" hint-placeholder-count="3"><label style="min-height: 48px; display: flex; justify-content: space-between; align-items: center; gap: 12px">{{c.name}}<span style="display: flex; align-items: center; gap: 10px; color: #5f5f5f">{{c.value}}<input type="color" value="{{c.value}}" onChange="{{c.set}}" style="width: 56px; height: 44px; border: 1px solid #8a8a86; border-radius: 8px; background: none"></span></label></sc-for>
+        <sc-if value="{{lowContrast}}" hint-placeholder-val="{{false}}"><div style="padding: 12px 16px; border-radius: 12px; background: #fdf0d5; color: #5c3d00">Some clients may struggle to read text in these colours.</div></sc-if>
+      </div>
+    </sc-if>
+    <sc-if value="{{isFonts}}" hint-placeholder-val="{{false}}">
+      <div style="display: flex; flex-direction: column; gap: 16px"><label style="display: flex; flex-direction: column; gap: 6px">Heading font<select value="{{headName}}" onChange="{{setHead}}" style="height: 48px; box-sizing: border-box; width: 100%; padding: 0 12px; border: 1px solid #8a8a86; border-radius: 12px; background: #ffffff; color: #161616"><option value="Cormorant Garamond">Cormorant Garamond</option><option value="Playfair Display">Playfair Display</option><option value="DM Serif Display">DM Serif Display</option><option value="Space Grotesk">Space Grotesk</option><option value="Manrope">Manrope</option><option value="Inter">Inter</option></select></label><label style="display: flex; flex-direction: column; gap: 6px">Text font<select value="{{bodyName}}" onChange="{{setBody}}" style="height: 48px; box-sizing: border-box; width: 100%; padding: 0 12px; border: 1px solid #8a8a86; border-radius: 12px; background: #ffffff; color: #161616"><option value="Cormorant Garamond">Cormorant Garamond</option><option value="Playfair Display">Playfair Display</option><option value="DM Serif Display">DM Serif Display</option><option value="Space Grotesk">Space Grotesk</option><option value="Manrope">Manrope</option><option value="Inter">Inter</option></select></label><button style="height: 48px; border: 1px dashed #8a8a86; border-radius: 12px; background: none; color: #161616">Upload your own font</button></div>
+    </sc-if>
+    <sc-if value="{{isLayout}}" hint-placeholder-val="{{false}}">
+      <div style="display: flex; flex-direction: column; gap: 4px"><sc-for list="{{sliders}}" as="r" hint-placeholder-count="5"><label style="display: flex; flex-direction: column"><span style="display: flex; justify-content: space-between"><span>{{r.name}}</span><span style="color: #5f5f5f">{{r.value}}</span></span><input type="range" min="{{r.min}}" max="{{r.max}}" value="{{r.value}}" onChange="{{r.set}}" style="height: 44px; accent-color: #161616"></label></sc-for></div>
+    </sc-if>
+    <sc-if value="{{isBlocks}}" hint-placeholder-val="{{false}}">
+      <div style="display: flex; flex-direction: column; gap: 8px">
+        <div style="color: #5f5f5f">Drag to reorder. Untick to hide.</div>
+        <sc-for list="{{blockRows}}" as="b" hint-placeholder-count="6">
+          <div draggable="true" tabindex="0" onDragStart="{{b.dragStart}}" onDragOver="{{allow}}" onDrop="{{b.drop}}" onDragEnd="{{dragEnd}}" onKeyDown="{{b.key}}" style="min-height: 48px; display: flex; justify-content: space-between; align-items: center; padding: 0 16px; border: 1px solid #d6d6d3; border-radius: 12px; cursor: grab"><span><span aria-hidden="true" style="color: #5f5f5f">⠿</span>&#160;&#160;{{b.name}}</span><input type="checkbox" aria-label="Show {{b.name}}" checked="{{b.on}}" onChange="{{b.flip}}" style="width: 22px; height: 22px; accent-color: #161616"></div>
+        </sc-for>
+        <label style="display: flex; flex-direction: column; gap: 6px; margin-top: 8px">Welcome message<input value="{{welcome}}" onChange="{{setWelcome}}" style="height: 48px; box-sizing: border-box; width: 100%; padding: 0 12px; border: 1px solid #8a8a86; border-radius: 12px; background: #ffffff; color: #161616"></label>
+      </div>
+    </sc-if>
+    <sc-if value="{{hasGroups}}" hint-placeholder-val="{{false}}"><div style="display: flex; flex-direction: column; gap: 16px"><sc-for list="{{groups}}" as="g" hint-placeholder-count="2"><div><div style="font-weight: 600; margin-bottom: 8px">{{g.name}}</div><div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{g.options}}" as="o" hint-placeholder-count="3"><button onClick="{{o.pick}}" style="height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid {{o.line}}; background: {{o.bg}}; color: {{o.fg}}">{{o.name}}</button></sc-for></div></div></sc-for></div></sc-if>
+    <sc-if value="{{isPin}}" hint-placeholder-val="{{true}}"><label style="display: flex; flex-direction: column; gap: 6px">PIN<input inputmode="numeric" value="{{pin}}" onChange="{{setPin}}" style="height: 48px; box-sizing: border-box; width: 100%; padding: 0 16px; border: 1px solid #8a8a86; border-radius: 12px; background: #ffffff; color: #161616"></label></sc-if>
+    <sc-if value="{{isPassword}}" hint-placeholder-val="{{false}}"><label style="display: flex; flex-direction: column; gap: 6px">Password<input type="password" value="{{password}}" onChange="{{setPassword}}" style="height: 48px; box-sizing: border-box; width: 100%; padding: 0 16px; border: 1px solid #8a8a86; border-radius: 12px; background: #ffffff; color: #161616"></label></sc-if>
+    <sc-if value="{{isInvite}}" hint-placeholder-val="{{false}}">
+      <div style="display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; flex-wrap: wrap; gap: 8px"><sc-for list="{{methods}}" as="o" hint-placeholder-count="2"><button onClick="{{o.pick}}" style="height: 44px; padding: 0 16px; border-radius: 22px; border: 1px solid {{o.line}}; background: {{o.bg}}; color: {{o.fg}}">{{o.name}}</button></sc-for></div>
+        <sc-if value="{{byEmail}}" hint-placeholder-val="{{true}}">
+          <div style="display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; gap: 8px"><input type="email" aria-label="Email to invite" placeholder="name@example.com" value="{{draft}}" onChange="{{setDraft}}" style="height: 48px; box-sizing: border-box; width: 100%; padding: 0 16px; border: 1px solid #8a8a86; border-radius: 12px; background: #ffffff; color: #161616; flex: 1; min-width: 0"><button onClick="{{addEmail}}" style="height: 48px; padding: 0 18px; border-radius: 24px; border: 1px solid #161616; background: #ffffff; color: #161616">Invite</button></div>
+            <sc-for list="{{people}}" as="p" hint-placeholder-count="2"><div style="display: flex; justify-content: space-between; align-items: center; gap: 8px"><span>{{p.email}}</span><button onClick="{{p.remove}}" style="height: 44px; border: 0; background: none; color: #161616; text-decoration: underline">Remove</button></div></sc-for>
+          </div>
+        </sc-if>
+        <sc-if value="{{byLink}}" hint-placeholder-val="{{false}}">
+          <div style="display: flex; flex-direction: column; gap: 8px"><div style="padding: 14px 16px; border-radius: 12px; background: #f3f3f1">gallery.example.com/invite/{{code}}</div><button onClick="{{newLink}}" style="height: 48px; padding: 0 18px; border-radius: 24px; border: 1px solid #161616; background: #ffffff; color: #161616">Replace link</button></div>
+        </sc-if>
+      </div>
+    </sc-if>
+    
+    <div style="margin-top: auto; display: flex; justify-content: space-between; gap: 8px">
+      <button onClick="{{back}}" style="height: 48px; padding: 0 20px; border-radius: 24px; border: 1px solid #d6d6d3; background: none; color: #161616">Back</button>
+      <button onClick="{{savePreset}}" style="height: 48px; padding: 0 12px; border: 0; background: none; color: #161616; text-decoration: underline">{{presetLabel}}</button>
+      <button onClick="{{forward}}" style="height: 48px; padding: 0 24px; border-radius: 24px; border: 0; background: #161616; color: #ffffff">{{forwardLabel}}</button>
+    </div>
+  </section>
+  <section style="flex: 2 1 640px; min-width: 0; box-sizing: border-box; padding: 40px; background: #efefed">
+    <div style="background: {{bg}}; color: {{fg}}; min-height: 820px; font-family: {{bodyFont}}; display: flex; flex-wrap: wrap; align-content: flex-start">
+      <sc-if value="{{hasSide}}" hint-placeholder-val="{{false}}"><div style="flex: 1 1 200px"><sc-for list="{{side}}" as="b" hint-placeholder-count="4">
+          <div>
+            <sc-if value="{{b.isCover}}" hint-placeholder-val="{{false}}"><div style="position: relative; height: {{coverH}}; background: #3b4754"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="width: 100%; height: 100%; display: block"><circle cx="70" cy="40" r="8" fill="#d9a77a"></circle><path d="M0 70 Q35 50 70 68 T100 60 V100 H0Z" fill="#242b30"></path></svg>
+              <sc-if value="{{overlay}}" hint-placeholder-val="{{false}}"><h2 style="position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 12px 24px; background: rgba(0,0,0,.6); color: #ffffff; text-align: {{align}}; font-family: {{headFont}}; font-weight: 500; font-size: {{titleSize}}">Amelia &amp; Tom</h2></sc-if></div></sc-if>
+            <sc-if value="{{b.isTitle}}" hint-placeholder-val="{{true}}"><div style="padding: 24px 24px 8px; text-align: {{align}}"><div style="letter-spacing: .14em; font-size: 12px; color: {{accent}}">NORTH LIGHT STUDIO</div><h2 style="margin: 8px 0 0; font-family: {{headFont}}; font-weight: 500; font-size: {{titleSize}}; line-height: 1.1">Amelia &amp; Tom</h2></div></sc-if>
+            <sc-if value="{{b.isWelcome}}" hint-placeholder-val="{{true}}"><p style="margin: 0; padding: 8px 24px; text-align: {{align}}">{{welcome}}</p></sc-if>
+            <sc-if value="{{b.isMenu}}" hint-placeholder-val="{{true}}"><div style="display: flex; flex-wrap: wrap; flex-direction: {{menuDir}}; justify-content: {{justify}}; gap: 4px; padding: 8px 16px"><sc-for list="{{folders}}" as="f" hint-placeholder-count="4"><button onClick="{{f.open}}" onDragOver="{{allow}}" onDrop="{{f.drop}}" style="height: 44px; padding: 0 10px; border: 0; border-bottom: 2px solid {{f.under}}; background: none; color: inherit; text-align: left">{{f.name}}</button></sc-for></div></sc-if>
+            <sc-if value="{{b.isButtons}}" hint-placeholder-val="{{true}}"><div style="display: flex; flex-wrap: wrap; justify-content: {{justify}}; gap: 8px; padding: 8px 24px"><sc-for list="{{actions}}" as="x" hint-placeholder-count="3"><span style="display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: {{radius}}; background: {{accent}}; color: {{accentText}}">{{x.name}}</span></sc-for></div></sc-if>
+            <sc-if value="{{b.isPhotos}}" hint-placeholder-val="{{true}}"><div style="padding: 16px 24px"><div style="display: {{gridDisplay}}; flex-wrap: wrap; grid-template-columns: repeat({{cols}}, minmax(0, 1fr)); column-count: {{cols}}; gap: {{gap}}; column-gap: {{gap}}; align-items: flex-start">
+              <sc-for list="{{photos}}" as="p" hint-placeholder-count="6"><button draggable="{{canDrag}}" onDragStart="{{p.dragStart}}" onDragOver="{{allow}}" onDrop="{{p.drop}}" onDragEnd="{{dragEnd}}" onClick="{{p.toggle}}" aria-label="{{p.label}}" style="cursor: {{cursor}}; display: block; box-sizing: border-box; flex: {{p.flex}}; width: {{p.w}}; height: {{p.h}}; aspect-ratio: {{p.ratio}}; margin: {{p.margin}}; break-inside: avoid; padding: 0; border: 0; border-radius: {{radius}}; overflow: hidden; background: none; outline: {{p.ring}}; outline-offset: 2px"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="width: 100%; height: 100%; display: block"><rect width="100" height="100" fill="{{p.bg}}"></rect><circle cx="70" cy="28" r="9" fill="#efe6d6"></circle><path d="M0 72 Q35 52 70 70 T100 64 V100 H0Z" fill="{{p.mid}}"></path></svg></button></sc-for>
+            </div><sc-if value="{{isEmpty}}" hint-placeholder-val="{{false}}"><div style="padding: 40px 0; text-align: center">This folder is empty.</div></sc-if></div></sc-if>
+          </div>
+        </sc-for></div></sc-if>
+      <div style="flex: 4 1 380px; min-width: 0"><sc-for list="{{main}}" as="b" hint-placeholder-count="4">
+          <div>
+            <sc-if value="{{b.isCover}}" hint-placeholder-val="{{false}}"><div style="position: relative; height: {{coverH}}; background: #3b4754"><svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true" style="width: 100%; height: 100%; display: block"><circle cx="70" cy="40" r="8" fill="#d9a77a"></circle><path d="M0 70 Q35 50 70 68 T100 60 V100 H0Z" fill="#242b30"></path></svg>
+              <sc-if value="{{overlay}}" hint-placeholder-val="{{false}}"><h2 style="position: absolute; left: 0; right: 0; bottom: 0; margin: 0; padding: 12px 24px; background: rgba(0,0,0,.6); color: #ffffff; text-align: {{align}}; font-family: {{headFont}}; font-weight: 500; font-size: {{titleSize}}">Amelia &amp; Tom</h2></sc-if></div></sc-if>
+            <sc-if value="{{b.isTitle}}" hint-placeholder-val="{{true}}"><div style="padding: 24px 24px 8px; text-align: {{align}}"><div style="letter-spacing: .14em; font-size: 12px; color: {{accent}}">NORTH LIGHT STUDIO</div><h2 style="margin: 8px 0 0; font-family: {{headFont}}; font-weight: 500; font-size: {{titleSize}}; line-height: 1.1">Amelia &amp; Tom</h2></div></sc-if>
+            <sc-if value="{{b.isWelcome}}" hint-placeholder-val="{{true}}"><p style="margin: 0; padding: 8px 24px; text-align: {{align}}">{{welcome}}</p></sc-if>
+            <sc-if value="{{b.isMenu}}" hint-placeholder-val="{{true}}"><div style="display: flex; flex-wrap: wrap; flex-direction: {{menuDir}}; justify-content: {{justify}}; gap: 4px; padding: 8px 16px"><sc-for list="{{folders}}" as="f" hint-placeholder-count="4"><button onClick="{{f.open}}" onDragOver="{{allow}}" onDrop="{{f.drop}}" style="height: 44px; padding: 0 10px; border: 0; border-bottom: 2px solid {{f.under}}; background: none; color: inherit; text-align: left">{{f.name}}</button></sc-for></div></sc-if>
+            <sc-if value="{{b.isButtons}}" hint-placeholder-val="{{true}}"><div style="display: flex; flex-wrap: wrap; justify-content: {{justify}}; gap: 8px; padding: 8px 24px"><sc-for list="{{actions}}" as="x" hint-placeholder-count="3"><span style="display: inline-flex; align-items: center; height: 40px; padding: 0 18px; border-radius: {{radius}}; background: {{accent}}; color: {{accentText}}">{{x.name}}</span></sc-for></div></sc-if>
+            <sc-if value="{{b.isPhotos}}" hint-placeholder-val="{{true}}"><div style="padding: 16px 24px"><div style="display: {{gridDisplay}}; flex-wrap: wrap; grid-template-columns: repeat({{cols}}, minmax(0, 1fr)); column-count: {{cols}}; gap: {{gap}}; column-gap: {{gap}}; align-items: flex-start">
+              <sc-for list="{{photos}}" as="p" hint-placeholder-count="6"><button draggable="{{canDrag}}" onDragStart="{{p.dragStart}}" onDragOver="{{allow}}" onDrop="{{p.drop}}" onDragEnd="{{dragEnd}}" onClick="{{p.toggle}}" aria-label="{{p.label}}" style="cursor: {{cursor}}; display: block; box-sizing: border-box; flex: {{p.flex}}; width: {{p.w}}; height: {{p.h}}; aspect-ratio: {{p.ratio}}; margin: {{p.margin}}; break-inside: avoid; padding: 0; border: 0; border-radius: {{radius}}; overflow: hidden; background: none; outline: {{p.ring}}; outline-offset: 2px"><svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="width: 100%; height: 100%; display: block"><rect width="100" height="100" fill="{{p.bg}}"></rect><circle cx="70" cy="28" r="9" fill="#efe6d6"></circle><path d="M0 72 Q35 52 70 70 T100 64 V100 H0Z" fill="{{p.mid}}"></path></svg></button></sc-for>
+            </div><sc-if value="{{isEmpty}}" hint-placeholder-val="{{false}}"><div style="padding: 40px 0; text-align: center">This folder is empty.</div></sc-if></div></sc-if>
+          </div>
+        </sc-for></div>
+    </div>
+  </section>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":960}}'>
+class Component extends DCLogic {
+  state = { step: 0, open: 0, order: [0, 1, 2, 3], names: ['Getting ready', 'Ceremony', 'Portraits', 'Party'], photos: [0,0,0,0,0,0,1,1,1,1,1,1,2,2,2,2,3,3,3].map((f, id) => ({ id, f })), picked: [],
+    start: 'Editorial', bg: '#ffffff', fg: '#161616', accent: '#161616', head: 'Cormorant Garamond', body: 'Inter', titleSize: 52, cols: 3, gap: 16, radius: 0, photoH: 180, coverH: 280, align: 'Centre', menu: 'Top', grid: 'Even', direction: 'Columns', titlePos: 'Below cover',
+    blocks: [['cover', false], ['title', true], ['welcome', true], ['menu', true], ['buttons', true], ['photos', true]], welcome: 'Thank you for having me. Enjoy your photos!', preset: false,
+    Access: 'PIN', Invite: 'Named emails', pin: '4821', password: '', draft: '', emails: ['amelia@example.com', 'tom@example.com'], Favourites: 'On', Downloads: 'Free', 'Print orders': 'On' };
+  renderVals() {
+    const s = this.state;
+    const tints = [['#c4bbae','#7f7c6a'],['#9aa1a3','#565f58'],['#d3c3ac','#8c7b62'],['#b3aca3','#6d5d52'],['#8f8577','#4f4b45'],['#d6cfc3','#8a8577']];
+    const count = (id) => s.photos.filter((p) => p.f === id).length;
+    const begin = (type, id) => (e) => { this.drag = { type, id }; if (e.dataTransfer) e.dataTransfer.setData('text/plain', type); };
+    const moving = (id) => (this.state.picked.includes(id) ? this.state.picked : [id]);
+    const toFolder = (folder) => { const ids = moving(this.drag.id); const rest = this.state.photos.filter((p) => !ids.includes(p.id)); this.setState({ photos: rest.concat(this.state.photos.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, f: folder }))), picked: [] }); };
+    const beforePhoto = (target) => { const ids = moving(this.drag.id); if (ids.includes(target)) return; const all = this.state.photos; const hit = all.find((p) => p.id === target); const moved = all.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, f: hit.f })); const rest = all.filter((p) => !ids.includes(p.id)); const after = all.findIndex((p) => p.id === this.drag.id) < all.indexOf(hit); const at = rest.indexOf(hit) + (after ? 1 : 0); this.setState({ photos: rest.slice(0, at).concat(moved, rest.slice(at)), picked: [] }); };
+    const reorder = (id, target) => { const o = this.state.order.filter((x) => x !== id); o.splice(this.state.order.indexOf(target), 0, id); this.setState({ order: o }); };
+    const drop = (folder) => (e) => { e.preventDefault(); const d = this.drag; if (!d) return; if (d.type === 'photo') toFolder(folder); else if (d.type === 'folder' && d.id !== folder) reorder(d.id, folder); this.drag = null; };
+    const folders = s.order.map((id, i) => ({ name: s.names[id], count: count(id) + ' photos', line: s.open === id ? '#161616' : '#d6d6d3', bg: s.open === id ? '#f3f3f1' : '#ffffff', under: s.open === id ? 'currentColor' : 'transparent', open: () => this.setState({ open: id, picked: [] }), dragStart: begin('folder', id), drop: drop(id), key: (e) => { const to = e.key === 'ArrowUp' ? i - 1 : e.key === 'ArrowDown' ? i + 1 : -1; if (to < 0 || to >= this.state.order.length) return; e.preventDefault(); reorder(id, this.state.order[to]); } }));
+    const ratios = [0.75, 1.5, 1, 0.8, 1.33, 0.67];
+    const byCols = s.grid === 'Masonry' && s.direction === 'Columns';
+    const byRows = s.grid === 'Masonry' && s.direction === 'Rows';
+    const box = (r) => (byRows ? { flex: r + ' 1 ' + Math.round(r * s.photoH) + 'px', w: 'auto', h: s.photoH + 'px', ratio: 'auto', margin: '0' } : byCols ? { flex: 'none', w: '100%', h: 'auto', ratio: String(r), margin: '0 0 ' + s.gap + 'px' } : { flex: 'none', w: '100%', h: s.photoH + 'px', ratio: 'auto', margin: '0' });
+    const photos = s.photos.filter((p) => p.f === s.open).map((p) => { const on = s.picked.includes(p.id); return { bg: tints[p.id % 6][0], mid: tints[p.id % 6][1], ...box(ratios[p.id % ratios.length]), ring: on ? '3px solid ' + s.fg : 'none', label: (on ? 'Deselect' : 'Select') + ' photo ' + (p.id + 1), dragStart: begin('photo', p.id), drop: (e) => { e.preventDefault(); if (this.drag && this.drag.type === 'photo') beforePhoto(p.id); this.drag = null; }, toggle: () => this.state.step === 0 && this.setState({ picked: on ? this.state.picked.filter((x) => x !== p.id) : this.state.picked.concat(p.id) }) }; });
+
+    const Q = ['How should your photos be organised?', 'Where would you like to start?', 'Choose your colours', 'Choose your fonts', 'Shape the layout', 'Arrange the page', 'Who can see this album?', 'What can clients do?'];
+    const i = s.step;
+    const go = (k) => this.setState({ step: Math.max(0, Math.min(Q.length - 1, k)), picked: [] });
+    const bars = Q.map((x, k) => ({ label: 'Go to step ' + (k + 1) + ': ' + x, fill: k <= i ? '#161616' : '#e4e4e2', go: () => go(k) }));
+    const chip = (on, name, pick) => ({ name, bg: on ? '#161616' : '#ffffff', fg: on ? '#ffffff' : '#161616', line: on ? '#161616' : '#d6d6d3', pick });
+    const opts = (key, list) => list.map((n) => chip(s[key] === n, n, () => this.setState({ [key]: n })));
+    const shown = (cover) => this.state.blocks.map((b) => (b[0] === 'cover' ? ['cover', cover] : b));
+    const starts = {
+      Editorial: () => ({ bg: '#ffffff', fg: '#161616', accent: '#161616', head: 'Cormorant Garamond', body: 'Inter', titleSize: 52, cols: 3, gap: 16, radius: 0, align: 'Centre', menu: 'Top', titlePos: 'Below cover', blocks: shown(false) }),
+      Studio: () => ({ bg: '#ffffff', fg: '#161616', accent: '#161616', head: 'Space Grotesk', body: 'Inter', titleSize: 30, cols: 3, gap: 8, radius: 8, align: 'Left', menu: 'Side', titlePos: 'Below cover', blocks: shown(false) }),
+      Cinematic: () => ({ bg: '#121212', fg: '#f2f2f0', accent: '#f2f2f0', head: 'Manrope', body: 'Manrope', titleSize: 48, cols: 4, gap: 4, radius: 0, align: 'Left', menu: 'Top', titlePos: 'On cover', blocks: shown(true) })
+    };
+    let groups = [];
+    if (i === 1) groups = [{ name: 'Starting point (you can change everything after)', options: Object.keys(starts).map((n) => chip(s.start === n, n, () => this.setState({ start: n, ...starts[n]() }))) }];
+    if (i === 4) groups = [{ name: 'Grid', options: opts('grid', ['Even', 'Masonry']) }, ...(s.grid === 'Masonry' ? [{ name: 'Masonry direction', options: opts('direction', ['Columns', 'Rows']) }] : []), { name: 'Text alignment', options: opts('align', ['Left', 'Centre', 'Right']) }, { name: 'Folder menu', options: opts('menu', ['Top', 'Side']) }, { name: 'Title position', options: opts('titlePos', ['Below cover', 'On cover']) }];
+    if (i === 7) groups = [{ name: 'Favourites', options: opts('Favourites', ['On', 'Off']) }, { name: 'Downloads', options: opts('Downloads', ['Free', 'Paid', 'Off']) }, { name: 'Print orders', options: opts('Print orders', ['On', 'Off']) }];
+
+    const colours = [['Background', 'bg'], ['Text', 'fg'], ['Buttons and accents', 'accent']].map(([name, key]) => ({ name, value: s[key], set: (e) => this.setState({ [key]: e.target.value }) }));
+    const lum = (h) => { const [r, g, b] = [1, 3, 5].map((k) => { const v = parseInt(h.slice(k, k + 2), 16) / 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+    const ratio = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+    const accentText = ratio(s.accent, '#ffffff') >= ratio(s.accent, '#111111') ? '#ffffff' : '#111111';
+    const sliders = [['Title size', 'titleSize', 20, 80], ['Photos per row', 'cols', 1, 5], ['Space between photos', 'gap', 0, 32], ['Corner rounding', 'radius', 0, 24], ['Photo height', 'photoH', 100, 320], ['Cover height', 'coverH', 160, 480]].filter(([, key]) => !(byRows && key === 'cols') && !(byCols && key === 'photoH')).map(([name, key, min, max]) => [byRows && key === 'photoH' ? 'Row height' : key === 'cols' && byCols ? 'Columns' : name, key, min, max]).map(([name, key, min, max]) => ({ name, min, max, value: s[key], set: (e) => this.setState({ [key]: Number(e.target.value) }) }));
+
+    const label = { cover: 'Cover image', title: 'Title', welcome: 'Welcome message', menu: 'Folder menu', buttons: 'Client buttons', photos: 'Photos' };
+    const moveBlock = (from, to) => { const list = this.state.blocks.slice(); const [item] = list.splice(from, 1); list.splice(to, 0, item); this.setState({ blocks: list }); };
+    const blockRows = s.blocks.map(([kind, on], k) => ({ name: label[kind], on, flip: () => this.setState({ blocks: this.state.blocks.map((b, j) => (j === k ? [b[0], !b[1]] : b)) }), dragStart: begin('block', k), drop: (e) => { e.preventDefault(); if (this.drag && this.drag.type === 'block') moveBlock(this.drag.id, k); this.drag = null; }, key: (e) => { const to = e.key === 'ArrowUp' ? k - 1 : e.key === 'ArrowDown' ? k + 1 : -1; if (to < 0 || to >= this.state.blocks.length) return; e.preventDefault(); moveBlock(k, to); } }));
+    const coverOn = s.blocks.some((b) => b[0] === 'cover' && b[1]);
+    const overlay = coverOn && s.titlePos === 'On cover';
+    const visible = s.blocks.filter((b) => b[1] && !(overlay && b[0] === 'title')).map(([kind]) => ({ isCover: kind === 'cover', isTitle: kind === 'title', isWelcome: kind === 'welcome', isMenu: kind === 'menu', isButtons: kind === 'buttons', isPhotos: kind === 'photos', kind }));
+    const hasSide = s.menu === 'Side';
+    const inSide = (b) => hasSide && ['title', 'menu', 'buttons'].includes(b.kind);
+    const actions = [s.Favourites === 'On' ? 'Favourites' : '', s.Downloads !== 'Off' ? 'Download' : '', s['Print orders'] === 'On' ? 'Order prints' : ''].filter(Boolean).map((name) => ({ name }));
+
+    const onAccess = i === 6;
+    const choices = ['Share link', 'PIN', 'Password', 'Invite only'].map((n) => chip(s.Access === n, n, () => this.setState({ Access: n })));
+    if (onAccess) groups = [{ name: 'Access', options: choices }];
+    const methods = opts('Invite', ['Named emails', 'Invite link']);
+    const people = s.emails.map((email) => ({ email, remove: () => this.setState({ emails: this.state.emails.filter((x) => x !== email) }) }));
+    const alignCss = s.align === 'Centre' ? 'center' : s.align.toLowerCase();
+
+    return { gridDisplay: byCols ? 'block' : byRows ? 'flex' : 'grid', folders, photos, groups, colours, sliders, blockRows, methods, people, bars, actions,
+      isFolders: i === 0, isColours: i === 2, isFonts: i === 3, isLayout: i === 4, isBlocks: i === 5, hasGroups: groups.length > 0,
+      question: Q[i], num: i + 1, total: Q.length, back: () => go(i - 1), forward: () => go(i + 1), forwardLabel: i === Q.length - 1 ? 'Publish album' : 'Next', presetLabel: s.preset ? 'Saved' : 'Save as preset', savePreset: () => this.setState({ preset: true }),
+      isPin: onAccess && s.Access === 'PIN', isPassword: onAccess && s.Access === 'Password', isInvite: onAccess && s.Access === 'Invite only', byEmail: s.Invite === 'Named emails', byLink: s.Invite === 'Invite link', pin: s.pin, password: s.password, draft: s.draft, code: s.link || 'k7Qm2x',
+      setPin: (e) => this.setState({ pin: e.target.value }), setPassword: (e) => this.setState({ password: e.target.value }), setDraft: (e) => this.setState({ draft: e.target.value }), addEmail: () => { const v = this.state.draft.trim(); if (v.includes('@') && !this.state.emails.includes(v)) this.setState({ emails: this.state.emails.concat(v), draft: '' }); }, newLink: () => this.setState({ link: Math.random().toString(36).slice(2, 8) }),
+      headName: s.head, bodyName: s.body, setHead: (e) => this.setState({ head: e.target.value }), setBody: (e) => this.setState({ body: e.target.value }), headFont: "'" + s.head + "'", bodyFont: "'" + s.body + "'",
+      bg: s.bg, fg: s.fg, accent: s.accent, accentText, lowContrast: ratio(s.bg, s.fg) < 4.5 || ratio(s.bg, s.accent) < 3,
+      titleSize: s.titleSize + 'px', cols: s.cols, gap: s.gap + 'px', radius: s.radius + 'px', coverH: s.coverH + 'px', align: alignCss, justify: s.align === 'Left' ? 'flex-start' : s.align === 'Right' ? 'flex-end' : 'center', menuDir: hasSide ? 'column' : 'row', overlay, hasSide,
+      side: visible.filter(inSide), main: visible.filter((b) => !inSide(b)), welcome: s.welcome, setWelcome: (e) => this.setState({ welcome: e.target.value }),
+      allow: (e) => e.preventDefault(), dragEnd: () => { this.drag = null; }, canDrag: i === 0 ? 'true' : 'false', cursor: i === 0 ? 'grab' : 'default', isEmpty: photos.length === 0,
+      addFolder: () => { const id = this.state.names.length; this.setState({ names: this.state.names.concat('New folder ' + (id - 3)), order: this.state.order.concat(id) }); } };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+# Gallery (working name)
+
+Photographers deliver albums to clients, sell downloads and take print orders.
+Start with `CLAUDE.md`, then `docs/SPEC.md`, `docs/PHASES.md` and `docs/DECISIONS.md`.
+
+## Local setup
+
+Needs Node 22.17+ (`nvm use`) and Docker.
+
+```bash
+cp .env.example .env
+npm install
+npm run db:up        # MariaDB on :3315, SeaweedFS (stands in for R2) on :8333
+npm run dev          # http://localhost:5173
+```
+
+`npm run db:up` also creates the `gallery_test` database and the three buckets the
+first time it runs. `npm run db:down` stops everything; data is kept in Docker volumes.
+
+## Checks
+
+| Command            | What it runs                                    | Needs Docker |
+| ------------------ | ----------------------------------------------- | ------------ |
+| `npm run check`    | Svelte and TypeScript type checks               | no           |
+| `npm run lint`     | Prettier and ESLint (includes the tenancy rule) | no           |
+| `npm test`         | Unit and component tests                        | no           |
+| `npm run test:db`  | Tests against MariaDB (`gallery_test`)          | yes          |
+| `npm run test:e2e` | Builds the app and drives it with Playwright    | yes          |
+| `npm run test:all` | All three test commands                         | yes          |
+
+The first `test:e2e` needs browsers: `npx playwright install chromium`.
+
+## Database
+
+Drizzle ORM with the `mysql2` driver. Tables live in `src/lib/server/data/schema.ts`.
+
+```bash
+npm run db:generate   # write a SQL migration from schema changes into drizzle/
+npm run db:migrate    # apply migrations to DATABASE_URL
+```
+
+Review and commit every generated migration. Do not use `drizzle-kit push`: it has known
+MariaDB bugs (see `docs/DECISIONS.md`).
+
+Only files in `src/lib/server/data/` may import the database client; ESLint fails the
+build otherwise. This is how tenancy is enforced (CLAUDE.md rule 1).
+
+## Health check
+
+`GET /api/v1/health` returns 200 when the database is reachable and 503 when it is not.
+Coolify uses it to decide whether a deploy is healthy.

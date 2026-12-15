@@ -1,0 +1,64 @@
+# Decisions
+
+Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `design/`, these win.
+
+## Product
+
+- No target niche. Nothing school-specific.
+- No commission on sales.
+- Working name "gallery" until a product name is chosen.
+- Sign-up is by invite code until billing ships (Phase 3), then open.
+
+## Billing and expiry
+
+- 5p per GB is charged on fractions of a GB (100 GB average = £4.95).
+- Expiry warnings go to the photographer only.
+
+## Gallery design
+
+- Starting points follow the table in `design/README.md`, except Editorial has the cover **on**.
+  Studio stays white; Cinematic stays #121212. Other colour variants in the pictures can be presets.
+- `GalleryDesign` gains `showDate`, `showFilenames` and `showCounts` (booleans).
+- "Send selection" (proofing) is later, not V1.
+- Folders: the "All" view shows every folder as a headed section; the menu jumps to a section.
+  Photos without a folder form an untitled section at the top.
+
+## Access and security
+
+- PINs are 6 digits. PINs and passwords are shown once when generated or set, never again (stored hashed).
+- Gallery address: `/{studio-slug}/{album-slug}-{8 random chars}`, so it is readable but not guessable.
+- A client's access lasts 30 days in a cookie scoped to that album.
+- Location data is stripped in the browser before upload, so stored originals have none. A per-album
+  "keep location" setting (off by default) skips the stripping.
+
+## Infrastructure
+
+- Owner has a Coolify server, a domain, Cloudflare R2 and Resend.
+- Local development: Docker Compose with MariaDB and SeaweedFS standing in for R2. (MinIO was the
+  plan, but it no longer publishes Docker images.) Ports follow the owner's other projects: MariaDB :3315.
+- Background jobs: a job table in MariaDB, run by a worker inside the Node app. A separate worker
+  container is acceptable later.
+- API: `/api/v1/...` with an OpenAPI document. Native apps use bearer tokens; the web app uses cookies.
+- Fonts are self-hosted (no Google Fonts requests). Library: Cormorant Garamond, Playfair Display,
+  DM Serif Display, Space Grotesk, Manrope, Inter. Uploaded fonts are in Phase 1 but built last.
+
+## Phase 1 scope
+
+- The editor's "client actions" settings are saved in Phase 1, but client buttons stay hidden until
+  each feature ships.
+- The dashboard hides money and order figures until Phase 3.
+- If time runs short, uploaded fonts and masonry rows are built after everything else.
+
+## Database layer (2026-12-15)
+
+- Drizzle ORM replaces Prisma (owner's choice). MySQL dialect with the `mysql2` driver, which Drizzle
+  documents for MySQL; Drizzle does not document MariaDB, so MariaDB-specific gaps are ours to test.
+- Pinned to the stable line (`drizzle-orm` 0.45.x, `drizzle-kit` 0.31.x), which Better Auth supports.
+  Revisit 1.0 once it is out of release candidate.
+- Schema changes go through `drizzle-kit generate` (reviewed SQL files, committed) and are applied with
+  the migrator at deploy. No `drizzle-kit push` outside throwaway local databases.
+- Known drizzle-kit issues on MariaDB: column renames and CHECK constraints. So: no CHECK constraints
+  (validate in code), and hand-check any generated rename.
+- Primary keys are random string IDs made in the app, not auto-increment, so inserts never need
+  `RETURNING` and IDs are not guessable.
+- Only the tenancy data layer may import the database client; a lint rule enforces it.

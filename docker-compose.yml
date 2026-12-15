@@ -1,0 +1,46 @@
+# Local development services only. Production runs on Coolify.
+name: gallery
+
+services:
+  mariadb:
+    image: mariadb:11.8
+    container_name: gallery-mariadb
+    environment:
+      MARIADB_ROOT_PASSWORD: root
+      MARIADB_DATABASE: gallery
+      MARIADB_USER: gallery
+      MARIADB_PASSWORD: gallery
+    ports:
+      - '3315:3306'
+    volumes:
+      - mariadb-data:/var/lib/mysql
+      - ./docker/mariadb-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ['CMD', 'healthcheck.sh', '--connect', '--innodb_initialized']
+      interval: 5s
+      retries: 20
+
+  # Stands in for Cloudflare R2 (S3-compatible). MinIO no longer publishes Docker images.
+  seaweedfs:
+    image: chrislusf/seaweedfs:4.57
+    container_name: gallery-seaweedfs
+    command: server -dir=/data -s3 -s3.config=/etc/seaweedfs/s3.json
+    ports:
+      - '8333:8333'
+    volumes:
+      - seaweedfs-data:/data
+      - ./docker/seaweedfs-s3.json:/etc/seaweedfs/s3.json:ro
+
+  # Creates the buckets once SeaweedFS is up, then exits.
+  buckets:
+    image: chrislusf/seaweedfs:4.57
+    container_name: gallery-buckets
+    depends_on: [seaweedfs]
+    entrypoint: /bin/sh
+    command: /init-buckets.sh
+    volumes:
+      - ./docker/init-buckets.sh:/init-buckets.sh:ro
+
+volumes:
+  mariadb-data:
+  seaweedfs-data:

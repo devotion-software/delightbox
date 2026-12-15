@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Cinematic gallery</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;600&display=swap">
+<style>body{margin:0}a{color:inherit}a:hover{opacity:.7}button{font:inherit;cursor:pointer}</style>
+</helmet>
+<div style="min-height: 100vh; background: {{t.bg}}; color: {{t.fg}}; font-family: Manrope, sans-serif; font-size: 14px">
+  <section style="position: relative; height: 680px; background: #2f3a45; color: #ffffff">
+    <svg viewBox="0 0 1280 680" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Cover photo placeholder: couple at dusk" style="position: absolute; inset: 0; width: 100%; height: 100%">
+      <rect width="1280" height="680" fill="#3b4754"></rect><circle cx="900" cy="330" r="90" fill="#d9a77a"></circle>
+      <path d="M0 450 Q320 340 700 440 T1280 390 V680 H0Z" fill="#242b30"></path><path d="M0 540 Q440 470 860 530 T1280 500 V680 H0Z" fill="#15191c"></path>
+      <circle cx="862" cy="388" r="24" fill="#0b0d0f"></circle><path d="M836 418 Q862 404 888 418 L898 560 H826Z" fill="#0b0d0f"></path>
+      <circle cx="932" cy="402" r="22" fill="#0b0d0f"></circle><path d="M916 430 Q932 418 948 430 L990 560 H882Z" fill="#0b0d0f"></path>
+    </svg>
+    <div style="position: relative; height: 100%; box-sizing: border-box; padding: 32px 40px; display: flex; flex-direction: column; justify-content: space-between">
+      <div style="font-weight: 600; letter-spacing: .12em; font-size: 12px">NORTH LIGHT STUDIO</div>
+      <div>
+        <h1 style="margin: 0 0 8px; font-weight: 300; font-size: 64px; line-height: 1.1">Amelia &amp; Tom</h1>
+        <div style="margin-bottom: 24px">14 June 2026</div>
+        <a href="#photos" style="display: inline-flex; align-items: center; height: 44px; padding: 0 24px; border-radius: 22px; background: #ffffff; color: #111111; text-decoration: none; font-weight: 600">View gallery</a>
+      </div>
+    </div>
+  </section>
+  <div id="photos" style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; padding: 16px 24px">
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <button style="height: 44px; padding: 0 20px; border-radius: 22px; border: 1px solid {{t.fg}}; background: {{t.fg}}; color: {{t.bg}}">Download all</button>
+      <button style="height: 44px; padding: 0 20px; border-radius: 22px; border: 1px solid {{t.line}}; background: none; color: {{t.fg}}">Order prints</button>
+      <button onClick="{{toggleOnly}}" style="height: 44px; padding: 0 20px; border-radius: 22px; border: 1px solid {{t.line}}; background: none; color: {{t.fg}}">{{onlyLabel}}</button>
+    </div>
+    <div style="display: flex; gap: 4px; align-items: center">
+      <sc-for list="{{themes}}" as="s" hint-placeholder-count="4">
+        <button onClick="{{s.pick}}" style="height: 44px; padding: 0 14px; border-radius: 22px; border: 1px solid {{s.border}}; background: none; color: {{t.fg}}; display: flex; align-items: center; gap: 8px"><span style="width: 12px; height: 12px; border-radius: 50%; background: {{s.bg}}; border: 1px solid {{t.muted}}"></span>{{s.name}}</button>
+      </sc-for>
+    </div>
+  </div>
+  <div style="display: flex; flex-wrap: wrap; gap: 8px; padding: 0 24px">
+    <sc-for list="{{photos}}" as="p" hint-placeholder-count="9">
+      <div style="position: relative; flex: {{p.grow}} 1 {{p.basis}}; height: 380px">
+        <svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" aria-hidden="true" style="width: 100%; height: 100%; display: block">
+          <rect width="100" height="100" fill="{{p.bg}}"></rect>
+          <sc-if value="{{p.couple}}"><circle cx="72" cy="28" r="9" fill="#efe6d6"></circle><path d="M0 72 Q35 56 70 70 T100 66 V100 H0Z" fill="{{p.mid}}"></path><circle cx="43" cy="54" r="4" fill="#2c2a27"></circle><path d="M38 60 Q43 57 48 60 L50 84 H36Z" fill="#2c2a27"></path><circle cx="55" cy="56" r="4" fill="#f4f0e9"></circle><path d="M52 61 Q55 59 58 61 L66 84 H46Z" fill="#f4f0e9"></path></sc-if>
+          <sc-if value="{{p.portrait}}"><circle cx="50" cy="42" r="17" fill="{{p.mid}}"></circle><path d="M20 100 Q22 66 50 64 Q78 66 80 100Z" fill="#f1ece4"></path></sc-if>
+          <sc-if value="{{p.rings}}"><circle cx="43" cy="52" r="15" fill="none" stroke="{{p.mid}}" stroke-width="3"></circle><circle cx="59" cy="52" r="15" fill="none" stroke="#f1ece4" stroke-width="3"></circle></sc-if>
+          <sc-if value="{{p.arch}}"><path d="M22 100 V46 Q50 6 78 46 V100 H68 V50 Q50 26 32 50 V100Z" fill="{{p.mid}}"></path></sc-if>
+        </svg>
+        <button onClick="{{p.toggle}}" aria-label="Favourite" style="position: absolute; top: 8px; right: 8px; width: 44px; height: 44px; border-radius: 50%; border: 0; background: rgba(0,0,0,.55); display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="{{p.heart}}" stroke="#fff" stroke-width="1.6" aria-hidden="true"><path d="M12 20s-8-4.8-8-11a4.4 4.4 0 0 1 8-2.5A4.4 4.4 0 0 1 20 9c0 6.2-8 11-8 11z"></path></svg></button>
+      </div>
+    </sc-for>
+  </div>
+  <footer style="padding: 48px 24px; text-align: center; color: {{t.muted}}">Photography by North Light Studio</footer>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["Paper","Graphite","Sand","Sage"],"default":"Sand"},"$preview":{"width":1280,"height":2080}}'>
+class Component extends DCLogic {
+  state = { theme: null, favs: { 0: true }, only: false };
+  renderVals() {
+    const T = {
+      Paper: { bg: '#ffffff', fg: '#161616', muted: '#5f5f5f', line: '#d6d6d6' },
+      Graphite: { bg: '#121212', fg: '#f2f2f0', muted: '#a8a8a4', line: '#3a3a3a' },
+      Sand: { bg: '#f3eee6', fg: '#2a241d', muted: '#675c4e', line: '#cfc3b0' },
+      Sage: { bg: '#eef1ec', fg: '#1f2a22', muted: '#536055', line: '#c2cdbf' }
+    };
+    const name = this.state.theme ?? this.props.theme ?? 'Sand';
+    const t = T[name];
+    const themes = Object.keys(T).map((n) => ({ name: n, bg: T[n].bg, border: n === name ? t.fg : 'transparent', pick: () => this.setState({ theme: n }) }));
+    const raw = [
+      ['couple', 3, '#c4bbae', '#7f7c6a'], ['portrait', 2, '#b3aca3', '#6d5d52'],
+      ['arch', 2, '#d6cfc3', '#8a8577'], ['rings', 2, '#8f8577', '#d8c9a8'], ['couple', 2, '#9aa1a3', '#565f58'],
+      ['couple', 3, '#d3c3ac', '#8c7b62'], ['portrait', 2, '#7e827a', '#c2a48d'],
+      ['arch', 2, '#b9b6ad', '#5c5a52'], ['rings', 3, '#4f4b45', '#c9b58c']
+    ];
+    const photos = raw.map((r, i) => ({ couple: r[0] === 'couple', portrait: r[0] === 'portrait', rings: r[0] === 'rings', arch: r[0] === 'arch', grow: r[1], basis: (r[1] * 130) + 'px', bg: r[2], mid: r[3], fav: !!this.state.favs[i], heart: this.state.favs[i] ? '#fff' : 'none', toggle: () => this.setState({ favs: { ...this.state.favs, [i]: !this.state.favs[i] } }) }))
+      .filter((p) => !this.state.only || p.fav);
+    const n = Object.values(this.state.favs).filter(Boolean).length;
+    return { t, themes, photos, onlyLabel: this.state.only ? 'Show all photos' : 'Favourites (' + n + ')', toggleOnly: () => this.setState({ only: !this.state.only }) };
+  }
+}
+</script>
+</body>
+</html>
