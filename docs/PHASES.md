@@ -6,7 +6,7 @@ About 16 weeks at 10 hours a week; beta after week 12. These are estimates. Fini
 
 - [x] Project skeleton, Drizzle schema, tenancy data layer and isolation tests
 - [ ] Coolify deploy, database backups, R2 buckets
-- [ ] Sign-up, emailed codes with resend, passkeys
+- [x] Sign-up, emailed codes with resend, passkeys
 - [ ] Albums, folders, resumable upload, location-data removal
 - [ ] Drag to arrange photos and folders (mouse, touch, keyboard)
 - [ ] Access modes: share link, PIN, password, invite only

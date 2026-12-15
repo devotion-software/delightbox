@@ -140,3 +140,22 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - Passkeys can be added only when signed in. Server side is in place; pages are step 6b.
 - `photographer.user_id` links an account to its sign-in. A user cannot be deleted while a
   photographer points at it: account deletion will go through the purge first.
+
+## Sign-in pages and passkeys (step 6b, 2026-12-15)
+
+- Pages: `/signin`, `/signup`, `/welcome/passkey` (offered after a code sign-in),
+  `/dashboard` (placeholder until step 7) and `/account/security`. They call the same
+  `/api/v1/auth` endpoints a native app would.
+- Styling follows `design/admin-dashboard.dc.html` (Manrope, self-hosted from npm). The theme
+  follows the system light/dark setting until the dashboard's switch arrives in step 7.
+- The code field is one input (`autocomplete="one-time-code"`), so pasting and the phone's
+  code suggestion work; it signs in on the sixth digit.
+- Passkeys are offered in the email field's autofill as well as by a button.
+- "Not now" on the passkey offer is remembered per browser (one-year cookie), because a passkey
+  belongs to a device.
+- The devices list is built on the server and devices are signed out by ID, so other devices'
+  session tokens never reach the page (Better Auth's client list would include them).
+- After sign-in, `?next=` is followed only for paths on this site.
+- Browser tests run against their own `gallery_e2e` database, wiped and migrated each run, and
+  include an accessibility check (axe) on every page. Passkeys are tested with Chromium's
+  virtual authenticator.

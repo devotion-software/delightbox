@@ -9,7 +9,7 @@ const PUBLIC_API = [
 	'/api/v1/debug/' // off unless DEBUG_CLIENT_IP=1
 ];
 
-const PRIVATE_PAGES = ['/dashboard', '/account'];
+const PRIVATE_PAGES = ['/dashboard', '/account', '/welcome'];
 
 const under = (path: string, prefix: string) =>
 	prefix.endsWith('/') ? path.startsWith(prefix) : path === prefix || path.startsWith(`${prefix}/`);

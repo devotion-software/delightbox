@@ -49,7 +49,8 @@ export default defineConfig(
 			'scripts/migrate.js',
 			'scripts/invite.js',
 			'**/*.db.test.ts',
-			'src/test/db-global-setup.ts'
+			'src/test/**',
+			'e2e/**'
 		],
 		rules: {
 			'no-restricted-imports': [

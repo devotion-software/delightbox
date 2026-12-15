@@ -27,8 +27,9 @@ Sign-up needs an invite code until billing ships:
 npm run invite -- --uses 1 --days 30 --note "Sam Taylor"
 ```
 
-Then `POST /api/v1/signup` with `{ email, inviteCode, businessName }`, and sign in with the
-emailed code (it arrives in Mailpit locally). The API is described at `/api/v1/openapi.json`.
+Then open http://localhost:5173/signup (or `POST /api/v1/signup` with
+`{ email, inviteCode, businessName }`) and sign in with the emailed code, which arrives in
+Mailpit locally. The API is described at `/api/v1/openapi.json`.
 
 - `src/lib/server/auth/create.ts`: the Better Auth set-up and which of its endpoints are
   reachable over HTTP (all others answer 404).
@@ -49,14 +50,14 @@ All limits are in `src/lib/server/limits.ts`.
 
 ## Checks
 
-| Command            | What it runs                                    | Needs Docker |
-| ------------------ | ----------------------------------------------- | ------------ |
-| `npm run check`    | Svelte and TypeScript type checks               | no           |
-| `npm run lint`     | Prettier and ESLint (includes the tenancy rule) | no           |
-| `npm test`         | Unit and component tests                        | no           |
-| `npm run test:db`  | Tests against MariaDB (`gallery_test`)          | yes          |
-| `npm run test:e2e` | Builds the app and drives it with Playwright    | yes          |
-| `npm run test:all` | All three test commands                         | yes          |
+| Command            | What it runs                                                                    | Needs Docker |
+| ------------------ | ------------------------------------------------------------------------------- | ------------ |
+| `npm run check`    | Svelte and TypeScript type checks                                               | no           |
+| `npm run lint`     | Prettier and ESLint (includes the tenancy rule)                                 | no           |
+| `npm test`         | Unit and component tests                                                        | no           |
+| `npm run test:db`  | Tests against MariaDB (`gallery_test`)                                          | yes          |
+| `npm run test:e2e` | Builds the app and drives it with Playwright, on its own `gallery_e2e` database | yes          |
+| `npm run test:all` | All three test commands                                                         | yes          |
 
 The first `test:e2e` needs browsers: `npx playwright install chromium`.
 
