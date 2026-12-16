@@ -183,6 +183,9 @@ export const photographer = mysqlTable('photographer', {
 	// plain-text instructions and the photographer marks orders paid. Phase 4.
 	onlinePayment: boolean('online_payment').notNull().default(true),
 	paymentInstructions: varchar('payment_instructions', { length: 2000 }),
+	// Prices a new paid album starts with (step 27), in pence. Null: none set.
+	defaultPhotoPricePence: int('default_photo_price_pence', { unsigned: true }),
+	defaultAlbumPricePence: int('default_album_price_pence', { unsigned: true }),
 	...timestamps
 });
 
@@ -276,6 +279,9 @@ export const album = mysqlTable(
 		favouritesEnabled: boolean('favourites_enabled').notNull().default(true),
 		downloadMode: mysqlEnum('download_mode', ['free', 'paid', 'off']).notNull().default('free'),
 		printOrdersEnabled: boolean('print_orders_enabled').notNull().default(false),
+		// Paid downloads (step 27), in pence: each photo, and optionally the whole album.
+		photoPricePence: int('photo_price_pence', { unsigned: true }),
+		albumPricePence: int('album_price_pence', { unsigned: true }),
 
 		// Off by default: location data is stripped in the browser before upload.
 		keepLocation: boolean('keep_location').notNull().default(false),

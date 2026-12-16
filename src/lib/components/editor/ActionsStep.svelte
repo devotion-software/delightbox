@@ -1,7 +1,9 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { request } from '#lib/editor/request.ts';
+	import { ApiError, request } from '#lib/editor/request.ts';
+	import { penceToPounds, poundsToPence, pricesProblem } from '#lib/prices.ts';
+	import { SELLING_BLOCK_MESSAGES, type SellingBlock } from '#lib/selling.ts';
 	import type { SendDialogData } from '#lib/server/gallery-mail.ts';
 	import Button from '../admin/Button.svelte';
 	import ExpiryPicker from '../admin/ExpiryPicker.svelte';
@@ -14,6 +16,8 @@
 	type Settings = {
 		favouritesEnabled: boolean;
 		downloadMode: 'free' | 'paid' | 'off';
+		photoPricePence: number | null;
+		albumPricePence: number | null;
 		printOrdersEnabled: boolean;
 		watermarkId: string | null;
 		expiresOn: string | null;
@@ -27,6 +31,10 @@
 		sending: SendDialogData;
 		/** The photographer's watermarks (made on the Branding page). */
 		watermarks: { id: string; name: string }[];
+		/** What stops the photographer selling (step 27); null when they can. */
+		sellingBlock: SellingBlock | null;
+		/** Prices from Account → Selling, for an album that has none yet. */
+		defaultPrices: { photoPricePence: number | null; albumPricePence: number | null };
 		/** After a save, so the preview shows the change (hearts on or off). */
 		onsaved?: () => void;
 	};
@@ -36,6 +44,8 @@
 		publishedPath,
 		sending,
 		watermarks,
+		sellingBlock,
+		defaultPrices,
 		onsaved = () => {}
 	}: Props = $props();
 	let sendOpen = $state(false);
@@ -51,13 +61,49 @@
 	let watermark = $state(settings.watermarkId ?? '');
 	let status = $state('');
 
+	// Paid downloads (step 27). Prices are typed in pounds and saved, in pence, when a field
+	// is left; the album starts from the default prices on Account → Selling.
+	// svelte-ignore state_referenced_locally
+	const startPhoto = settings.photoPricePence ?? defaultPrices.photoPricePence;
+	// svelte-ignore state_referenced_locally
+	const startAlbum =
+		settings.photoPricePence === null ? defaultPrices.albumPricePence : settings.albumPricePence;
+	let photoText = $state(penceToPounds(startPhoto));
+	let albumText = $state(penceToPounds(startAlbum));
+	let prices = $state({ photoPricePence: startPhoto, albumPricePence: startAlbum });
+	let priceError = $state('');
+	// svelte-ignore state_referenced_locally
+	const wasPaid = settings.downloadMode === 'paid';
+	// Selling stopped later: a paid album stays paid, but Paid cannot be chosen anew.
+	const paidBlocked = $derived(!!sellingBlock && !wasPaid);
+
+	function commitPrices() {
+		const photo = poundsToPence(photoText);
+		const album = poundsToPence(albumText);
+		if (photo === undefined || album === undefined) {
+			priceError = 'Enter prices in pounds, such as 3 or 4.50';
+			return;
+		}
+		const problem = pricesProblem({ photoPricePence: photo, albumPricePence: album });
+		if (problem) {
+			priceError = problem.message;
+			return;
+		}
+		priceError = '';
+		prices = { photoPricePence: photo, albumPricePence: album };
+	}
+	const pricesReady = $derived(prices.photoPricePence !== null);
+
 	let first = true;
 	$effect(() => {
+		// Paid is saved once there is a price per photo; until then the rest still saves.
+		const paidWaiting = downloads === 'paid' && !pricesReady;
 		const body = {
 			favouritesEnabled: favourites === 'on',
 			printOrdersEnabled: prints === 'on',
 			watermarkId: watermark || null,
-			...(downloads === 'paid' ? {} : { downloadMode: downloads })
+			...(paidWaiting ? {} : { downloadMode: downloads }),
+			...(downloads === 'paid' && !paidWaiting ? prices : {})
 		};
 		if (first) {
 			first = false;
@@ -69,7 +115,13 @@
 				status = 'Saved';
 				onsaved();
 			},
-			(e: unknown) => (status = e instanceof Error ? e.message : 'Not saved.')
+			(e: unknown) =>
+				(status =
+					e instanceof ApiError && e.issues.length
+						? e.issues[0].message
+						: e instanceof Error
+							? e.message
+							: 'Not saved.')
 		);
 	});
 
@@ -94,12 +146,53 @@
 	legend="Downloads"
 	options={[
 		{ value: 'free', label: 'Free' },
-		{ value: 'paid', label: 'Paid', disabled: true },
+		{ value: 'paid', label: 'Paid', disabled: paidBlocked },
 		{ value: 'off', label: 'Off' }
 	]}
 	bind:value={downloads}
-	hint="Paid downloads arrive with online sales."
 />
+{#if paidBlocked && sellingBlock}
+	<p class="muted">
+		To sell downloads: {SELLING_BLOCK_MESSAGES[sellingBlock]}
+		<a href={resolve('/(app)/account/selling')}>Selling settings</a>
+	</p>
+{:else if downloads === 'paid'}
+	<div class="prices">
+		<label class="field">
+			<span>Price per photo (£)</span>
+			<input
+				inputmode="decimal"
+				autocomplete="off"
+				bind:value={photoText}
+				onchange={commitPrices}
+				aria-invalid={priceError ? 'true' : undefined}
+				aria-describedby="price-hint"
+			/>
+		</label>
+		<label class="field">
+			<span>Whole album (£, optional)</span>
+			<input
+				inputmode="decimal"
+				autocomplete="off"
+				bind:value={albumText}
+				onchange={commitPrices}
+				aria-invalid={priceError ? 'true' : undefined}
+				aria-describedby="price-hint"
+			/>
+		</label>
+	</div>
+	<p class="muted" id="price-hint" class:error={priceError}>
+		{#if priceError}
+			{priceError}
+		{:else if !pricesReady}
+			Enter a price per photo to turn on paid downloads.
+		{:else if sellingBlock}
+			Clients can't buy right now. {SELLING_BLOCK_MESSAGES[sellingBlock]}
+		{:else}
+			Clients add photos to a basket and pay you. From 30p; no commission.
+		{/if}
+	</p>
+{/if}
 <Choice
 	legend="Print orders"
 	options={[
@@ -117,6 +210,8 @@
 	<p class="muted" id="watermark-hint">
 		{#if watermark && downloads === 'free'}
 			Downloads are free, so clients can still download the clean originals.
+		{:else if watermark && downloads === 'paid'}
+			Clients see only watermarked photos. Buying a photo unlocks its clean download.
 		{:else if watermark}
 			Clients see only watermarked photos. New copies take a few minutes to make.
 		{:else}
@@ -158,6 +253,31 @@
 	.field {
 		display: grid;
 		gap: 6px;
+	}
+	.prices {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px 16px;
+	}
+	.prices .field {
+		flex: 1 1 180px;
+	}
+	.prices input {
+		box-sizing: border-box;
+		width: 100%;
+		min-height: 48px;
+		padding: 0 12px;
+		border: 1px solid var(--field-line, #8a8a86);
+		border-radius: 12px;
+		background: var(--bg);
+		color: var(--fg);
+		font: inherit;
+	}
+	.prices input[aria-invalid='true'] {
+		border-color: var(--danger, #b3261e);
+	}
+	.muted.error {
+		color: var(--danger, #b3261e);
 	}
 	.field label {
 		font-weight: 600;

@@ -2,7 +2,9 @@ import { fontMap } from './branding.ts';
 import { forPhotographer, type PhotographerData } from './data/index.ts';
 import type { Gallery } from './gallery-access.ts';
 import { createPhotoLinks, inAlbumOrder, type Viewer } from './photo-links.ts';
+import { saleOf } from './selling.ts';
 import { storage } from './storage/index.ts';
+import { sellerGateway } from './stripe.ts';
 import { clientPhotoView, galleryView, photoView } from './views.ts';
 
 // Photos with links, for the photographer's pages and API and for client galleries. Each
@@ -54,7 +56,8 @@ export async function clientGallery(gallery: Gallery, urlKey: string) {
 		folders: folders.filter((f) => f.photoCount > 0),
 		photoCount: photos.length,
 		cover: cover && { thumbUrl: cover.thumbUrl, previewUrl: cover.previewUrl },
-		fonts: fontMap(fonts)
+		fonts: fontMap(fonts),
+		sale: saleOf(gallery, sellerGateway !== null)
 	});
 }
 
@@ -103,4 +106,17 @@ export async function allClientPhotos(gallery: Gallery) {
 		cursor = page.nextCursor;
 	} while (cursor);
 	return { photos, linksExpireAt };
+}
+
+/** A client gallery's photo IDs in album order (pricing a basket, step 27). */
+export async function clientPhotoIds(gallery: Gallery) {
+	const data = forPhotographer(gallery.photographerId);
+	const [folders, photos] = await Promise.all([
+		data.folders.list(gallery.albumId),
+		data.photos.list(gallery.albumId)
+	]);
+	return inAlbumOrder(
+		photos,
+		folders.map((f) => f.id)
+	).map((p) => p.id);
 }

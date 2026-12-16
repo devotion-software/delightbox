@@ -27,6 +27,9 @@ export function albumView(a: AlbumRow & { photoCount?: number; totalBytes?: numb
 		design: a.design,
 		favouritesEnabled: a.favouritesEnabled,
 		downloadMode: a.downloadMode,
+		/** Paid downloads (step 27), in pence; null when not set. */
+		photoPricePence: a.photoPricePence,
+		albumPricePence: a.albumPricePence,
 		printOrdersEnabled: a.printOrdersEnabled,
 		accessMode: a.accessMode,
 		/** The album's watermark, or null (step 19). */
@@ -136,6 +139,8 @@ export function galleryView(
 		photoCount: number;
 		cover: { thumbUrl: string; previewUrl: string } | null;
 		fonts?: UploadedFonts;
+		/** Paid downloads (step 27): prices and whether buying is open; null when not paid. */
+		sale?: { photoPricePence: number; albumPricePence: number | null; open: boolean } | null;
 	}
 ) {
 	return {
@@ -164,7 +169,8 @@ export function galleryView(
 			favourites: g.favouritesEnabled,
 			downloads: g.downloadMode,
 			printOrders: g.printOrdersEnabled
-		}
+		},
+		sale: extra.sale ?? null
 	};
 }
 

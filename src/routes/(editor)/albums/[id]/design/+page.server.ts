@@ -5,6 +5,7 @@ import { forPhotographer, NotFoundError } from '#lib/server/data/index.ts';
 import { galleryPath } from '#lib/server/gallery-access.ts';
 import { sendDialogData } from '#lib/server/gallery-mail.ts';
 import { ownerPhotos } from '#lib/server/served-photos.ts';
+import { selling } from '#lib/server/stripe.ts';
 import { albumView, folderView, presetView } from '#lib/server/views.ts';
 import type { PageServerLoad } from './$types';
 
@@ -12,16 +13,18 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 	const data = forPhotographer(locals.photographerId!);
 	try {
 		const album = await data.albums.get(params.id);
-		const [me, folders, photos, presets, access, sending, fonts, watermarks] = await Promise.all([
-			data.photographer.get(),
-			data.folders.list(album.id),
-			ownerPhotos(data, album.id),
-			data.presets.list(),
-			accessView(data, album.id, url.origin),
-			sendDialogData(data, album.id),
-			data.fonts.list(),
-			data.watermarks.list()
-		]);
+		const [me, folders, photos, presets, access, sending, fonts, watermarks, sale] =
+			await Promise.all([
+				data.photographer.get(),
+				data.folders.list(album.id),
+				ownerPhotos(data, album.id),
+				data.presets.list(),
+				accessView(data, album.id, url.origin),
+				sendDialogData(data, album.id),
+				data.fonts.list(),
+				data.watermarks.list(),
+				selling.view(locals.photographerId!)
+			]);
 		return {
 			album: albumView(album),
 			folders: folders.map(folderView),
@@ -40,6 +43,12 @@ export const load: PageServerLoad = async ({ locals, params, url }) => {
 			watermarks: watermarks.map((w) => ({ id: w.id, name: w.name })),
 			access: access.access,
 			brandColour: me.brandColour,
+			// Paid downloads (step 27): what stops selling, if anything.
+			sellingBlock: sale.block,
+			defaultPrices: {
+				photoPricePence: sale.defaultPhotoPricePence,
+				albumPricePence: sale.defaultAlbumPricePence
+			},
 			sending,
 			galleryPath: galleryPath(me.slug, album.slug, album.urlKey)
 		};

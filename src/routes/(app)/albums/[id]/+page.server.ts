@@ -5,6 +5,7 @@ import { favouriteLists } from '#lib/server/favourite-lists.ts';
 import { galleryPath } from '#lib/server/gallery-access.ts';
 import { sendDialogData } from '#lib/server/gallery-mail.ts';
 import { ownerPhotos } from '#lib/server/served-photos.ts';
+import { selling } from '#lib/server/stripe.ts';
 import { deleteSoon } from '#lib/server/jobs/index.ts';
 import { storage } from '#lib/server/storage/index.ts';
 import { uploadService } from '#lib/server/uploads.ts';
@@ -50,7 +51,10 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			watermarking,
 			// Only once published: until then the address opens nothing.
 			galleryPath:
-				album.status === 'published' ? galleryPath(me.slug, album.slug, album.urlKey) : null
+				album.status === 'published' ? galleryPath(me.slug, album.slug, album.urlKey) : null,
+			// Paid downloads (step 27): what stops clients buying, if anything.
+			sellingBlock:
+				album.downloadMode === 'paid' ? (await selling.view(locals.photographerId!)).block : null
 		};
 	});
 };

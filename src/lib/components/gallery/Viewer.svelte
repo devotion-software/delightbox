@@ -1,5 +1,7 @@
 <script lang="ts">
+	import type { Basket } from '#lib/gallery/basket.svelte.ts';
 	import type { Favourites } from '#lib/gallery/favourites.svelte.ts';
+	import { formatPrice } from '#lib/prices.ts';
 	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
 	import HeartButton from './HeartButton.svelte';
 
@@ -12,13 +14,18 @@
 		onfavourite?: (photo: ClientPhoto) => void;
 		/** Where to download a photo's original, when the album allows it. */
 		downloadHref?: ((photo: ClientPhoto) => string) | null;
+		/** Paid downloads (step 27): the visitor's basket and the price of one photo. */
+		basket?: Basket | null;
+		photoPricePence?: number | null;
 	};
 	let {
 		photos,
 		onimageerror,
 		favourites = null,
 		onfavourite = () => {},
-		downloadHref = null
+		downloadHref = null,
+		basket = null,
+		photoPricePence = null
 	}: Props = $props();
 
 	let index = $state<number | null>(null);
@@ -67,6 +74,23 @@
 				<a class="download" href={downloadHref(current)} download={current.filename}>
 					Download<span class="visually-hidden"> {current.filename}</span>
 				</a>
+			{/if}
+			{#if basket && photoPricePence !== null}
+				{#if basket.wholeAlbum}
+					<span class="in-basket">In your basket with the whole album</span>
+				{:else}
+					<button
+						type="button"
+						class="buy"
+						aria-pressed={basket.has(current.id)}
+						onclick={() => basket.toggle(current.id)}
+					>
+						{basket.has(current.id)
+							? 'In basket'
+							: `Add to basket · ${formatPrice(photoPricePence)}`}
+						<span class="visually-hidden"> {current.filename}</span>
+					</button>
+				{/if}
 			{/if}
 			{#if favourites}
 				<HeartButton
@@ -127,6 +151,13 @@
 	}
 	.download {
 		text-decoration: none;
+	}
+	.buy[aria-pressed='true'] {
+		border-color: var(--g-fg);
+		font-weight: 600;
+	}
+	.in-basket {
+		color: var(--g-muted);
 	}
 	.visually-hidden {
 		position: absolute;

@@ -3,7 +3,10 @@
 	import { fontFaces, fontPreloads, type UploadedFonts } from '#lib/design/fonts.ts';
 	import type { BlockType, GalleryDesign } from '#lib/design/schema.ts';
 	import { formatBytes, plural } from '#lib/format.ts';
+	import type { Basket } from '#lib/gallery/basket.svelte.ts';
 	import type { Favourites } from '#lib/gallery/favourites.svelte.ts';
+	import { formatPrice } from '#lib/prices.ts';
+	import BasketDialog from './BasketDialog.svelte';
 	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
 	import DownloadDialog from './DownloadDialog.svelte';
 	import NameDialog from './NameDialog.svelte';
@@ -37,6 +40,10 @@
 		zipHref?: ((choice: { folderId?: string; favourites?: boolean }) => string) | null;
 		/** Where a visitor reports this gallery (step 24); none in the editor's preview. */
 		reportHref?: string | null;
+		/** Paid downloads (step 27): prices, and whether buying is open now. */
+		sale?: { photoPricePence: number; albumPricePence: number | null; open: boolean } | null;
+		/** The visitor's basket; null when the album is not for sale. */
+		basket?: Basket | null;
 	};
 	let {
 		design,
@@ -47,8 +54,17 @@
 		favourites = null,
 		downloadHref = null,
 		zipHref = null,
-		reportHref = null
+		reportHref = null,
+		sale = null,
+		basket = null
 	}: Props = $props();
+
+	let basketDialog = $state<{ open: () => void }>();
+	const buying = $derived(sale?.open && basket ? basket : null);
+	function wholeAlbum() {
+		buying?.setWholeAlbum(true);
+		basketDialog?.open();
+	}
 
 	// "Favourites (n)" shows only the visitor's picks; pressing it again shows every photo.
 	let onlyFavourites = $state(false);
@@ -251,7 +267,7 @@
 				</section>
 			{/each}
 		</div>
-	{:else if type === 'buttons' && (favourites || zips.length)}
+	{:else if type === 'buttons' && (favourites || zips.length || sale)}
 		<!-- Prints (Phase 5) join these when they ship. -->
 		<div class="buttons">
 			{#if zips.length === 1}
@@ -261,6 +277,18 @@
 				<button type="button" class="action" onclick={() => downloadDialog?.open()}>
 					Download
 				</button>
+			{/if}
+			{#if buying && sale}
+				<button type="button" class="action" onclick={() => basketDialog?.open()}>
+					Basket ({buying.count})
+				</button>
+				{#if sale.albumPricePence !== null && !buying.wholeAlbum}
+					<button type="button" class="action" onclick={wholeAlbum}>
+						Whole album · {formatPrice(sale.albumPricePence)}
+					</button>
+				{/if}
+			{:else if sale}
+				<p class="closed">Photos can't be bought right now.</p>
 			{/if}
 			{#if favourites}
 				<button
@@ -324,7 +352,20 @@
 	{favourites}
 	onfavourite={favourite}
 	{downloadHref}
+	basket={buying}
+	photoPricePence={sale?.photoPricePence ?? null}
 />
+
+{#if buying && sale}
+	<BasketDialog
+		bind:this={basketDialog}
+		style={vars}
+		basket={buying}
+		photos={allPhotos}
+		albumPricePence={sale.albumPricePence}
+		{favourites}
+	/>
+{/if}
 
 {#if zips.length > 1}
 	<DownloadDialog bind:this={downloadDialog} style={vars} options={zips} />
@@ -492,6 +533,11 @@
 		font: inherit;
 		text-decoration: none;
 		cursor: pointer;
+	}
+	.closed {
+		margin: 0;
+		align-self: center;
+		color: var(--g-muted);
 	}
 	.action[aria-pressed='true'] {
 		border-color: var(--g-fg);

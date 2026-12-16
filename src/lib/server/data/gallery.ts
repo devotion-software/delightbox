@@ -1,7 +1,7 @@
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Context } from './context.ts';
-import { album, photographer, uploadedFont, watermark } from './schema.ts';
+import { album, photographer, sellerAccount, uploadedFont, watermark } from './schema.ts';
 
 const urlKey = z.string().regex(/^[0-9a-z]{8}$/);
 
@@ -28,6 +28,14 @@ export async function findGalleryByKey(ctx: Context, key: string) {
 			favouritesEnabled: album.favouritesEnabled,
 			downloadMode: album.downloadMode,
 			printOrdersEnabled: album.printOrdersEnabled,
+			// Paid downloads (step 27): prices, and what decides whether buying is open now.
+			photoPricePence: album.photoPricePence,
+			albumPricePence: album.albumPricePence,
+			onlinePayment: photographer.onlinePayment,
+			hasPaymentInstructions: sql<boolean>`${photographer.paymentInstructions} is not null`.mapWith(
+				Boolean
+			),
+			sellerStatus: sellerAccount.status,
 			expiresAt: album.expiresAt,
 			// Clients see only copies made with this version (step 19). Null: no watermark.
 			watermarkVersion: watermark.version,
@@ -40,6 +48,7 @@ export async function findGalleryByKey(ctx: Context, key: string) {
 		})
 		.from(album)
 		.innerJoin(photographer, eq(photographer.id, album.photographerId))
+		.leftJoin(sellerAccount, eq(sellerAccount.photographerId, album.photographerId))
 		.leftJoin(
 			watermark,
 			and(eq(watermark.id, album.watermarkId), eq(watermark.photographerId, album.photographerId))

@@ -2,6 +2,7 @@
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
 	import GalleryView from '#lib/components/gallery/GalleryView.svelte';
+	import { Basket } from '#lib/gallery/basket.svelte.ts';
 	import { Favourites } from '#lib/gallery/favourites.svelte.ts';
 	import { GalleryPhotos } from '#lib/gallery/photos.svelte.ts';
 	import type { PageProps } from './$types';
@@ -40,6 +41,10 @@
 
 	// Anyone with the address may report the gallery, locked or not (step 24).
 	const reportHref = resolve('/report/[key]', { key: page.params.album!.slice(-8) });
+
+	// Paid downloads (step 27): the basket is kept in this browser, read once mounted.
+	const basket = gallery?.sale ? new Basket(gallery.key, gallery.sale) : null;
+	$effect(() => basket?.load());
 
 	$effect(() => store?.start());
 
@@ -178,6 +183,8 @@
 		{downloadHref}
 		{zipHref}
 		{reportHref}
+		sale={gallery.sale}
+		{basket}
 	/>
 {/if}
 

@@ -76,7 +76,10 @@ test('the design API checks every value and keeps albums apart', async ({ page, 
 	expect(await patch.json()).toMatchObject({
 		album: { favouritesEnabled: false, downloadMode: 'off', printOrdersEnabled: true }
 	});
-	expect((await a.api.patch(`/albums/${a.albumId}`, { downloadMode: 'paid' })).status()).toBe(400);
+	// Paid needs selling set up first (step 27).
+	const paid = await a.api.patch(`/albums/${a.albumId}`, { downloadMode: 'paid' });
+	expect(paid.status()).toBe(409);
+	expect(await paid.json()).toMatchObject({ error: 'cannot_sell' });
 });
 
 test('publishing needs a photo; unpublishing closes the gallery', async ({ page, request }) => {

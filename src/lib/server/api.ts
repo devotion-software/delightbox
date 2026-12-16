@@ -86,8 +86,10 @@ export const inputs = {
 		shootDate: z.string().nullable().optional(),
 		keepLocation: z.boolean().optional(),
 		favouritesEnabled: z.boolean().optional(),
-		// Paid downloads arrive with digital sales (Phase 4).
-		downloadMode: z.enum(['free', 'off']).optional(),
+		/** Paid needs a price per photo and nothing stopping the photographer selling (step 27). */
+		downloadMode: z.enum(['free', 'paid', 'off']).optional(),
+		photoPricePence: z.number().nullable().optional(),
+		albumPricePence: z.number().nullable().optional(),
 		printOrdersEnabled: z.boolean().optional(),
 		/** One of the photographer's watermarks, or null for none (step 19). */
 		watermarkId: z.string().nullable().optional(),

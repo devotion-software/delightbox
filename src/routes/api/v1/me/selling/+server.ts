@@ -14,7 +14,10 @@ export const GET: RequestHandler = api(async ({ locals }) =>
 
 const settings = z.strictObject({
 	onlinePayment: z.boolean().optional(),
-	paymentInstructions: z.string().optional()
+	paymentInstructions: z.string().optional(),
+	/** Prices a new paid album starts with, in pence (step 27); null for none. */
+	defaultPhotoPricePence: z.number().nullable().optional(),
+	defaultAlbumPricePence: z.number().nullable().optional()
 });
 
 export const PATCH: RequestHandler = api(async ({ locals, request }) => {

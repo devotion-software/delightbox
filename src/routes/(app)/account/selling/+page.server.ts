@@ -1,5 +1,6 @@
 import { fail, redirect } from '@sveltejs/kit';
 import { ConflictError, forPhotographer, InvalidInputError } from '#lib/server/data/index.ts';
+import { poundsToPence } from '#lib/prices.ts';
 import { text } from '#lib/server/form.ts';
 import { checkLimit } from '#lib/server/rate-limit.ts';
 import { selling } from '#lib/server/stripe.ts';
@@ -21,10 +22,16 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 export const actions: Actions = {
 	save: async ({ locals, request }) => {
 		const form = await request.formData();
+		const photo = poundsToPence(text(form, 'defaultPhotoPrice'));
+		const album = poundsToPence(text(form, 'defaultAlbumPrice'));
+		if (photo === undefined || album === undefined)
+			return fail(400, { form: 'save', error: 'Enter prices in pounds, such as 3 or 4.50' });
 		try {
 			await forPhotographer(locals.photographerId!).selling.update({
 				onlinePayment: text(form, 'onlinePayment') === 'on',
-				paymentInstructions: text(form, 'paymentInstructions')
+				paymentInstructions: text(form, 'paymentInstructions'),
+				defaultPhotoPricePence: photo,
+				defaultAlbumPricePence: album
 			});
 		} catch (e) {
 			if (e instanceof InvalidInputError)

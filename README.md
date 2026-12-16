@@ -95,7 +95,9 @@ gallery reports (`src/routes/report`, `content-reports.ts`) are step 24. Account
 (`e2e/phase3.e2e.ts`) are step 25. Selling (Phase 4) starts at step 26: photographers'
 own Stripe accounts through Stripe Accounts v2 (`seller-gateway.ts`, `seller-fake.ts`,
 `selling.ts`, `data/selling.ts`; `src/lib/selling.ts` decides whether a photographer can sell),
-the Account → Selling page and `/api/stripe/account-events`.
+the Account → Selling page and `/api/stripe/account-events`. Prices and the basket
+(`src/lib/prices.ts`, `src/lib/gallery/basket.svelte.ts`, `BasketDialog.svelte`, and
+`/api/v1/galleries/{key}/basket/quote`) are step 27.
 
 ## Arranging
 

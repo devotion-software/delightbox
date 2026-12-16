@@ -1,4 +1,9 @@
-import { sellingBlock } from '../selling.ts';
+import {
+	SELLING_BLOCK_MESSAGES,
+	sellingBlock,
+	type SellerStatus,
+	type SellingBlock
+} from '../selling.ts';
 import { ukToday } from '../expiry.ts';
 import { ConflictError } from './data/errors.ts';
 import type { createDataLayer } from './data/layer.ts';
@@ -11,6 +16,40 @@ type Data = Pick<
 	ReturnType<typeof createDataLayer>,
 	'forPhotographer' | 'sellerAccounts' | 'stripeRecords'
 >;
+
+/** Thrown when an album is made paid while something stops the photographer selling. */
+export class CannotSellError extends ConflictError {
+	constructor(readonly block: SellingBlock) {
+		super('cannot_sell', SELLING_BLOCK_MESSAGES[block]);
+	}
+}
+
+/** A paid gallery's prices for clients, and whether buying is open now (step 27). */
+export function saleOf(
+	g: {
+		downloadMode: 'free' | 'paid' | 'off';
+		photoPricePence: number | null;
+		albumPricePence: number | null;
+		onlinePayment: boolean;
+		hasPaymentInstructions: boolean;
+		sellerStatus: SellerStatus | null;
+	},
+	connectAvailable: boolean
+) {
+	if (g.downloadMode !== 'paid' || g.photoPricePence === null) return null;
+	const block = sellingBlock({
+		onlinePayment: g.onlinePayment,
+		paymentInstructions: g.hasPaymentInstructions ? 'set' : '',
+		accountStatus: g.sellerStatus,
+		connectAvailable
+	});
+	return {
+		photoPricePence: g.photoPricePence,
+		albumPricePence: g.albumPricePence,
+		/** False while something stops the photographer selling: prices show, buying does not. */
+		open: block === null
+	};
+}
 
 /** Thrown when online payment through Stripe is not switched on (CONNECT_ENABLED). */
 export class ConnectOffError extends ConflictError {
@@ -111,6 +150,12 @@ export function createSelling(deps: {
 		 */
 		disconnect: (photographerId: string) =>
 			data.forPhotographer(photographerId).selling.forgetAccount(),
+
+		/** Throws CannotSellError when something stops the photographer selling. */
+		async assertCanSell(photographerId: string) {
+			const { block } = await this.view(photographerId);
+			if (block) throw new CannotSellError(block);
+		},
 
 		/** A verified account event: reads the account again and keeps its status. */
 		async handleAccountEvent(event: AccountEvent) {

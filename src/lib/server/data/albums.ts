@@ -18,7 +18,8 @@ import {
 	dbErrno,
 	parseInput
 } from './errors.ts';
-import { album, designPreset, photo } from './schema.ts';
+import { MAX_PRICE_PENCE, MIN_PRICE_PENCE, pricesProblem } from '../../prices.ts';
+import { album, designPreset, photo, photographer } from './schema.ts';
 import { requireWatermark } from './watermarks.ts';
 
 const title = z.string().trim().min(1).max(200);
@@ -37,6 +38,9 @@ const updateInput = z.strictObject({
 	shootDate: shootDate.optional(),
 	favouritesEnabled: z.boolean().optional(),
 	downloadMode: z.enum(['free', 'paid', 'off']).optional(),
+	/** Paid downloads (step 27): each photo, and optionally the whole album; null for none. */
+	photoPricePence: z.number().int().min(MIN_PRICE_PENCE).max(MAX_PRICE_PENCE).nullable().optional(),
+	albumPricePence: z.number().int().min(MIN_PRICE_PENCE).max(MAX_PRICE_PENCE).nullable().optional(),
 	printOrdersEnabled: z.boolean().optional(),
 	keepLocation: z.boolean().optional(),
 	/** One of this photographer's watermarks, or null for none (step 19). */
@@ -69,6 +73,51 @@ export async function requireAlbum(exec: Executor, photographerId: string, album
 
 export function albumFunctions(ctx: Context, photographerId: string) {
 	const { db } = ctx;
+
+	/**
+	 * The prices an update leaves the album with (step 27). Becoming paid without prices takes
+	 * the photographer's default prices. A paid album needs a price per photo, and the whole
+	 * album must cost more than one photo.
+	 */
+	async function pricesFor(
+		current: typeof album.$inferSelect,
+		values: {
+			downloadMode?: 'free' | 'paid' | 'off';
+			photoPricePence?: number | null;
+			albumPricePence?: number | null;
+		}
+	) {
+		let photoPricePence =
+			values.photoPricePence === undefined ? current.photoPricePence : values.photoPricePence;
+		let albumPricePence =
+			values.albumPricePence === undefined ? current.albumPricePence : values.albumPricePence;
+		const mode = values.downloadMode ?? current.downloadMode;
+		const filled: { photoPricePence?: number | null; albumPricePence?: number | null } = {};
+		// Becoming paid: each price not set (and not cleared in this change) takes the default.
+		const wantsPhoto = photoPricePence === null;
+		const wantsAlbum = albumPricePence === null && values.albumPricePence === undefined;
+		if (mode === 'paid' && current.downloadMode !== 'paid' && (wantsPhoto || wantsAlbum)) {
+			const [me] = await db
+				.select({
+					photo: photographer.defaultPhotoPricePence,
+					album: photographer.defaultAlbumPricePence
+				})
+				.from(photographer)
+				.where(eq(photographer.id, photographerId));
+			if (wantsPhoto) photoPricePence = filled.photoPricePence = me?.photo ?? null;
+			if (wantsAlbum) albumPricePence = filled.albumPricePence = me?.album ?? null;
+		}
+		if (mode === 'paid' && photoPricePence === null)
+			throw new InvalidInputError('Set a price per photo', [
+				{ path: ['photoPricePence'], message: 'Set a price per photo' }
+			]);
+		const problem = pricesProblem({ photoPricePence, albumPricePence });
+		if (problem)
+			throw new InvalidInputError(problem.message, [
+				{ path: [problem.field], message: problem.message }
+			]);
+		return filled;
+	}
 
 	return {
 		/** Live albums, newest first, with photo count and total original size. */
@@ -161,8 +210,10 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 				if (expiresAt?.getTime() !== current.expiresAt?.getTime())
 					expiry = { expiresAt, expiryWarnedAt: null };
 			}
+			const prices = await pricesFor(current, values);
 			const changes = {
 				...values,
+				...prices,
 				...expiry,
 				...(values.title ? { slug: albumSlug(values.title) } : {})
 			};

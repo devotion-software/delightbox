@@ -30,6 +30,7 @@ test('create, read, rename, fold, delete and restore an album', async ({ request
 	expect(Object.keys(album).sort()).toEqual(
 		[
 			'accessMode',
+			'albumPricePence',
 			'coverFocalX',
 			'coverFocalY',
 			'coverPhotoId',
@@ -43,6 +44,7 @@ test('create, read, rename, fold, delete and restore an album', async ({ request
 			'id',
 			'keepLocation',
 			'photoCount',
+			'photoPricePence',
 			'printOrdersEnabled',
 			'publishedAt',
 			'shootDate',

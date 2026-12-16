@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import Button from '#lib/components/admin/Button.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
+	import { penceToPounds } from '#lib/prices.ts';
 	import { SELLING_BLOCK_MESSAGES } from '#lib/selling.ts';
 	import type { PageProps } from './$types';
 
@@ -71,6 +72,30 @@
 				>{s.paymentInstructions}</textarea
 			>
 		</label>
+		<fieldset class="prices">
+			<legend>Download prices for new paid albums</legend>
+			<p class="muted">Each album can change them. From 30p.</p>
+			<div class="row">
+				<label class="field">
+					<span>Per photo (£)</span>
+					<input
+						name="defaultPhotoPrice"
+						inputmode="decimal"
+						autocomplete="off"
+						value={penceToPounds(s.defaultPhotoPricePence)}
+					/>
+				</label>
+				<label class="field">
+					<span>Whole album (£, optional)</span>
+					<input
+						name="defaultAlbumPrice"
+						inputmode="decimal"
+						autocomplete="off"
+						value={penceToPounds(s.defaultAlbumPricePence)}
+					/>
+				</label>
+			</div>
+		</fieldset>
 		<Button type="submit" variant="primary">Save</Button>
 	</form>
 
@@ -195,6 +220,32 @@
 		display: grid;
 		gap: 4px;
 		width: 100%;
+	}
+	.prices legend {
+		padding: 0;
+		font-weight: 600;
+	}
+	.prices p {
+		margin: 0;
+	}
+	.row {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px 16px;
+	}
+	.row .field {
+		flex: 1 1 200px;
+		width: auto;
+	}
+	input:not([type]) {
+		box-sizing: border-box;
+		min-height: 48px;
+		padding: 0 12px;
+		border: 1px solid var(--line);
+		border-radius: 12px;
+		background: var(--bg);
+		color: var(--fg);
+		font: inherit;
 	}
 	textarea {
 		padding: 12px;

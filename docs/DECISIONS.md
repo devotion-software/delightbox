@@ -936,3 +936,38 @@ existing platforms; new platforms should start on v2).
   signatures and the status mapping are tested against the real SDK (no network). Browser
   tests run with Connect off. Nothing was run against Stripe's test mode yet: that needs the
   owner's keys and the platform set up (docs/DEPLOY.md).
+
+## Prices and the basket (step 27)
+
+Owner, step 27 plan (recommendations accepted): prices per album with defaults on Account →
+Selling; 30p to £10,000; Paid needs selling ready; prices show but buying closes if selling
+stops; the basket lives in the client's browser; the server prices it; a favourites shortcut
+and a "whole album costs less" hint.
+
+- **Prices** are whole pence on the album (`photo_price_pence`, `album_price_pence`) and, as
+  defaults, on the photographer. From 30p (Stripe's lowest card payment in pounds) to £10,000;
+  a whole-album price must be more than one photo's. The rules live in `src/lib/prices.ts`,
+  shared by the server, the editor and the gallery.
+- **Turning Paid on** needs a price per photo and nothing stopping the photographer selling
+  (`sellingBlock`, step 26); the API answers 409 `cannot_sell` with the reason. Each price not
+  given takes the default from Account → Selling; a price cleared on purpose stays cleared. An
+  album already paid stays paid if selling stops later, so its other settings still save.
+  Turning Paid off keeps the prices for next time.
+- **Clients** of a paid album see no Download buttons (single downloads and zips stay refused
+  until bought, step 28). The viewer has "Add to basket · £3.00"; the gallery's buttons have
+  "Basket (n)" and "Whole album · £20.00". When selling is stopped, the gallery says "Photos
+  can't be bought right now" and offers no basket.
+- **The basket** is kept in the browser (`localStorage`, one per gallery, `basket_{key}`):
+  clients have no account. It holds single photos or the whole album; choosing the whole album
+  keeps the single photos underneath, so going back restores them. It shows prices from the
+  page at once; opening it asks the server (`POST /galleries/{key}/basket/quote`), which drops
+  photos no longer in the album. Checkout (step 28) prices it again on the server, so a price
+  changed meanwhile is the one charged and shown before paying.
+- **Hints:** "Add your favourites (n)" adds the client's favourites; when single photos cost
+  as much as the whole album or more, the basket offers the whole album.
+- **The quote** needs the same access as the gallery (PIN, password or invite), counts towards
+  the gallery's request limit, and never shows the payment instructions (only whether some are
+  set, to decide whether buying is open).
+- **Database** (added in this release; nothing removed): `album.photo_price_pence`,
+  `album.album_price_pence`, `photographer.default_photo_price_pence`,
+  `photographer.default_album_price_pence`.

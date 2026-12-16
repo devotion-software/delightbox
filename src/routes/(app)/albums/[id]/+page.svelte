@@ -15,6 +15,8 @@
 	import PhotoGrid from '#lib/components/admin/PhotoGrid.svelte';
 	import Uploader from '#lib/components/admin/Uploader.svelte';
 	import { albumMeta, plural } from '#lib/format.ts';
+	import { formatPrice } from '#lib/prices.ts';
+	import { SELLING_BLOCK_MESSAGES } from '#lib/selling.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -288,6 +290,28 @@
 				<noscript><Button type="submit">Save</Button></noscript>
 			</form>
 		</section>
+
+		{#if data.album.downloadMode === 'paid'}
+			<section aria-labelledby="sales-heading" class="panel">
+				<h2 id="sales-heading">Paid downloads</h2>
+				{#if data.album.photoPricePence !== null}
+					<p>
+						{formatPrice(data.album.photoPricePence)} a photo{data.album.albumPricePence !== null
+							? `, or ${formatPrice(data.album.albumPricePence)} for the whole album`
+							: ''}.
+					</p>
+				{/if}
+				{#if data.sellingBlock}
+					<Notice kind="info">
+						<p>
+							Clients can't buy right now. {SELLING_BLOCK_MESSAGES[data.sellingBlock]}
+							<a href={resolve('/(app)/account/selling')}>Selling settings</a>
+						</p>
+					</Notice>
+				{/if}
+				<p class="muted">Change prices under "What can clients do?" when you edit the design.</p>
+			</section>
+		{/if}
 
 		<section aria-labelledby="watermark-heading" class="panel">
 			<h2 id="watermark-heading">Watermark</h2>

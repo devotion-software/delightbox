@@ -207,6 +207,8 @@
 					publishedPath={published ? data.galleryPath : null}
 					sending={data.sending}
 					watermarks={data.watermarks}
+					sellingBlock={data.sellingBlock}
+					defaultPrices={data.defaultPrices}
 					onsaved={changed}
 				/>
 			{/if}

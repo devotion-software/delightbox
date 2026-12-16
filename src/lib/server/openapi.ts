@@ -69,6 +69,18 @@ const SCHEMAS = {
 			accessMode: ref('AccessMode'),
 			favouritesEnabled: { type: 'boolean' },
 			downloadMode: { type: 'string', enum: ['free', 'paid', 'off'] },
+			photoPricePence: {
+				type: ['integer', 'null'],
+				minimum: 30,
+				maximum: 1000000,
+				description: 'Paid downloads: each photo, in pence'
+			},
+			albumPricePence: {
+				type: ['integer', 'null'],
+				minimum: 30,
+				maximum: 1000000,
+				description: 'Paid downloads: the whole album, in pence (optional)'
+			},
 			printOrdersEnabled: { type: 'boolean' },
 			watermarkId: {
 				type: ['string', 'null'],
@@ -327,6 +339,16 @@ const SCHEMAS = {
 					downloads: { enum: ['free', 'paid', 'off'] },
 					printOrders: { type: 'boolean' }
 				}
+			},
+			sale: {
+				type: ['object', 'null'],
+				description:
+					'Paid downloads (step 27), or null. When open is false prices show but nothing can be bought.',
+				properties: {
+					photoPricePence: { type: 'integer' },
+					albumPricePence: { type: ['integer', 'null'] },
+					open: { type: 'boolean' }
+				}
 			}
 		}
 	},
@@ -336,6 +358,8 @@ const SCHEMAS = {
 		properties: {
 			onlinePayment: { type: 'boolean' },
 			paymentInstructions: { type: 'string' },
+			defaultPhotoPricePence: { type: ['integer', 'null'] },
+			defaultAlbumPricePence: { type: ['integer', 'null'] },
 			account: {
 				type: ['object', 'null'],
 				properties: {
@@ -498,7 +522,9 @@ const ALBUM_PATHS = {
 			description:
 				'Changing the title changes the slug in the gallery address; old links keep working. ' +
 				'Client actions are saved now; clients see them as each feature ships. Paid downloads ' +
-				'arrive with digital sales.',
+				'need a price per photo (30p to £10,000; a whole-album price must be higher) and, when ' +
+				'turned on, nothing stopping you selling (409 cannot_sell, see /me/selling). Turned on ' +
+				'without prices, the album takes your default prices.',
 			requestBody: body({
 				type: 'object',
 				properties: {
@@ -506,7 +532,9 @@ const ALBUM_PATHS = {
 					shootDate: { type: ['string', 'null'], format: 'date' },
 					keepLocation: { type: 'boolean' },
 					favouritesEnabled: { type: 'boolean' },
-					downloadMode: { type: 'string', enum: ['free', 'off'] },
+					downloadMode: { type: 'string', enum: ['free', 'paid', 'off'] },
+					photoPricePence: { type: ['integer', 'null'], minimum: 30, maximum: 1000000 },
+					albumPricePence: { type: ['integer', 'null'], minimum: 30, maximum: 1000000 },
 					printOrdersEnabled: { type: 'boolean' },
 					watermarkId: {
 						type: ['string', 'null'],
@@ -524,7 +552,10 @@ const ALBUM_PATHS = {
 			responses: {
 				200: okWith('Updated', { type: 'object', properties: { album: ref('Album') } }),
 				400: invalid,
-				404: notFound
+				404: notFound,
+				409: error(
+					'cannot_sell (with message): turning paid downloads on while selling is not ready'
+				)
 			}
 		},
 		delete: {
@@ -1385,7 +1416,9 @@ const BILLING_PATHS = {
 				additionalProperties: false,
 				properties: {
 					onlinePayment: { type: 'boolean' },
-					paymentInstructions: { type: 'string', maxLength: 2000 }
+					paymentInstructions: { type: 'string', maxLength: 2000 },
+					defaultPhotoPricePence: { type: ['integer', 'null'], minimum: 30, maximum: 1000000 },
+					defaultAlbumPricePence: { type: ['integer', 'null'], minimum: 30, maximum: 1000000 }
 				}
 			}),
 			responses: {
@@ -1857,6 +1890,51 @@ const favouriteErrors = {
 
 /** Favourites (step 16): the client's side. No account; a cookie or an invited email. */
 const CLIENT_FAVOURITE_PATHS = {
+	'/api/v1/galleries/{key}/basket/quote': {
+		parameters: [keyParam],
+		post: {
+			tags: ['Client galleries'],
+			summary: "Price a client's basket with the album's current prices",
+			description:
+				"The basket lives in the client's browser. Photos no longer in the album are left out and listed in missing; a whole album with no album price is left out (albumUnavailable). albumCheaper says the whole album would cost no more. open is false while the photographer cannot sell.",
+			security: [],
+			requestBody: body({
+				type: 'object',
+				additionalProperties: false,
+				properties: {
+					photoIds: { type: 'array', items: { type: 'string' }, maxItems: 10000 },
+					wholeAlbum: { type: 'boolean' }
+				}
+			}),
+			responses: {
+				200: okWith('Quote', {
+					type: 'object',
+					properties: {
+						lines: {
+							type: 'array',
+							items: {
+								type: 'object',
+								properties: {
+									kind: { enum: ['album', 'photo'] },
+									photoId: { type: 'string' },
+									pence: { type: 'integer' }
+								}
+							}
+						},
+						totalPence: { type: 'integer' },
+						missing: { type: 'array', items: { type: 'string' } },
+						albumUnavailable: { type: 'boolean' },
+						albumCheaper: { type: 'boolean' },
+						open: { type: 'boolean' }
+					}
+				}),
+				400: invalid,
+				401: error('locked: the gallery needs unlocking first'),
+				404: notFound,
+				409: error('not_for_sale: downloads are not paid on this album')
+			}
+		}
+	},
 	'/api/v1/galleries/{key}/favourites': {
 		parameters: [keyParam],
 		get: {

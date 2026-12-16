@@ -2,7 +2,8 @@ import type { SellerStatus } from '../../selling.ts';
 import { and, eq, isNull, lte, or } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Context } from './context.ts';
-import { NotFoundError, parseInput } from './errors.ts';
+import { InvalidInputError, NotFoundError, parseInput } from './errors.ts';
+import { MAX_PRICE_PENCE, MIN_PRICE_PENCE, pricesProblem } from '../../prices.ts';
 import { photographer, sellerAccount } from './schema.ts';
 
 // Selling (step 26): the photographer's payment settings and their own Stripe account. Client
@@ -12,6 +13,7 @@ export type { SellerStatus };
 export type SellerAccountState = { status: SellerStatus; detailsDue: boolean };
 
 const INSTRUCTIONS_MAX = 2000;
+const price = z.number().int().min(MIN_PRICE_PENCE).max(MAX_PRICE_PENCE).nullable().optional();
 
 /** Read and changed by one photographer (forPhotographer(id).selling). */
 export function sellingFunctions(ctx: Context, photographerId: string) {
@@ -25,7 +27,9 @@ export function sellingFunctions(ctx: Context, photographerId: string) {
 				db
 					.select({
 						onlinePayment: photographer.onlinePayment,
-						paymentInstructions: photographer.paymentInstructions
+						paymentInstructions: photographer.paymentInstructions,
+						defaultPhotoPricePence: photographer.defaultPhotoPricePence,
+						defaultAlbumPricePence: photographer.defaultAlbumPricePence
 					})
 					.from(photographer)
 					.where(eq(photographer.id, photographerId)),
@@ -35,6 +39,9 @@ export function sellingFunctions(ctx: Context, photographerId: string) {
 			return {
 				onlinePayment: me.onlinePayment,
 				paymentInstructions: me.paymentInstructions ?? '',
+				/** Prices a new paid album starts with (step 27). */
+				defaultPhotoPricePence: me.defaultPhotoPricePence,
+				defaultAlbumPricePence: me.defaultAlbumPricePence,
 				account: account
 					? {
 							stripeAccountId: account.stripeAccountId,
@@ -47,7 +54,12 @@ export function sellingFunctions(ctx: Context, photographerId: string) {
 		},
 
 		/** Online payment on or off, and the plain-text instructions shown when it is off. */
-		async update(input: { onlinePayment?: boolean; paymentInstructions?: string }) {
+		async update(input: {
+			onlinePayment?: boolean;
+			paymentInstructions?: string;
+			defaultPhotoPricePence?: number | null;
+			defaultAlbumPricePence?: number | null;
+		}) {
 			const values = parseInput(
 				z.strictObject({
 					onlinePayment: z.boolean().optional(),
@@ -55,11 +67,46 @@ export function sellingFunctions(ctx: Context, photographerId: string) {
 						.string()
 						.trim()
 						.max(INSTRUCTIONS_MAX, `Keep the instructions under ${INSTRUCTIONS_MAX} characters`)
-						.optional()
+						.optional(),
+					defaultPhotoPricePence: price,
+					defaultAlbumPricePence: price
 				}),
 				input
 			);
+			if (
+				values.defaultPhotoPricePence !== undefined ||
+				values.defaultAlbumPricePence !== undefined
+			) {
+				const now = await this.settings();
+				const problem = pricesProblem({
+					photoPricePence:
+						values.defaultPhotoPricePence === undefined
+							? now.defaultPhotoPricePence
+							: values.defaultPhotoPricePence,
+					albumPricePence:
+						values.defaultAlbumPricePence === undefined
+							? now.defaultAlbumPricePence
+							: values.defaultAlbumPricePence
+				});
+				if (problem)
+					throw new InvalidInputError(problem.message, [
+						{
+							path: [
+								problem.field === 'photoPricePence'
+									? 'defaultPhotoPricePence'
+									: 'defaultAlbumPricePence'
+							],
+							message: problem.message
+						}
+					]);
+			}
 			const set = {
+				...(values.defaultPhotoPricePence === undefined
+					? {}
+					: { defaultPhotoPricePence: values.defaultPhotoPricePence }),
+				...(values.defaultAlbumPricePence === undefined
+					? {}
+					: { defaultAlbumPricePence: values.defaultAlbumPricePence }),
 				...(values.onlinePayment === undefined ? {} : { onlinePayment: values.onlinePayment }),
 				...(values.paymentInstructions === undefined
 					? {}

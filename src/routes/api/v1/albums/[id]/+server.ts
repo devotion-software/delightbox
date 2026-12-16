@@ -1,4 +1,5 @@
 import { api, dataFor, inputs, jsonBody, noContent, ok } from '#lib/server/api.ts';
+import { selling } from '#lib/server/stripe.ts';
 import { albumView, folderView } from '#lib/server/views.ts';
 import { watermarkProgress } from '#lib/server/watermarks.ts';
 import type { RequestHandler } from './$types';
@@ -15,7 +16,14 @@ export const GET: RequestHandler = api(async (event) => {
 
 export const PATCH: RequestHandler = api(async (event) => {
 	const input = await jsonBody(event.request, inputs.updateAlbum);
-	const updated = await dataFor(event).albums.update(event.params.id, input);
+	const data = dataFor(event);
+	// Turning paid downloads on needs selling to be ready (step 27). An album already paid
+	// keeps saving its other settings if selling stops later.
+	if (input.downloadMode === 'paid') {
+		const current = await data.albums.get(event.params.id);
+		if (current.downloadMode !== 'paid') await selling.assertCanSell(event.locals.photographerId!);
+	}
+	const updated = await data.albums.update(event.params.id, input);
 	return ok({ album: albumView(updated) });
 });
 
