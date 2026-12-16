@@ -1,16 +1,17 @@
 import { error, redirect } from '@sveltejs/kit';
 import { forPhotographer, NotFoundError } from '#lib/server/data/index.ts';
 import { attempt, optionalDate, text } from '#lib/server/form.ts';
+import { billingView } from '#lib/server/billing.ts';
 import { coverThumbs } from '#lib/server/served-photos.ts';
 import { albumView, deletedAlbumView } from '#lib/server/views.ts';
 import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const data = forPhotographer(locals.photographerId!);
-	const [albums, deleted, storedBytes, presets] = await Promise.all([
+	const [albums, deleted, billing, presets] = await Promise.all([
 		data.albums.list(),
 		data.albums.listDeleted(),
-		data.albums.storedBytes(),
+		billingView(data, { history: false }),
 		data.presets.list()
 	]);
 	const covers = await coverThumbs(
@@ -24,7 +25,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		})),
 		deleted: deleted.map(deletedAlbumView),
 		presets: presets.map((p) => ({ id: p.id, name: p.name })),
-		storedBytes
+		storedBytes: billing.current.storedBytes,
+		estimatePence: billing.current.estimatePence
 	};
 };
 

@@ -698,3 +698,22 @@ export const storageDeletion = mysqlTable(
 		index('storage_deletion_claim').on(t.claimToken)
 	]
 );
+
+/**
+ * Each photographer's stored original bytes, once a UK day (step 21). A month's bill is the
+ * average over its days (src/lib/billing.ts). Days before the account existed have no row and
+ * count as zero.
+ */
+export const usageSnapshot = mysqlTable(
+	'usage_snapshot',
+	{
+		photographerId: ref('photographer_id')
+			.notNull()
+			.references(() => photographer.id, { onDelete: 'cascade' }),
+		/** The UK date the sample is for. */
+		day: date('day', { mode: 'string' }).notNull(),
+		bytes: bigint('bytes', { mode: 'number', unsigned: true }).notNull(),
+		takenAt: utc('taken_at').notNull()
+	},
+	(t) => [primaryKey({ name: 'usage_snapshot_pk', columns: [t.photographerId, t.day] })]
+);

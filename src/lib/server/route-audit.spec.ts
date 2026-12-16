@@ -17,6 +17,7 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	// Photographer pages
 	'(app)/+layout.server.ts': { kind: 'photographer' },
 	'(app)/account/branding/+page.server.ts': { kind: 'photographer' },
+	'(app)/account/billing/+page.server.ts': { kind: 'photographer' },
 	'(app)/account/security/+page.server.ts': { kind: 'photographer' },
 	'(app)/albums/[id]/+page.server.ts': { kind: 'photographer' },
 	'(app)/dashboard/+page.server.ts': { kind: 'photographer' },
@@ -56,6 +57,8 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	'api/v1/fonts/[id]/+server.ts': { kind: 'photographer' },
 	'api/v1/fonts/[id]/usage/+server.ts': { kind: 'photographer' },
 	'api/v1/watermarks/+server.ts': { kind: 'photographer' },
+	'api/v1/me/billing/+server.ts': { kind: 'photographer' },
+	'api/v1/me/billing/preview/+server.ts': { kind: 'photographer' },
 	'api/v1/watermarks/[id]/+server.ts': { kind: 'photographer' },
 	'api/v1/watermarks/sample/+server.ts': { kind: 'photographer' },
 	'api/v1/me/+server.ts': { kind: 'photographer' },

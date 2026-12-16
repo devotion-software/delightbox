@@ -706,3 +706,29 @@ gallery get the same 404 as any missing gallery.
     the photographer's own fonts are read for their own watermarks, files are at most
     500 KB and checked on upload, and a font that fails to read fails that copy, which is
     retried; it can't affect other accounts.
+
+## Storage billing (step 21)
+
+Owner, Phase 3 plan: we work out each bill ourselves and send Stripe one invoice a month (step
+22); no card is needed until usage passes 1 GB; no VAT until the accountant answers ("VAT not
+charged"); days before an account existed count as zero. Also accepted, for later steps: a
+failed payment blocks uploads and shows a banner while Stripe retries, and after 30 days unpaid
+the admin decides (galleries are never changed automatically); a "Report this gallery" link
+emails the admin; invite codes stay for the beta, and sign-up opens after the "Before the beta"
+review.
+
+- **Arithmetic** (`src/lib/billing.ts`, shared with the browser): the average stored over the UK
+  calendar month, less 1 GB (10^9 bytes), at 5p a GB, fractions charged, rounded to the nearest
+  penny with halves up, and at least £1 once the average is over 1 GB. Sums are BigInt
+  byte-days, so 50 TB accounts stay exact. The SPEC table is a unit test.
+- **Samples:** `usage_snapshot` holds one row per photographer per UK day: finished originals,
+  albums in Recently deleted included (their files are kept until the purge). The
+  `sample-usage` task runs hourly and inserts only days not yet sampled, so the first run after
+  midnight sets the day and a missed run is made up an hour later. A day with no row takes the
+  day before's value; there is no catch-up for days the server was down all day.
+- **This month:** today counts what is stored now until it is sampled. The estimate assumes
+  today's storage stays to the end of the month.
+- **Cost preview:** `GET /api/v1/me/billing/preview?bytes=` returns what the upload adds to a
+  full month (`monthlyPence`) and to this month's estimate (`thisMonthPence`). The uploader
+  shows the monthly figure once photos are chosen; it never blocks (the spending cap is step 23).
+- The dashboard shows this month's estimate (linking to Billing) beside Stored, as in the mockup.

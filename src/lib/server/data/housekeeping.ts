@@ -15,7 +15,7 @@ import {
 } from 'drizzle-orm';
 import { newId } from '../ids.ts';
 import { restoreCutoff, type Context, type Executor } from './context.ts';
-import { EXPIRY_GRACE_DAYS, EXPIRY_WARNING_DAYS } from '../../expiry.ts';
+import { EXPIRY_GRACE_DAYS, EXPIRY_WARNING_DAYS, ukToday } from '../../expiry.ts';
 import {
 	album,
 	photo,
@@ -23,6 +23,7 @@ import {
 	photoUpload,
 	scheduledTask,
 	storageDeletion,
+	usageSnapshot,
 	user,
 	watermark
 } from './schema.ts';
@@ -138,6 +139,23 @@ export function housekeepingFunctions(ctx: Context) {
 				)
 				.orderBy(asc(album.id))
 				.limit(limit);
+		},
+
+		/**
+		 * Records each photographer's stored original bytes for a UK day, once (step 21). Run
+		 * hourly: a day already sampled is left alone, so a missed run is made up next hour.
+		 */
+		async sampleUsage(day: string = ukToday(ctx.now())) {
+			const [result] = await db.execute(sql`
+				insert ignore into ${usageSnapshot} (photographer_id, day, bytes, taken_at)
+				select p.id, ${day}, coalesce(sum(ph.original_bytes), 0), ${ctx.now()}
+				from ${photographer} p
+				left join ${photo} ph on ph.photographer_id = p.id and ph.upload_status = 'ready'
+				where not exists (
+					select 1 from ${usageSnapshot} u where u.photographer_id = p.id and u.day = ${day}
+				)
+				group by p.id`);
+			return (result as unknown as { affectedRows: number }).affectedRows;
 		},
 
 		/** Expiry warnings to the photographer, 14 days ahead (step 20). Sent once per date. */

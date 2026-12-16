@@ -64,6 +64,13 @@ const scheduler = createScheduler({
 			run: (timeLeft) => tasks.warnOfExpiry(timeLeft)
 		},
 		{
+			// Hourly, so each UK day is sampled soon after midnight, and a missed run is made up.
+			name: 'sample-usage',
+			schedule: { everyMinutes: 60 },
+			maxMinutes: 10,
+			run: () => tasks.sampleUsage()
+		},
+		{
 			name: 'back-up-originals',
 			schedule: { dailyAtUtcHour: 2 },
 			maxMinutes: 120,

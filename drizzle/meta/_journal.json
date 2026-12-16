@@ -85,6 +85,13 @@
       "when": 1797379217520,
       "tag": "0011_album_expiry",
       "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1797380299267,
+      "tag": "0012_usage_snapshots",
+      "breakpoints": true
     }
   ]
 }

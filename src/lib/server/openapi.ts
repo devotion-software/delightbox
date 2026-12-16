@@ -1176,6 +1176,86 @@ const WATERMARK_PATHS = {
 	}
 };
 
+/** Storage billing (step 21). Money is integer pence; sizes are bytes (1 GB = 10^9). */
+const BILLING_PATHS = {
+	'/api/v1/me/billing': {
+		get: {
+			tags: ['Account'],
+			summary: "Storage this month, the month's estimated bill, and up to 12 past months",
+			responses: {
+				200: okWith('Billing', {
+					type: 'object',
+					properties: {
+						prices: {
+							type: 'object',
+							properties: {
+								freeBytes: { type: 'integer' },
+								pencePerGb: { type: 'integer' },
+								minimumPence: { type: 'integer' }
+							}
+						},
+						current: {
+							type: 'object',
+							properties: {
+								month: { type: 'string', description: 'YYYY-MM (UK)' },
+								days: { type: 'integer' },
+								daysSoFar: { type: 'integer' },
+								storedBytes: { type: 'integer' },
+								averageBytes: { type: 'integer', description: 'Over the days so far' },
+								estimatePence: {
+									type: 'integer',
+									description: "The month's bill if storage stays as it is"
+								},
+								daily: {
+									type: 'array',
+									items: { type: 'integer' },
+									description: 'Stored bytes each day so far'
+								}
+							}
+						},
+						months: {
+							type: 'array',
+							items: {
+								type: 'object',
+								properties: {
+									month: { type: 'string' },
+									averageBytes: { type: 'integer' },
+									pence: { type: 'integer' }
+								}
+							}
+						}
+					}
+				})
+			}
+		}
+	},
+	'/api/v1/me/billing/preview': {
+		get: {
+			tags: ['Account'],
+			summary: 'What storing more adds to the bill: show it before an upload',
+			parameters: [
+				{ name: 'bytes', in: 'query', required: true, schema: { type: 'integer', minimum: 0 } }
+			],
+			responses: {
+				200: okWith('Cost', {
+					type: 'object',
+					properties: {
+						monthlyPence: {
+							type: 'integer',
+							description: "Added to a full month's bill at the new level"
+						},
+						thisMonthPence: {
+							type: 'integer',
+							description: "Added to this month's estimate (the rest of the month only)"
+						}
+					}
+				}),
+				400: invalid
+			}
+		}
+	}
+};
+
 const BRANDING_PATHS = {
 	'/api/v1/me/branding': {
 		get: {
@@ -1768,6 +1848,7 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			...BRANDING_PATHS,
 			...FONT_PATHS,
 			...WATERMARK_PATHS,
+			...BILLING_PATHS,
 			...UPLOAD_PATHS,
 			...GALLERY_PATHS,
 			...UNLOCK_PATHS,

@@ -260,6 +260,12 @@ export function createTasks({
 		return `warned of ${sent} expiring albums`;
 	}
 
+	/** Samples every photographer's stored bytes for today (UK), for billing (step 21). */
+	async function sampleUsage() {
+		const sampled = await housekeeping.sampleUsage();
+		return `sampled ${sampled} accounts`;
+	}
+
 	/** Rate-limit windows and sign-up claims past their expiry. */
 	async function removeExpiredRecords() {
 		const limits = await data.rateLimits.purgeExpired();
@@ -276,6 +282,7 @@ export function createTasks({
 		checksumOriginals,
 		makeWatermarkedCopies,
 		warnOfExpiry,
+		sampleUsage,
 		removeExpiredRecords
 	};
 }

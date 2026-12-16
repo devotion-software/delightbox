@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startingDesign } from '../../design/starting-points.ts';
 import { ConflictError, InvalidInputError, NotFoundError } from './errors.ts';
 import type { PhotographerData } from './layer.ts';
-import { photo } from './schema.ts';
+import { photo, usageSnapshot } from './schema.ts';
 import { insertPhoto, makeAccount, snapshot, testDataLayer, uploadInput } from './test-fixtures.ts';
 
 // CLAUDE.md rule 1: one account cannot read or change another's data.
@@ -528,6 +528,8 @@ const SCOPED_WITHOUT_IDS = [
 	'fonts.list',
 	'watermarks.list',
 	'watermarks.albumCounts',
+	'usage.between',
+	'usage.since',
 	'purge.account'
 ];
 
@@ -571,6 +573,17 @@ describe('isolation between photographers', () => {
 		const bData = env.data.forPhotographer(b.id);
 		expect((await bData.watermarks.list()).map((w) => w.id)).toEqual([b.watermarkId]);
 		expect([...(await bData.watermarks.albumCounts()).keys()]).toEqual([b.watermarkId]);
+	});
+
+	it("usage reads only the caller's own samples", async () => {
+		const day = '2030-01-15';
+		await env.db
+			.insert(usageSnapshot)
+			.values({ photographerId: a.id, day, bytes: 123, takenAt: new Date() });
+		const mine = await env.data.forPhotographer(a.id).usage.between(day, day);
+		expect(mine.rows).toEqual([{ day, bytes: 123 }]);
+		const theirs = await env.data.forPhotographer(b.id).usage.between(day, day);
+		expect(theirs).toEqual({ before: null, rows: [] });
 	});
 
 	it("fonts.forRefs ignores another photographer's fonts", async () => {

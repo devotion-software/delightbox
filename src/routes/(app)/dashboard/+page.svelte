@@ -6,6 +6,7 @@
 	import Dialog from '#lib/components/admin/Dialog.svelte';
 	import Field from '#lib/components/admin/Field.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
+	import { formatPence } from '#lib/billing.ts';
 	import { albumMeta, daysLeft, formatBytes, formatDate, isExpired } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
@@ -33,6 +34,14 @@
 
 <div class="summary">
 	<dl>
+		<div>
+			<dt>This month (estimate)</dt>
+			<dd>
+				<a class="stat" href={resolve('/(app)/account/billing')}>
+					{formatPence(data.estimatePence)}
+				</a>
+			</dd>
+		</div>
 		<div>
 			<dt>Stored</dt>
 			<dd>{formatBytes(data.storedBytes)}</dd>
@@ -293,5 +302,15 @@
 	.expired :global(img) {
 		filter: grayscale(1);
 		opacity: 0.6;
+	}
+	.stat {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: inherit;
+		text-decoration: none;
+	}
+	.stat:hover {
+		text-decoration: underline;
 	}
 </style>

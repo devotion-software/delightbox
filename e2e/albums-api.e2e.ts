@@ -217,6 +217,8 @@ test('the API document lists the album endpoints', async ({ request }) => {
 			'/api/v1/watermarks',
 			'/api/v1/watermarks/{id}',
 			'/api/v1/watermarks/sample',
+			'/api/v1/me/billing',
+			'/api/v1/me/billing/preview',
 			'/api/v1/albums/{id}/favourites',
 			'/api/v1/albums/{id}/favourites/{listId}',
 			'/api/v1/albums/{id}/favourites/{listId}/export',

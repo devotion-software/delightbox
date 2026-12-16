@@ -1,6 +1,8 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { formatPence } from '#lib/billing.ts';
 	import { formatBytes, plural } from '#lib/format.ts';
 	import { UploadQueue, type UploadItem } from '#lib/upload/queue.svelte.ts';
 	import Button from './Button.svelte';
@@ -32,8 +34,25 @@
 		}
 	});
 
+	// What the chosen photos add to the bill (step 21), from the API native apps use too.
+	let cost = $state<{ count: number; bytes: number; monthlyPence: number } | null>(null);
+	async function preview(list: File[]) {
+		const bytes = list.reduce((t, f) => t + f.size, 0);
+		try {
+			const res = await fetch(`/api/v1/me/billing/preview?bytes=${bytes}`);
+			if (!res.ok) return;
+			const body = (await res.json()) as { monthlyPence: number };
+			cost = { count: list.length, bytes, monthlyPence: body.monthlyPence };
+		} catch {
+			// Only a preview: uploads go ahead without it.
+		}
+	}
+
 	function add(files: FileList | null | undefined) {
-		if (files?.length) queue.add(Array.from(files));
+		if (!files?.length) return;
+		const list = Array.from(files);
+		void preview(list);
+		queue.add(list);
 	}
 
 	function ondrop(event: DragEvent) {
@@ -102,6 +121,13 @@
 	>
 		<p id="{inputId}-label"><strong>Drag photos here</strong></p>
 		<p class="muted">JPEG files up to 200 MB each.</p>
+		<p class="muted">
+			Storage above your free 1 GB costs 5p per GB a month (<a
+				href={resolve('/(app)/account/billing')}
+			>
+				billing
+			</a>).
+		</p>
 		<input
 			bind:this={input}
 			id={inputId}
@@ -132,6 +158,14 @@
 
 	{#if queue.counts.total}
 		<section class="queue" aria-label="Uploads">
+			{#if cost}
+				<p class="cost" data-testid="upload-cost">
+					{plural(cost.count, 'photo')} ({formatBytes(cost.bytes)})
+					{cost.monthlyPence > 0
+						? `${cost.count === 1 ? 'adds' : 'add'} about ${formatPence(cost.monthlyPence)} a month to your bill.`
+						: `${cost.count === 1 ? 'stays' : 'stay'} within your free storage.`}
+				</p>
+			{/if}
 			<div class="summary">
 				<p role="status">
 					{#if queue.counts.busy}
@@ -319,5 +353,8 @@
 		.item-actions {
 			grid-column: 1 / -1;
 		}
+	}
+	.cost {
+		margin: 0 0 8px;
 	}
 </style>
