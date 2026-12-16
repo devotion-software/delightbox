@@ -39,6 +39,57 @@ export function signinCodeEmail(input: { appName: string; code: string; minutes:
 	};
 }
 
+/** Confirms deleting an account (step 25). Says plainly what the code does. */
+export function deletionCodeEmail(input: {
+	appName: string;
+	code: string;
+	minutes: number;
+	businessName: string;
+}): RenderedEmail {
+	const { appName, code, minutes, businessName } = input;
+	const warn = `Entering it deletes the ${appName} account for ${businessName}: every album, photo and gallery, for good.`;
+	const ignore =
+		'If you did not ask for this, do not enter the code, and sign in to check your account.';
+	return {
+		subject: `${code} is your code to delete your ${appName} account`,
+		html: layout(
+			'Your code to delete your account',
+			`<p style="margin:0 0 16px">${escapeHtml(warn)} It works for ${minutes} minutes.</p>
+<p style="margin:0 0 16px;font-size:32px;font-weight:600;letter-spacing:6px;font-family:ui-monospace,Menlo,monospace">${escapeHtml(code)}</p>
+<p style="margin:0;color:#6b6b6b;font-size:14px">${escapeHtml(ignore)}</p>`
+		),
+		text: `Your code to delete your ${appName} account is ${code}\n\n${warn} It works for ${minutes} minutes.\n\n${ignore}`
+	};
+}
+
+/** After an account is deleted (step 25), to the address it signed in with. */
+export function accountDeletedEmail(input: {
+	appName: string;
+	businessName: string;
+	billedPence: number;
+	/** Deleted by Delightbox rather than by the photographer. */
+	byAdmin: boolean;
+}): RenderedEmail {
+	const { appName, businessName, billedPence, byAdmin } = input;
+	const lines = [
+		byAdmin
+			? `${appName} has deleted the account for ${businessName}.`
+			: `Your ${appName} account for ${businessName} has been deleted.`,
+		'Its albums, photos and galleries have been removed, and its galleries no longer open. Backups that still hold them are deleted within 30 days.',
+		billedPence > 0
+			? `A final bill of £${(billedPence / 100).toFixed(2)} for storage up to today has been sent. Stripe sends its receipt separately.`
+			: 'There is nothing more to pay.'
+	];
+	return {
+		subject: `Your ${appName} account has been deleted`,
+		html: layout(
+			'Your account has been deleted',
+			lines.map((l) => `<p style="margin:0 0 16px">${escapeHtml(l)}</p>`).join('\n')
+		),
+		text: [...lines, appName].join('\n\n')
+	};
+}
+
 /** How a studio's emails look (step 14): logo or name at the top, buttons in its colour. */
 export type Brand = {
 	name: string;

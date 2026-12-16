@@ -538,7 +538,10 @@ const SCOPED_WITHOUT_IDS = [
 	'billing.uploadBlock',
 	'billing.spendCap',
 	'billing.setSpendCap',
-	'purge.account'
+	'purge.account',
+	'deletion.summary',
+	'deletion.saveCode',
+	'deletion.useCode'
 ];
 
 // Functions that take IDs but skip, rather than refuse, ones the caller does not own.

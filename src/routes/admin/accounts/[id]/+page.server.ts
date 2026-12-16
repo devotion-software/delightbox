@@ -1,4 +1,5 @@
-import { error, fail } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
+import { accountDeletion } from '#lib/server/accounts.ts';
 import { requireAdmin } from '#lib/server/admin.ts';
 import { text } from '#lib/server/form.ts';
 import { billingView } from '#lib/server/billing.ts';
@@ -61,6 +62,26 @@ export const actions: Actions = {
 		const albumId = text(form, 'albumId');
 		await requireAlbumOf(event.params.id, albumId);
 		return run(`album-${albumId}`, () => admin.takeDown(by, albumId, text(form, 'reason')));
+	},
+	/**
+	 * Deletes the account for good (step 25), after the admin types its business name. Final
+	 * bills are sent first, but an unpaid one does not stop an admin.
+	 */
+	deleteAccount: async (event) => {
+		const by = requireAdmin(event);
+		const form = await event.request.formData();
+		const id = event.params.id;
+		const { businessName } = await admin.account(id).catch((e: unknown) => {
+			if (e instanceof NotFoundError) error(404, 'No such account');
+			throw e;
+		});
+		if (text(form, 'confirm').trim() !== businessName)
+			return fail(400, { form: 'delete', error: `Type “${businessName}” to confirm.` });
+		const result = await run('delete', () =>
+			admin.deleteAccount(by, id, text(form, 'reason'), () => accountDeletion.byAdmin(id))
+		);
+		if ('done' in result) redirect(303, '/admin?show=all&deleted');
+		return result;
 	},
 	restoreAlbum: async (event) => {
 		const by = requireAdmin(event);

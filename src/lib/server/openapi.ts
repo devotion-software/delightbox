@@ -1903,7 +1903,15 @@ const OWN_PATHS = {
 										properties: {
 											id: { type: 'string' },
 											slug: { type: 'string' },
-											businessName: { type: 'string' }
+											businessName: { type: 'string' },
+											suspended: {
+												type: ['object', 'null'],
+												description: 'Suspended by Delightbox: galleries offline, no new uploads',
+												properties: {
+													at: { type: 'string', format: 'date-time' },
+													reason: { type: 'string' }
+												}
+											}
 										}
 									}
 								}
@@ -1913,6 +1921,61 @@ const OWN_PATHS = {
 				},
 				401: error('unauthorised'),
 				403: error('no_account')
+			}
+		},
+		delete: {
+			tags: ['Account'],
+			summary: 'Delete the account for good, with the code from POST /api/v1/me/deletion',
+			description:
+				'Bills storage up to today (and last month if unbilled) and sends it to Stripe first, ' +
+				'then removes the card and deletes every album, photo, gallery and the sign-in. Sessions ' +
+				'and tokens stop working. A confirmation is emailed. Cannot be undone.',
+			requestBody: body({
+				type: 'object',
+				required: ['code'],
+				properties: { code: { type: 'string', description: 'The 6-digit code emailed' } },
+				additionalProperties: false
+			}),
+			responses: {
+				204: { description: 'Deleted' },
+				400: error('invalid_input: the code is wrong, expired or used up (3 tries)'),
+				409: error(
+					'suspended, report_open (contact us), payment_overdue (pay the unpaid bill first) or final_bill_unpaid (the card did not pay the final bill); `message` says what to do'
+				),
+				429: error('too_many_requests (with retryAfterSeconds): 10 tries an hour')
+			}
+		}
+	},
+	'/api/v1/me/deletion': {
+		get: {
+			tags: ['Account'],
+			summary: 'What deleting the account would remove, and whether it can be deleted now',
+			responses: {
+				200: okWith('Deletion preview', {
+					type: 'object',
+					properties: {
+						albums: { type: 'integer' },
+						photos: { type: 'integer' },
+						storedBytes: { type: 'integer' },
+						codeMinutes: { type: 'integer' },
+						refusal: {
+							type: ['object', 'null'],
+							properties: {
+								code: { type: 'string', enum: ['suspended', 'report_open', 'payment_overdue'] },
+								message: { type: 'string' }
+							}
+						}
+					}
+				})
+			}
+		},
+		post: {
+			tags: ['Account'],
+			summary: 'Email a 6-digit code that confirms deleting the account (10 minutes, 3 tries)',
+			responses: {
+				202: { description: 'Code sent' },
+				409: error('suspended, report_open or payment_overdue; `message` says what to do'),
+				429: error('too_many_requests (with retryAfterSeconds): 1 a minute, 5 an hour')
 			}
 		}
 	}

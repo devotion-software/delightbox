@@ -270,11 +270,24 @@ Once an admin is set up (3.5.2), codes can also be made at `/admin/invites`.
 1. Make yourself an account: create an invite code (3.5.1) and sign up with it at `/signup`.
 2. In Coolify, set `ADMIN_EMAILS` to that email (comma-separate several) and redeploy.
 3. Sign in and open `https://delightbox.app/admin`. Anyone not on the list gets a 404.
-4. **Add a passkey** (Account → Sign-in) for the admin account. Sign-in is by emailed code or
+4. **Add a passkey** (Account → Security) for the admin account. Sign-in is by emailed code or
    passkey; with admin powers on the account, a passkey avoids relying on email alone.
 
 Visitors' reports ("Report this gallery") are emailed to everyone in `ADMIN_EMAILS`, so the
 list must be addresses that are read.
+
+### 3.5.3 Deleting accounts (step 25)
+
+Photographers delete their own account under Account → Security → Delete account, with an
+emailed code. Admins delete one from its page in `/admin` (type the business name and a
+reason). Either way, bills up to today go to Stripe first, the card is removed, and everything
+the account owns is deleted at once; its files leave both buckets through the hourly deletion
+task. The Stripe customer and its invoices stay in Stripe as the accounting record.
+
+Database backups still hold a deleted account for up to 30 days (7 on the server), and are
+not edited. If a backup is ever restored, delete again any account deleted since it was taken:
+the admin record (`admin_action`, `delete_account`) lists those deleted by an admin; for
+self-deletions, compare the restored `photographer` table with the live one before the restore.
 
 ### 3.6 Check the visitor IP (once, and after any proxy change)
 

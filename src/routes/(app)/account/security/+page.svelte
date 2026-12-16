@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { resolve } from '$app/paths';
 	import { invalidateAll } from '$app/navigation';
 	import { authClient, passkeysSupported } from '#lib/auth-client.ts';
 	import Button from '#lib/components/admin/Button.svelte';
@@ -139,6 +140,12 @@
 			</form>
 		{/if}
 	</section>
+
+	<section aria-labelledby="delete-heading">
+		<h2 id="delete-heading">Delete your account</h2>
+		<p class="muted">Remove your account, albums and galleries for good.</p>
+		<a class="danger-link" href={resolve('/(app)/account/delete')}>Delete account…</a>
+	</section>
 </div>
 
 <style>
@@ -205,5 +212,11 @@
 		color: var(--fg);
 		font: inherit;
 		font-size: 16px;
+	}
+	.danger-link {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: var(--danger);
 	}
 </style>

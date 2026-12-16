@@ -35,37 +35,41 @@
 	<Button type="submit" variant="primary">Make a code</Button>
 </form>
 
-<table>
-	<thead>
-		<tr>
-			<th scope="col">Note</th>
-			<th scope="col">Uses left</th>
-			<th scope="col">Expires</th>
-			<th scope="col"><span class="visually-hidden">Actions</span></th>
-		</tr>
-	</thead>
-	<tbody>
-		{#each data.invites as i (i.id)}
+<!-- A named region that scrolls sideways takes focus so keyboards can scroll it. -->
+<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+<div class="table-wrap" role="region" aria-label="Invite codes" tabindex="0">
+	<table>
+		<thead>
 			<tr>
-				<th scope="row">{i.note ?? '—'}</th>
-				<td>{i.usesLeft}</td>
-				<td>{formatDate(i.expiresAt)}</td>
-				<td>
-					{#if i.usable}
-						<form method="POST" action="?/revoke" use:enhance>
-							<input type="hidden" name="id" value={i.id} />
-							<Button type="submit" variant="quiet">
-								Revoke<span class="visually-hidden"> {i.note ?? ''}</span>
-							</Button>
-						</form>
-					{:else}
-						<span class="muted">Not usable</span>
-					{/if}
-				</td>
+				<th scope="col">Note</th>
+				<th scope="col">Uses left</th>
+				<th scope="col">Expires</th>
+				<th scope="col"><span class="visually-hidden">Actions</span></th>
 			</tr>
-		{/each}
-	</tbody>
-</table>
+		</thead>
+		<tbody>
+			{#each data.invites as i (i.id)}
+				<tr>
+					<th scope="row">{i.note ?? '—'}</th>
+					<td>{i.usesLeft}</td>
+					<td>{formatDate(i.expiresAt)}</td>
+					<td>
+						{#if i.usable}
+							<form method="POST" action="?/revoke" use:enhance>
+								<input type="hidden" name="id" value={i.id} />
+								<Button type="submit" variant="quiet">
+									Revoke<span class="visually-hidden"> {i.note ?? ''}</span>
+								</Button>
+							</form>
+						{:else}
+							<span class="muted">Not usable</span>
+						{/if}
+					</td>
+				</tr>
+			{/each}
+		</tbody>
+	</table>
+</div>
 
 <style>
 	.muted {
@@ -114,5 +118,9 @@
 		border-bottom: 1px solid var(--line);
 		text-align: left;
 		font-weight: 400;
+	}
+	.table-wrap {
+		width: 100%;
+		overflow-x: auto;
 	}
 </style>

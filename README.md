@@ -90,7 +90,9 @@ the cards, monthly invoices and webhook events, `stripe-fake.ts` the fake used b
 `data/billing.ts`, and `/api/stripe/webhook`) is step 22. The spending limit and upload pauses
 (`uploadBlock` in `src/lib/billing.ts`, checked in `data/uploads.ts`) are step 23. The admin
 area (`src/routes/admin`, `data/admin.ts`, `src/lib/server/admin.ts`; `ADMIN_EMAILS`) and
-gallery reports (`src/routes/report`, `content-reports.ts`) are step 24.
+gallery reports (`src/routes/report`, `content-reports.ts`) are step 24. Account deletion
+(`account-deletion.ts`, wired in `accounts.ts`; `/account/delete`) and the Phase 3 checks
+(`e2e/phase3.e2e.ts`) are step 25.
 
 ## Arranging
 

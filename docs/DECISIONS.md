@@ -836,3 +836,56 @@ made in the admin area.
   send errors, with filters. The account page shows albums, bills, the estimate and the record.
 - **Invites:** made and revoked at `/admin/invites` (revoking sets uses left to 0). The code is
   shown once; only its hash is stored, as with `npm run invite`.
+
+## Account deletion (step 25)
+
+Owner, step 25 plan: delete straight away after an emailed code (no grace period); a card that
+does not pay the final bill stops a photographer's deletion; a photographer cannot delete
+while suspended or while one of their albums has an open report (an admin still can); the
+Stripe customer is kept, with the card removed. Sign-up stays invite-only through the beta.
+
+- **Photographer:** Account → Security → Delete account (`/account/delete`), or
+  `POST /api/v1/me/deletion` then `DELETE /api/v1/me` with `{code}`. The page lists what goes.
+  The code is 6 digits, stored hashed in `deletion_code`, 10 minutes, 3 tries, the newest only;
+  requests are limited to 1 a minute and 5 an hour per account, tries to 10 an hour. The email
+  says plainly that the code deletes the account.
+- **Refused** (409, with a message): `suspended`, `report_open`, `payment_overdue` (a failed
+  bill), and `final_bill_unpaid` when the card does not pay the final bills.
+- **Admin:** the account page's Delete account form needs a reason and the business name typed.
+  An unpaid final bill does not stop an admin. Recorded as `delete_account` with the account
+  ID and reason only.
+- **Order** (`src/lib/server/account-deletion.ts`): final bills, then the card removed, then
+  the purge, then a confirmation email.
+  - Final bills (`closingBills` in `src/lib/server/billing.ts`): last month if it has no bill
+    yet, and this month so far, with the rest of the month counting as nothing stored (as days
+    before an account existed do). The usual rules apply: free up to 1 GB, £1 minimum. With a
+    card they are charged at once; without one Stripe emails them and deletion goes ahead.
+    With card payments off nothing is billed.
+  - If a card declines, the month's bill stays (as a failed bill, so uploads pause) and the
+    rest of that month is not billed later. Accepted: rare, and small.
+- **Purge** (`purge.account`, one transaction): galleries stop opening at once; albums,
+  photos, folders, presets, fonts, watermarks, favourites, invites, client sessions, usage,
+  bills and the account's emails go with the photographer; then the sign-in user, which takes
+  its sessions and passkeys. Files are queued for deletion from both buckets.
+- **Kept:** the Stripe customer and its invoices (the accounting record), the admin record and
+  content reports (account and album IDs only), and database backups for up to 30 days.
+- The confirmation email is not linked to the account, so the purge does not remove it. It
+  gives the final bill's total, if any.
+
+## Phase 3 checks (step 25)
+
+- `e2e/phase3.e2e.ts` opens every screen Phase 3 added at 360 × 740:
+  - Billing with a limit set, and Delete account before and after the code is sent;
+  - the report form empty, with errors and sent;
+  - every admin page: accounts, one account, reports, one report with its photos, invites.
+
+  Each has no sideways scrolling, no accessibility failures and no control under 24 × 24
+  pixels. Screenshots go to `test-results/phase3/`.
+
+- Fixed by these checks: the admin tables scrolled the whole page sideways on a phone; each
+  now scrolls inside a named region that keyboards can focus.
+- Sign-in on every endpoint (the Phase 1 check reads the API document) and the route audit
+  cover the new routes; the audit also requires `requireAdmin(event)` in every admin load and
+  action.
+- Not yet checked: real Stripe test mode, real phones, and the "done when" (3–5 photographers
+  in a beta). The "Before the beta" review of logins, access rules and payments is still to do.

@@ -1,10 +1,10 @@
 import type Stripe from 'stripe';
 import { formatBytes } from '../format.ts';
 import { expiresAtFor, ukToday } from '../expiry.ts';
-import { monthBill, monthDays, previousMonth } from './billing.ts';
+import { closingBills, monthBill, monthDays, previousMonth } from './billing.ts';
 import type { createDataLayer } from './data/layer.ts';
 import { ConflictError } from './data/errors.ts';
-import type { InvoiceStatus } from './data/billing.ts';
+import { UNPAID_STATUSES, type InvoiceStatus } from './data/billing.ts';
 import type { StripeGateway } from './stripe-gateway.ts';
 
 // Stripe billing (step 22): saving a card, the monthly invoices and Stripe's webhooks. Kept
@@ -141,12 +141,44 @@ export function createStripeBilling(deps: {
 			return { recorded, ...(await this.sendPending()) };
 		},
 
-		/** Sends recorded bills to Stripe. A failure is kept and retried next run. */
-		async sendPending() {
+		/**
+		 * Account deletion (step 25): records and sends the bills still owed (last month if
+		 * unbilled, this month so far), then reports which of the account's bills are not paid.
+		 * Emailed bills still open are not counted: Stripe keeps them and the email has the link.
+		 * Card payments off: nothing is charged, so nothing is owed.
+		 */
+		async closingBills(photographerId: string) {
+			if (!deps.gateway) return { billedPence: 0, unpaid: [] as string[] };
+			const mine = data.forPhotographer(photographerId);
+			let billedPence = 0;
+			for (const bill of await closingBills(mine, now())) {
+				await records.recordBill({
+					photographerId,
+					month: bill.month,
+					averageBytes: bill.averageBytes,
+					amountPence: bill.pence
+				});
+				billedPence += bill.pence;
+			}
+			await this.sendPending(photographerId);
+			const unpaid = (await mine.billing.invoices()).filter(
+				(i) =>
+					i.status === 'pending' ||
+					(UNPAID_STATUSES as readonly string[]).includes(i.status) ||
+					(i.status === 'open' && i.collection === 'card')
+			);
+			return { billedPence, unpaid: unpaid.map((i) => i.month) };
+		},
+
+		/**
+		 * Sends recorded bills to Stripe (all, or one photographer's). A failure is kept and
+		 * retried next run.
+		 */
+		async sendPending(photographerId?: string) {
 			if (!deps.gateway) return { sent: 0, failed: 0 };
 			let sent = 0;
 			let failed = 0;
-			for (const bill of await records.pending(SEND_BATCH)) {
+			for (const bill of await records.pending(SEND_BATCH, photographerId)) {
 				try {
 					const customerId =
 						bill.stripeCustomerId ?? (await customerFor(bill.photographerId)).stripeCustomerId;

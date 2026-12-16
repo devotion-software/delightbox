@@ -26,7 +26,8 @@
 		take_down: 'Took down an album',
 		restore_album: 'Restored an album',
 		resolve_report: 'Resolved a report',
-		view_reported_photos: "Viewed a reported album's photos"
+		view_reported_photos: "Viewed a reported album's photos",
+		delete_account: 'Deleted the account'
 	};
 	const albumTitle = (id: string | null) => a.albums.find((x) => x.id === id)?.title ?? '';
 	const describe = (act: (typeof a.actions)[number]) =>
@@ -83,6 +84,29 @@
 	</p>
 </section>
 
+<section aria-labelledby="delete-heading">
+	<h2 id="delete-heading">Delete account</h2>
+	<p class="muted">
+		Deletes every album, photo and gallery for good, and the sign-in. Bills up to today are sent
+		first (an unpaid one does not stop this). The photographer is emailed. The record keeps the
+		account ID only.
+	</p>
+	{#if form?.form === 'delete' && 'error' in form}
+		<Notice kind="error"><p>{form.error}</p></Notice>
+	{/if}
+	<form method="POST" action="?/deleteAccount" use:enhance class="row">
+		<label>
+			<span>Reason (kept in the record)</span>
+			<input name="reason" required minlength="3" maxlength="1000" autocomplete="off" />
+		</label>
+		<label>
+			<span>Type “{a.businessName}” to confirm</span>
+			<input name="confirm" required autocomplete="off" />
+		</label>
+		<Button type="submit" variant="danger">Delete account</Button>
+	</form>
+</section>
+
 <section aria-labelledby="albums-heading">
 	<h2 id="albums-heading">Albums</h2>
 	{#if a.albums.length}
@@ -134,31 +158,35 @@
 <section aria-labelledby="bills-heading">
 	<h2 id="bills-heading">Bills</h2>
 	{#if data.invoices.length}
-		<table>
-			<thead>
-				<tr>
-					<th scope="col">Month</th>
-					<th scope="col">Amount</th>
-					<th scope="col">Status</th>
-					<th scope="col">Stripe</th>
-				</tr>
-			</thead>
-			<tbody>
-				{#each data.invoices as i (i.id)}
+		<!-- A named region that scrolls sideways takes focus so keyboards can scroll it. -->
+		<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+		<div class="table-wrap" role="region" aria-label="Bills" tabindex="0">
+			<table>
+				<thead>
 					<tr>
-						<th scope="row">{i.month}</th>
-						<td>{formatPence(i.amountPence)}</td>
-						<td>
-							{STATUS[i.status]}{i.collection === 'email' ? ' (emailed)' : ''}
-							{#if i.lastError}<br /><span class="removed">
-									Send failed {i.sendAttempts}×: {i.lastError}
-								</span>{/if}
-						</td>
-						<td>{i.stripeInvoiceId ?? '—'}</td>
+						<th scope="col">Month</th>
+						<th scope="col">Amount</th>
+						<th scope="col">Status</th>
+						<th scope="col">Stripe</th>
 					</tr>
-				{/each}
-			</tbody>
-		</table>
+				</thead>
+				<tbody>
+					{#each data.invoices as i (i.id)}
+						<tr>
+							<th scope="row">{i.month}</th>
+							<td>{formatPence(i.amountPence)}</td>
+							<td>
+								{STATUS[i.status]}{i.collection === 'email' ? ' (emailed)' : ''}
+								{#if i.lastError}<br /><span class="removed">
+										Send failed {i.sendAttempts}×: {i.lastError}
+									</span>{/if}
+							</td>
+							<td>{i.stripeInvoiceId ?? '—'}</td>
+						</tr>
+					{/each}
+				</tbody>
+			</table>
+		</div>
 	{:else}
 		<p class="muted">No bills yet.</p>
 	{/if}
@@ -255,5 +283,9 @@
 		padding-left: 20px;
 		display: grid;
 		gap: 6px;
+	}
+	.table-wrap {
+		width: 100%;
+		overflow-x: auto;
 	}
 </style>

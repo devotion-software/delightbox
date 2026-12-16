@@ -271,9 +271,10 @@ export function createTasks({
 		const limits = await data.rateLimits.purgeExpired();
 		const claims = await data.signup.purgeExpired();
 		const client = await data.clientAccess.purgeExpired();
+		const deletionCodes = await housekeeping.removeSpentDeletionCodes();
 		// Stripe resends for up to 3 days; a month of records is plenty to catch duplicates.
 		await data.stripeEvents.removeBefore(new Date(Date.now() - 30 * 24 * 3600_000));
-		return `removed ${limits} rate-limit windows, ${claims} sign-up claims, ${client.sessions} client sessions, ${client.codes} client codes`;
+		return `removed ${limits} rate-limit windows, ${claims} sign-up claims, ${client.sessions} client sessions, ${client.codes} client codes, ${deletionCodes} deletion codes`;
 	}
 
 	return {

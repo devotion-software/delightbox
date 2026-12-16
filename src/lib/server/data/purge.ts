@@ -2,7 +2,15 @@ import { and, eq } from 'drizzle-orm';
 import { owned, type Context, type Executor } from './context.ts';
 import { NotFoundError } from './errors.ts';
 import { queueDeletions } from './housekeeping.ts';
-import { album, photo, photographer, photoUpload, uploadedFont, watermark } from './schema.ts';
+import {
+	album,
+	photo,
+	photographer,
+	photoUpload,
+	uploadedFont,
+	user,
+	watermark
+} from './schema.ts';
 
 /** Stored files that were queued for deletion (returned for tests and logs). */
 export type StorageKeys = string[];
@@ -97,8 +105,14 @@ export function purgeFunctions(ctx: Context, photographerId: string) {
 				}
 				await tx.update(album).set({ watermarkId: null }).where(owned(album, photographerId));
 				await tx.delete(photo).where(photos);
+				const [owner] = await tx
+					.select({ userId: photographer.userId })
+					.from(photographer)
+					.where(eq(photographer.id, photographerId));
 				const [result] = await tx.delete(photographer).where(eq(photographer.id, photographerId));
 				if (result.affectedRows === 0) throw new NotFoundError('Photographer');
+				// Then its sign-in (step 25): sessions, passkeys and linked accounts cascade with it.
+				if (owner?.userId) await tx.delete(user).where(eq(user.id, owner.userId));
 				return keys;
 			});
 		}

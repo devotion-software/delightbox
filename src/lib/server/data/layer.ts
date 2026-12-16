@@ -11,6 +11,7 @@ import { createPhotographer, photographerFunctions } from './photographer.ts';
 import { photoFunctions } from './photos.ts';
 import { presetFunctions } from './presets.ts';
 import { purgeFunctions } from './purge.ts';
+import { deletionFunctions } from './deletion.ts';
 import { emailOutboxFunctions } from './email-outbox.ts';
 import { rateLimitFunctions } from './rate-limit.ts';
 import { signupFunctions } from './signup.ts';
@@ -46,7 +47,8 @@ export function createDataLayer(ctx: Context) {
 				watermarks: watermarkFunctions(ctx, photographerId),
 				usage: usageFunctions(ctx, photographerId),
 				billing: billingFunctions(ctx, photographerId),
-				purge: purgeFunctions(ctx, photographerId)
+				purge: purgeFunctions(ctx, photographerId),
+				deletion: deletionFunctions(ctx, photographerId)
 			};
 		},
 

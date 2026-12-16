@@ -32,11 +32,16 @@ large album on R2, on a real phone and on a slow connection.
 
 ## 3. Billing (weeks 11-12)
 
-- [ ] Storage metering, 1 GB free, £1 minimum, monthly Stripe billing
-- [ ] Usage view, cost preview, spending cap
-- [ ] Admin screen, account deletion
+- [x] Storage metering, 1 GB free, £1 minimum, monthly Stripe billing
+- [x] Usage view, cost preview, spending cap
+- [x] Admin screen, account deletion
 
 **Done when:** 3-5 photographers join a beta.
+
+Built in steps 21-25 and checked in tests against a fake Stripe, with every Phase 3 screen on a
+phone (step 25, `docs/DECISIONS.md` "Phase 3 checks"). Still to do by the owner: a Stripe
+test-mode run with real keys (docs/DEPLOY.md, Stripe billing), the deploy, and inviting the
+beta photographers.
 
 ## 4. Digital sales (weeks 13-14)
 

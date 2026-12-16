@@ -23,7 +23,7 @@ export function client(request: APIRequestContext, token: string) {
 			request.post(`/api/v1${path}`, { headers, data: data ?? {} }),
 		put: (path: string, data: object) => request.put(`/api/v1${path}`, { headers, data }),
 		patch: (path: string, data: object) => request.patch(`/api/v1${path}`, { headers, data }),
-		delete: (path: string) => request.delete(`/api/v1${path}`, { headers })
+		delete: (path: string, data?: object) => request.delete(`/api/v1${path}`, { headers, data })
 	};
 }
 export type Client = ReturnType<typeof client>;

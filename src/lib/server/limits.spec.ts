@@ -8,6 +8,8 @@ describe('limits', () => {
 			'authOther',
 			'cardSetup',
 			'contentReport',
+			'deletionCodeGuess',
+			'deletionCodeRequest',
 			'favouriteChange',
 			'favouriteListStart',
 			'galleryKeyGuess',

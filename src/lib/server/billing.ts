@@ -7,7 +7,7 @@ import {
 	PENCE_PER_GB,
 	type MonthSoFar
 } from '../billing.ts';
-import { ukToday } from '../expiry.ts';
+import { expiresAtFor, ukToday } from '../expiry.ts';
 import type { PhotographerData } from './data/index.ts';
 
 // A photographer's usage and bills (step 21), from the daily samples. Months are UK calendar
@@ -65,6 +65,40 @@ export async function monthBill(data: PhotographerData, month: string) {
 		averageBytes: Number(byteDays / BigInt(md.days)),
 		pence: billPence(byteDays, md.days)
 	};
+}
+
+/**
+ * The bills still to send when an account is deleted (step 25): last month if it has no bill
+ * yet (the monthly run bills it from the 2nd), and this month so far. Days after today count
+ * as zero, as days before an account existed do; today is what is stored now.
+ */
+export async function closingBills(data: PhotographerData, now = new Date()) {
+	const today = ukToday(now);
+	const month = today.slice(0, 7);
+	const [me, invoices] = await Promise.all([data.photographer.get(), data.billing.invoices()]);
+	const billed = new Set(invoices.map((i) => i.month));
+	const bills: { month: string; averageBytes: number; pence: number }[] = [];
+
+	const last = previousMonth(month);
+	if (!billed.has(last) && me.createdAt < expiresAtFor(monthDays(last).last))
+		bills.push(await monthBill(data, last));
+
+	if (!billed.has(month)) {
+		const { first, days } = monthDays(month);
+		const [samples, storedBytes] = await Promise.all([
+			data.usage.between(first, today),
+			data.albums.storedBytes()
+		]);
+		const daily = dailyValues(month, Number(today.slice(8)), samples);
+		if (!samples.rows.some((r) => r.day === today)) daily[daily.length - 1] = storedBytes;
+		const byteDays = daily.reduce((t, v) => t + BigInt(v), 0n);
+		bills.push({
+			month,
+			averageBytes: Number(byteDays / BigInt(days)),
+			pence: billPence(byteDays, days)
+		});
+	}
+	return bills;
 }
 
 /** The month before a "YYYY-MM" month. */

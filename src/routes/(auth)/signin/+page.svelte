@@ -85,6 +85,11 @@
 
 {#if step === 'email'}
 	<form class="stack" onsubmit={submitEmail} novalidate>
+		{#if data.deleted}
+			<Notice kind="ok">
+				<p>Your account has been deleted. We've emailed you to confirm.</p>
+			</Notice>
+		{/if}
 		<h1>Sign in</h1>
 		<p class="muted">We'll email you a code. No password needed.</p>
 

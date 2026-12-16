@@ -841,3 +841,23 @@ export const contentReport = mysqlTable(
 	},
 	(t) => [index('content_report_status').on(t.status, t.createdAt)]
 );
+
+/**
+ * Account deletion (step 25): the code emailed to confirm it, stored hashed. One per account;
+ * a new request replaces it. 10 minutes, 3 tries.
+ */
+export const deletionCode = mysqlTable(
+	'deletion_code',
+	{
+		id: id(),
+		photographerId: ref('photographer_id')
+			.notNull()
+			.unique()
+			.references(() => photographer.id, { onDelete: 'cascade' }),
+		codeHash: char('code_hash', { length: 64 }).notNull(),
+		attempts: tinyint('attempts', { unsigned: true }).notNull().default(0),
+		expiresAt: utc('expires_at').notNull(),
+		createdAt: utc('created_at').notNull()
+	},
+	(t) => [index('deletion_code_expires').on(t.expiresAt)]
+);

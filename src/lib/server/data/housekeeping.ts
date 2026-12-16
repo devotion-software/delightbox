@@ -1,3 +1,4 @@
+import { removeSpentDeletionCodes } from './deletion.ts';
 import {
 	and,
 	asc,
@@ -67,6 +68,8 @@ export function housekeepingFunctions(ctx: Context) {
 	const { db } = ctx;
 
 	return {
+		/** Deletion codes that expired or ran out of tries (step 25). */
+		removeSpentDeletionCodes: () => removeSpentDeletionCodes(ctx),
 		deletions: {
 			/** Due deletions, locked to the caller for `lockMs`. */
 			async claim(limit: number, lockMs: number) {

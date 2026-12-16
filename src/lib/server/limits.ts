@@ -46,6 +46,13 @@ export const LIMITS = {
 	 * memory (album-zips.ts).
 	 */
 	zipDownload: [{ dimension: 'ip', limit: 30, windowMs: HOUR }],
+	/** Photographer asks for a code to delete their account (step 25). */
+	deletionCodeRequest: [
+		{ dimension: 'accountMinute', limit: 1, windowMs: MINUTE },
+		{ dimension: 'account', limit: 5, windowMs: HOUR }
+	],
+	/** Photographer types that code. Each code also allows only 3 tries. */
+	deletionCodeGuess: [{ dimension: 'account', limit: 10, windowMs: HOUR }],
 	/** Visitor reports a gallery (step 24): each emails the admins. */
 	contentReport: [{ dimension: 'ip', limit: 5, windowMs: HOUR }],
 	/** Photographer opens Stripe Checkout to add a card (step 22): each makes a Stripe session. */

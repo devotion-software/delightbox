@@ -18,5 +18,9 @@ export const load: PageServerLoad = async (event) => {
 		suspended: (a: (typeof accounts)[number]) => a.suspendedAt !== null,
 		errors: (a: (typeof accounts)[number]) => a.sendErrors > 0
 	}[show];
-	return { show, accounts: accounts.filter(matches) };
+	return {
+		show,
+		accounts: accounts.filter(matches),
+		deleted: event.url.searchParams.has('deleted')
+	};
 };

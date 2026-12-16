@@ -18,7 +18,11 @@ import {
 	photographer,
 	photoUpload,
 	rateLimit,
-	watermark
+	watermark,
+	usageSnapshot,
+	billingCustomer,
+	invoice,
+	deletionCode
 } from './schema.ts';
 import type { StartUploadInput } from './uploads.ts';
 
@@ -180,7 +184,23 @@ export async function snapshot(db: Db, photographerId: string) {
 			.orderBy(asc(favourite.listId), asc(favourite.photoId)),
 		watermarks: byId(
 			await db.select().from(watermark).where(eq(watermark.photographerId, photographerId))
-		)
+		),
+		usage: await db
+			.select()
+			.from(usageSnapshot)
+			.where(eq(usageSnapshot.photographerId, photographerId))
+			.orderBy(asc(usageSnapshot.day)),
+		billingCustomer: await db
+			.select()
+			.from(billingCustomer)
+			.where(eq(billingCustomer.photographerId, photographerId)),
+		invoices: byId(
+			await db.select().from(invoice).where(eq(invoice.photographerId, photographerId))
+		),
+		deletionCodes: await db
+			.select()
+			.from(deletionCode)
+			.where(eq(deletionCode.photographerId, photographerId))
 	};
 }
 

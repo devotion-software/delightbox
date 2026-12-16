@@ -230,8 +230,11 @@ export function stripeRecordFunctions(ctx: Context) {
 				.values({ ...input, status: input.amountPence > 0 ? 'pending' : 'free' });
 		},
 
-		/** Bills waiting to go to Stripe, with what is needed to send them. */
-		pending(limit: number) {
+		/**
+		 * Bills waiting to go to Stripe, with what is needed to send them; only one
+		 * photographer's when closing their account (step 25).
+		 */
+		pending(limit: number, photographerId?: string) {
 			return db
 				.select({
 					id: invoice.id,
@@ -249,7 +252,13 @@ export function stripeRecordFunctions(ctx: Context) {
 				.innerJoin(photographer, eq(photographer.id, invoice.photographerId))
 				.innerJoin(user, eq(user.id, photographer.userId))
 				.leftJoin(billingCustomer, eq(billingCustomer.photographerId, invoice.photographerId))
-				.where(and(eq(invoice.status, 'pending'), lt(invoice.sendAttempts, MAX_SEND_ATTEMPTS)))
+				.where(
+					and(
+						eq(invoice.status, 'pending'),
+						lt(invoice.sendAttempts, MAX_SEND_ATTEMPTS),
+						photographerId ? eq(invoice.photographerId, photographerId) : undefined
+					)
+				)
 				.orderBy(asc(invoice.month), asc(invoice.id))
 				.limit(limit);
 		},

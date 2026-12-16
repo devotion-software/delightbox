@@ -201,6 +201,26 @@ export function adminFunctions(ctx: Context) {
 			});
 		},
 
+		/**
+		 * Account deletion by an admin (step 25): checks the reason, then records it once the
+		 * account is gone (`remove`). The record keeps the account ID, never its name or email.
+		 */
+		async deleteAccount(
+			adminEmail: string,
+			photographerId: string,
+			reason: string,
+			remove: () => Promise<unknown>
+		) {
+			const why = reasonOf(reason);
+			const [row] = await db
+				.select({ id: photographer.id })
+				.from(photographer)
+				.where(eq(photographer.id, photographerId));
+			if (!row) throw new NotFoundError('Account');
+			await remove();
+			await record(db, ctx, adminEmail, 'delete_account', { photographerId }, why);
+		},
+
 		async takeDown(adminEmail: string, albumId: string, reason: string, reportId?: string) {
 			const why = reasonOf(reason);
 			await db.transaction(async (tx) => {

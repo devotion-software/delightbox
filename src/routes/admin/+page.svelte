@@ -17,6 +17,7 @@
 <svelte:head><title>Accounts · Admin</title></svelte:head>
 
 <h1>Accounts</h1>
+{#if data.deleted}<p role="status" class="deleted">The account was deleted.</p>{/if}
 
 <nav class="filters" aria-label="Show">
 	{#each filters as f (f.value)}
@@ -30,41 +31,45 @@
 </nav>
 
 {#if data.accounts.length}
-	<table>
-		<thead>
-			<tr>
-				<th scope="col">Studio</th>
-				<th scope="col">Sign-in</th>
-				<th scope="col">Joined</th>
-				<th scope="col">Stored</th>
-				<th scope="col">Card</th>
-				<th scope="col">Status</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each data.accounts as a (a.id)}
+	<!-- A named region that scrolls sideways takes focus so keyboards can scroll it. -->
+	<!-- svelte-ignore a11y_no_noninteractive_tabindex -->
+	<div class="table-wrap" role="region" aria-label="Accounts" tabindex="0">
+		<table>
+			<thead>
 				<tr>
-					<th scope="row">
-						<a href={resolve('/admin/accounts/[id]', { id: a.id })}>{a.businessName}</a>
-					</th>
-					<td>{a.email ?? '—'}</td>
-					<td>{formatDate(a.createdAt)}</td>
-					<td>{formatBytes(a.storedBytes)}</td>
-					<td>{a.hasCard ? 'Yes' : 'No'}</td>
-					<td>
-						{[
-							a.suspendedAt ? 'Suspended' : '',
-							a.failedBills ? 'Payment failed' : '',
-							a.overdueBills ? 'Emailed bill unpaid' : '',
-							a.sendErrors ? 'Send error' : ''
-						]
-							.filter(Boolean)
-							.join(', ') || 'OK'}
-					</td>
+					<th scope="col">Studio</th>
+					<th scope="col">Sign-in</th>
+					<th scope="col">Joined</th>
+					<th scope="col">Stored</th>
+					<th scope="col">Card</th>
+					<th scope="col">Status</th>
 				</tr>
-			{/each}
-		</tbody>
-	</table>
+			</thead>
+			<tbody>
+				{#each data.accounts as a (a.id)}
+					<tr>
+						<th scope="row">
+							<a href={resolve('/admin/accounts/[id]', { id: a.id })}>{a.businessName}</a>
+						</th>
+						<td>{a.email ?? '—'}</td>
+						<td>{formatDate(a.createdAt)}</td>
+						<td>{formatBytes(a.storedBytes)}</td>
+						<td>{a.hasCard ? 'Yes' : 'No'}</td>
+						<td>
+							{[
+								a.suspendedAt ? 'Suspended' : '',
+								a.failedBills ? 'Payment failed' : '',
+								a.overdueBills ? 'Emailed bill unpaid' : '',
+								a.sendErrors ? 'Send error' : ''
+							]
+								.filter(Boolean)
+								.join(', ') || 'OK'}
+						</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
 {:else}
 	<p class="muted">No accounts here.</p>
 {/if}
@@ -111,5 +116,14 @@
 	}
 	.muted {
 		color: var(--muted);
+	}
+	.deleted {
+		padding: 12px 16px;
+		border-radius: 10px;
+		background: var(--soft);
+	}
+	.table-wrap {
+		width: 100%;
+		overflow-x: auto;
 	}
 </style>

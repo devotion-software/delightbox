@@ -120,7 +120,10 @@ test('the admin suspends an account and lifts it again', async ({ page, request 
 	};
 	expect(me.photographer.suspended?.reason).toBe('Bill unpaid for 30 days');
 
-	await page.getByLabel(/Reason \(kept in the record\)/).fill('Paid');
+	await page
+		.getByRole('region', { name: 'Account', exact: true })
+		.getByLabel('Reason (kept in the record)')
+		.fill('Paid');
 	await page.getByRole('button', { name: 'Lift suspension' }).click();
 	await expect(page.getByRole('button', { name: 'Suspend account' })).toBeVisible();
 	expect((await request.get(a.path)).status()).toBe(200);
