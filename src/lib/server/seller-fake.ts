@@ -1,5 +1,10 @@
 /* eslint-disable @typescript-eslint/require-await -- the fake keeps the gateway's async signatures */
-import type { SellerAccountReading, SellerGateway } from './seller-gateway.ts';
+import type {
+	CheckoutState,
+	OrderCheckout,
+	SellerAccountReading,
+	SellerGateway
+} from './seller-gateway.ts';
 
 // An in-memory Stripe for photographers' accounts (step 26). Tests set each account's state as
 // Stripe would after sign-up, and send account events.
@@ -14,6 +19,9 @@ export function createFakeSeller() {
 	>();
 	const byKey = new Map<string, string>();
 	const links: { accountId: string; refreshUrl: string; returnUrl: string }[] = [];
+	const checkouts = new Map<string, OrderCheckout & CheckoutState>();
+	/** Set to make the next Checkout page fail to open. */
+	const settings = { failCheckout: false };
 
 	const gateway: SellerGateway = {
 		async createAccount({ photographerId, email, idempotencyKey }) {
@@ -41,13 +49,56 @@ export function createFakeSeller() {
 		},
 		parseAccountEvent() {
 			throw new Error('Use the real gateway to test signatures');
+		},
+		async createCheckout(input) {
+			if (settings.failCheckout) throw new Error('Stripe is unavailable');
+			const sessionId = `cs_${run}${++n}`;
+			checkouts.set(sessionId, {
+				...input,
+				sessionId,
+				paid: false,
+				expired: false,
+				paymentIntentId: null
+			});
+			return { sessionId, url: `https://checkout.stripe.test/${sessionId}` };
+		},
+		async readCheckout(accountId, sessionId) {
+			const c = checkouts.get(sessionId);
+			if (!c || c.accountId !== accountId) throw new Error(`No such session: ${sessionId}`);
+			return state(c);
+		},
+		parsePaymentEvent() {
+			throw new Error('Use the real gateway to test signatures');
 		}
 	};
+
+	const state = (c: CheckoutState): CheckoutState => ({
+		sessionId: c.sessionId,
+		orderId: c.orderId,
+		paid: c.paid,
+		expired: c.expired,
+		paymentIntentId: c.paymentIntentId
+	});
 
 	return {
 		gateway,
 		accounts,
 		links,
+		checkouts,
+		settings,
+		/** The buyer pays on Stripe's page. */
+		pay(sessionId: string) {
+			const c = checkouts.get(sessionId)!;
+			c.paid = true;
+			c.paymentIntentId = `pi_${sessionId}`;
+			return state(c);
+		},
+		/** Stripe's page expires unpaid. */
+		expire(sessionId: string) {
+			const c = checkouts.get(sessionId)!;
+			c.expired = true;
+			return state(c);
+		},
 		/** What Stripe would report after the photographer's sign-up. */
 		set(accountId: string, reading: Partial<SellerAccountReading>) {
 			Object.assign(accounts.get(accountId)!, reading);

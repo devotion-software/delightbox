@@ -259,7 +259,7 @@ test('every photographer endpoint in the API document refuses requests without s
 	const doc = (await (await request.get('/api/v1/openapi.json')).json()) as {
 		paths: Record<string, Record<string, unknown>>;
 	};
-	const PUBLIC = /^\/api\/v1\/(auth\/|health$|signup$|openapi\.json$|galleries\/)/;
+	const PUBLIC = /^\/api\/v1\/(auth\/|health$|signup$|openapi\.json$|galleries\/|orders\/)/;
 	const METHODS = ['get', 'post', 'put', 'patch', 'delete'];
 	const checked: string[] = [];
 	for (const [path, item] of Object.entries(doc.paths)) {

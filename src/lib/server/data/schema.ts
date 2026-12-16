@@ -895,3 +895,68 @@ export const sellerAccount = mysqlTable('seller_account', {
 	statusAt: utc('status_at'),
 	...timestamps
 });
+
+/**
+ * A client's order (step 28): digital downloads from one album. Clients have no account; the
+ * buyer reaches it through a private link whose token is stored hashed (rule 4).
+ * checkout: online, waiting on Stripe's payment page (never shown to the photographer; removed
+ * if unpaid). awaiting_payment: online payment off, the photographer marks it paid.
+ */
+export const clientOrder = mysqlTable(
+	'client_order',
+	{
+		id: id(),
+		photographerId: ref('photographer_id')
+			.notNull()
+			.references(() => photographer.id, { onDelete: 'cascade' }),
+		/** No foreign key: the order outlives the album as the photographer's record. */
+		albumId: ref('album_id').notNull(),
+		/** Shown as #1001, counting up per photographer. */
+		number: int('number', { unsigned: true }).notNull(),
+		tokenHash: char('token_hash', { length: 64 }).notNull().unique(),
+		buyerEmail: varchar('buyer_email', { length: 254 }).notNull(),
+		buyerName: varchar('buyer_name', { length: 200 }).notNull(),
+		albumTitle: varchar('album_title', { length: 200 }).notNull(),
+		status: mysqlEnum('status', [
+			'checkout',
+			'awaiting_payment',
+			'paid',
+			'in_progress',
+			'sent',
+			'refunded',
+			'cancelled'
+		]).notNull(),
+		payment: mysqlEnum('payment', ['online', 'offline']).notNull(),
+		totalPence: int('total_pence', { unsigned: true }).notNull(),
+		stripeAccountId: varchar('stripe_account_id', { length: 255 }),
+		stripeSessionId: varchar('stripe_session_id', { length: 255 }).unique(),
+		stripePaymentIntentId: varchar('stripe_payment_intent_id', { length: 255 }),
+		paidAt: utc('paid_at'),
+		...timestamps
+	},
+	(t) => [
+		uniqueIndex('client_order_number').on(t.photographerId, t.number),
+		index('client_order_album').on(t.albumId, t.status),
+		index('client_order_status').on(t.status, t.createdAt)
+	]
+);
+
+/** What an order bought: one photo, or the whole album (every photo in it, now and later). */
+export const clientOrderItem = mysqlTable(
+	'client_order_item',
+	{
+		id: id(),
+		orderId: ref('order_id')
+			.notNull()
+			.references(() => clientOrder.id, { onDelete: 'cascade' }),
+		photographerId: ref('photographer_id').notNull(),
+		kind: mysqlEnum('kind', ['photo', 'album']).notNull(),
+		/** No foreign key: a photo deleted later stays on the order by its filename. */
+		photoId: ref('photo_id'),
+		filename: varchar('filename', { length: 255 }),
+		pricePence: int('price_pence', { unsigned: true }).notNull(),
+		/** The item's place in the order: album order at the time of buying. */
+		position: int('position', { unsigned: true }).notNull()
+	},
+	(t) => [index('client_order_item_order').on(t.orderId, t.position)]
+);

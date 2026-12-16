@@ -4,6 +4,7 @@
 	import GalleryView from '#lib/components/gallery/GalleryView.svelte';
 	import { Basket } from '#lib/gallery/basket.svelte.ts';
 	import { Favourites } from '#lib/gallery/favourites.svelte.ts';
+	import { Purchases } from '#lib/gallery/purchases.svelte.ts';
 	import { GalleryPhotos } from '#lib/gallery/photos.svelte.ts';
 	import type { PageProps } from './$types';
 
@@ -45,6 +46,9 @@
 	// Paid downloads (step 27): the basket is kept in this browser, read once mounted.
 	const basket = gallery?.sale ? new Basket(gallery.key, gallery.sale) : null;
 	$effect(() => basket?.load());
+	// What this browser bought here (step 28), read from its remembered order links.
+	const purchases = gallery?.sale ? new Purchases(gallery.key) : null;
+	$effect(() => void purchases?.load());
 
 	$effect(() => store?.start());
 
@@ -185,6 +189,8 @@
 		{reportHref}
 		sale={gallery.sale}
 		{basket}
+		{purchases}
+		galleryKey={gallery.key}
 	/>
 {/if}
 

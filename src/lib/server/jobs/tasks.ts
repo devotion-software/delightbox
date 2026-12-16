@@ -10,7 +10,13 @@ import type { Storage } from '../storage/create.ts';
 type Deps = {
 	data: Pick<
 		DataLayer,
-		'housekeeping' | 'forPhotographer' | 'rateLimits' | 'signup' | 'clientAccess' | 'stripeEvents'
+		| 'housekeeping'
+		| 'forPhotographer'
+		| 'rateLimits'
+		| 'signup'
+		| 'clientAccess'
+		| 'stripeEvents'
+		| 'clientOrders'
 	>;
 	storage: Pick<Storage, 'abortMultipart' | 'remove' | 'backUp' | 'readFrom' | 'read' | 'put'>;
 	/**
@@ -272,9 +278,11 @@ export function createTasks({
 		const claims = await data.signup.purgeExpired();
 		const client = await data.clientAccess.purgeExpired();
 		const deletionCodes = await housekeeping.removeSpentDeletionCodes();
+		// Online checkouts never paid (Stripe's page lasts an hour; step 28).
+		const checkouts = await data.clientOrders.removeAbandoned(new Date(Date.now() - 2 * 3600_000));
 		// Stripe resends for up to 3 days; a month of records is plenty to catch duplicates.
 		await data.stripeEvents.removeBefore(new Date(Date.now() - 30 * 24 * 3600_000));
-		return `removed ${limits} rate-limit windows, ${claims} sign-up claims, ${client.sessions} client sessions, ${client.codes} client codes, ${deletionCodes} deletion codes`;
+		return `removed ${limits} rate-limit windows, ${claims} sign-up claims, ${client.sessions} client sessions, ${client.codes} client codes, ${deletionCodes} deletion codes, ${checkouts} unpaid checkouts`;
 	}
 
 	return {

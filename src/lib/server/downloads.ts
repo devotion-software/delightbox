@@ -39,6 +39,15 @@ export async function downloadPhoto(
 		if (e instanceof NotFoundError) return apiError(404, 'not_found');
 		throw e;
 	}
+	return originalResponse(photo);
+}
+
+/**
+ * The response for one original, after the caller's checks: a redirect to a 15-minute
+ * storage link named for the photo, or streamed when DOWNLOADS_VIA_APP is set. Order
+ * downloads (step 28) use it too.
+ */
+export async function originalResponse(photo: Parameters<typeof photoLinks.download>[0]) {
 	const disposition = attachment(photo.filename);
 
 	if (DOWNLOADS_VIA_APP) {

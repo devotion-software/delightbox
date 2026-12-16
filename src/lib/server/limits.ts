@@ -46,6 +46,10 @@ export const LIMITS = {
 	 * memory (album-zips.ts).
 	 */
 	zipDownload: [{ dimension: 'ip', limit: 30, windowMs: HOUR }],
+	/** Client places an order (step 28): each sends emails or opens a Stripe page. */
+	orderPlace: [{ dimension: 'ip', limit: 20, windowMs: HOUR }],
+	/** Someone opens an order link that does not exist: a guess at an order token. */
+	orderTokenGuess: [{ dimension: 'ip', limit: 30, windowMs: 10 * MINUTE }],
 	/** Photographer opens Stripe's sign-up pages for selling (step 26). */
 	sellerConnect: [{ dimension: 'account', limit: 20, windowMs: HOUR }],
 	/** Photographer asks for a code to delete their account (step 25). */

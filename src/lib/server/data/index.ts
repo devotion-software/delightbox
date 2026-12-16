@@ -22,6 +22,7 @@ export const {
 	stripeRecords,
 	stripeEvents,
 	sellerAccounts,
+	clientOrders,
 	admin,
 	contentReports
 } = data;

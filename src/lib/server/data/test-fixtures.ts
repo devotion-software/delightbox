@@ -23,7 +23,9 @@ import {
 	billingCustomer,
 	invoice,
 	deletionCode,
-	sellerAccount
+	sellerAccount,
+	clientOrder,
+	clientOrderItem
 } from './schema.ts';
 import type { StartUploadInput } from './uploads.ts';
 
@@ -109,6 +111,18 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 		opacity: 60
 	});
 	await me.albums.update(second.id, { watermarkId: mark.id });
+	// An order placed with online payment off (step 28).
+	const order = await data.clientOrders.create({
+		photographerId: id,
+		albumId: main.id,
+		albumTitle: main.title,
+		tokenHash: `o${id}`.padEnd(64, '0'),
+		buyerEmail: `buyer@${id}.test`,
+		buyerName: 'Bea Buyer',
+		payment: 'offline',
+		stripeAccountId: null,
+		lines: [{ kind: 'photo', photoId: p1, filename: 'IMG_0001.jpg', pence: 300 }]
+	});
 
 	return {
 		id,
@@ -126,7 +140,8 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 		presetId,
 		inviteId: invite.id,
 		favouriteListId: favouriteList.id,
-		watermarkId: mark.id
+		watermarkId: mark.id,
+		orderId: order.id
 	};
 }
 
@@ -205,7 +220,16 @@ export async function snapshot(db: Db, photographerId: string) {
 		sellerAccount: await db
 			.select()
 			.from(sellerAccount)
-			.where(eq(sellerAccount.photographerId, photographerId))
+			.where(eq(sellerAccount.photographerId, photographerId)),
+		orders: byId(
+			await db.select().from(clientOrder).where(eq(clientOrder.photographerId, photographerId))
+		),
+		orderItems: byId(
+			await db
+				.select()
+				.from(clientOrderItem)
+				.where(eq(clientOrderItem.photographerId, photographerId))
+		)
 	};
 }
 

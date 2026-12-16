@@ -6,7 +6,7 @@ import { createSellerGateway, readingOf } from './seller-gateway.ts';
 // (nothing reaches Stripe), and how a v2 account's details become our status.
 
 const secret = 'whsec_account_events';
-const gateway = createSellerGateway('sk_test_not_used', secret);
+const gateway = createSellerGateway('sk_test_not_used', secret, 'whsec_payments');
 const stripe = new Stripe('sk_test_not_used');
 
 const payload = JSON.stringify({

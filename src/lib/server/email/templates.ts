@@ -231,6 +231,88 @@ export function contentReportEmail(input: {
 	return { subject, html, text: [line, `Open the report: ${url}`, appName].join('\n\n') };
 }
 
+const para = (text: string) =>
+	`<p style="margin:0 0 16px;line-height:1.5">${escapeHtml(text).replace(/\n/g, '<br>')}</p>`;
+
+/**
+ * To the buyer, once an order is paid (step 28) or placed to pay later. In the studio's
+ * branding; the button opens their private order page.
+ */
+export function orderEmail(input: {
+	brand: Brand;
+	number: number;
+	album: string;
+	total: string;
+	itemCount: string;
+	url: string;
+	/** Null once paid; otherwise how to pay the photographer. */
+	instructions: string | null;
+}): RenderedEmail {
+	const { brand, number, album, total, itemCount, url, instructions } = input;
+	const paid = instructions === null;
+	const subject = paid
+		? `Your photos from ${album} are ready`
+		: `Your order #${number}: how to pay`;
+	const lines = paid
+		? [
+				`Thank you. Order #${number} (${itemCount} from ${album}, ${total}) is paid.`,
+				'Download your full-size photos from your order page. Keep this email: the link is private to you.'
+			]
+		: [
+				`Thank you. Order #${number} (${itemCount} from ${album}) comes to ${total}.`,
+				`To pay ${brand.name}:`
+			];
+	const note = paid
+		? []
+		: [
+				'Your downloads unlock once they mark the order paid. Keep this email: the link is private to you.'
+			];
+	const html = brandedLayout(
+		brand,
+		paid ? 'Your photos are ready' : `Order #${number}`,
+		lines.map(para).join('\n') +
+			(instructions ? para(instructions) : '') +
+			note.map(para).join('\n') +
+			brandButton(brand, url, 'Open your order') +
+			`<p style="margin:0;color:#6b6b6b;font-size:14px">Reply to this email to reach ${escapeHtml(brand.name)}.</p>`
+	);
+	const text = [
+		...lines,
+		...(instructions ? [instructions] : []),
+		...note,
+		`Open your order: ${url}`,
+		`Reply to this email to reach ${brand.name}.`
+	].join('\n\n');
+	return { subject, html, text };
+}
+
+/** To the photographer: a new order (paid online, or placed to pay later). */
+export function newOrderEmail(input: {
+	appName: string;
+	number: number;
+	album: string;
+	buyer: string;
+	total: string;
+	itemCount: string;
+	paid: boolean;
+	url: string;
+}): RenderedEmail {
+	const { appName, number, album, buyer, total, itemCount, paid, url } = input;
+	const subject = `New order #${number}: ${total}`;
+	const lines = [
+		`${buyer} ordered ${itemCount} from ${album}, ${total}.`,
+		paid
+			? 'It is paid: their downloads are unlocked.'
+			: 'It is awaiting payment: they have your payment instructions. Mark it paid when the money arrives, and their downloads unlock.'
+	];
+	const html = layout(
+		`New order #${number}`,
+		lines.map(para).join('\n') +
+			`\n<p style="margin:24px 0 0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#161616;color:#ffffff;text-decoration:none;font-weight:600">Open the album</a></p>`
+	);
+	return { subject, html, text: [...lines, `Open the album: ${url}`, appName].join('\n\n') };
+}
+
 /** Used by the email tests. */
 export function testEmail(name: string): RenderedEmail {
 	return {

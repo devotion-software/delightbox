@@ -47,7 +47,9 @@ export function saleOf(
 		photoPricePence: g.photoPricePence,
 		albumPricePence: g.albumPricePence,
 		/** False while something stops the photographer selling: prices show, buying does not. */
-		open: block === null
+		open: block === null,
+		/** Paid by card on Stripe's page; otherwise the buyer pays the photographer their way. */
+		online: g.onlinePayment
 	};
 }
 

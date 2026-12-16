@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Basket } from '#lib/gallery/basket.svelte.ts';
 	import type { Favourites } from '#lib/gallery/favourites.svelte.ts';
+	import type { Purchases } from '#lib/gallery/purchases.svelte.ts';
 	import { formatPrice } from '#lib/prices.ts';
 	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
 	import HeartButton from './HeartButton.svelte';
@@ -17,6 +18,8 @@
 		/** Paid downloads (step 27): the visitor's basket and the price of one photo. */
 		basket?: Basket | null;
 		photoPricePence?: number | null;
+		/** What this browser has bought (step 28): bought photos offer their download. */
+		purchases?: Purchases | null;
 	};
 	let {
 		photos,
@@ -25,12 +28,14 @@
 		onfavourite = () => {},
 		downloadHref = null,
 		basket = null,
-		photoPricePence = null
+		photoPricePence = null,
+		purchases = null
 	}: Props = $props();
 
 	let index = $state<number | null>(null);
 	let dialog = $state<HTMLDialogElement>();
 	const current = $derived(index === null ? null : (photos[index] ?? null));
+	const boughtHref = $derived(current ? (purchases?.href(current.id) ?? null) : null);
 
 	export function open(photo: ClientPhoto) {
 		index = photos.indexOf(photo);
@@ -75,7 +80,12 @@
 					Download<span class="visually-hidden"> {current.filename}</span>
 				</a>
 			{/if}
-			{#if basket && photoPricePence !== null}
+			{#if boughtHref && current}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the order's download address from the server -->
+				<a class="download" href={boughtHref} download={current.filename}>
+					Bought · Download<span class="visually-hidden"> {current.filename}</span>
+				</a>
+			{:else if basket && photoPricePence !== null}
 				{#if basket.wholeAlbum}
 					<span class="in-basket">In your basket with the whole album</span>
 				{:else}

@@ -347,7 +347,12 @@ const SCHEMAS = {
 				properties: {
 					photoPricePence: { type: 'integer' },
 					albumPricePence: { type: ['integer', 'null'] },
-					open: { type: 'boolean' }
+					open: { type: 'boolean' },
+					online: {
+						type: 'boolean',
+						description:
+							"Paid by card on Stripe's page; otherwise the buyer pays the photographer their way"
+					}
 				}
 			}
 		}
@@ -2144,6 +2149,116 @@ const OWN_PATHS = {
 	}
 };
 
+const tokenParam = {
+	name: 'token',
+	in: 'path',
+	required: true,
+	schema: { type: 'string', pattern: '^[A-Za-z0-9_-]{20,64}$' },
+	description: 'The private order token, from placing the order or the emailed link'
+};
+const orderErrors = {
+	404: error('not_found: no such order (or an unpaid online checkout that expired)'),
+	429: error('too_many_requests: 30 unknown order links per 10 minutes per IP')
+};
+
+/** Checkout and the buyer's private order link (step 28). No account. */
+const ORDER_PATHS = {
+	'/api/v1/galleries/{key}/orders': {
+		parameters: [keyParam],
+		post: {
+			tags: ['Client orders'],
+			summary: "Place an order from the client's basket",
+			description:
+				"Priced again from the album's current prices (photos not in the album are left out). With online payment, payUrl is Stripe's payment page on the photographer's own account (it lasts an hour; an unpaid order is then removed). Otherwise payUrl is null, the order awaits payment and the buyer is emailed how to pay. The token is returned only here and in the buyer's email; keep it. 20 an hour per IP.",
+			security: [],
+			requestBody: body({
+				type: 'object',
+				additionalProperties: false,
+				required: ['email', 'name'],
+				properties: {
+					photoIds: { type: 'array', items: { type: 'string' }, maxItems: 10000 },
+					wholeAlbum: { type: 'boolean' },
+					email: { type: 'string', format: 'email', maxLength: 254 },
+					name: { type: 'string', maxLength: 200 }
+				}
+			}),
+			responses: {
+				201: okWith('Placed', {
+					type: 'object',
+					properties: {
+						number: { type: 'integer', description: 'Counts up per photographer from 1001' },
+						token: { type: 'string' },
+						orderPath: { type: 'string', description: 'The private order page' },
+						payUrl: { type: ['string', 'null'] }
+					}
+				}),
+				400: invalid,
+				401: error('locked: the gallery needs unlocking first'),
+				404: notFound,
+				409: error(
+					'not_for_sale (downloads are not paid), cannot_sell (the photographer cannot take orders now) or payment_unavailable (Stripe could not start; try again)'
+				),
+				429: error('too_many_requests')
+			}
+		}
+	},
+	'/api/v1/orders/{token}': {
+		parameters: [tokenParam],
+		get: {
+			tags: ['Client orders'],
+			summary: 'The order: status, items, total and, once paid, its downloads',
+			description:
+				"status is checkout (still on Stripe's page), awaiting_payment, paid, in_progress, sent, refunded or cancelled. An online order still in checkout is checked with Stripe on each read. paymentInstructions is set while awaiting payment. downloads is null until paid; then available is false once the album has expired or been deleted.",
+			security: [],
+			responses: {
+				200: okWith('Order', { type: 'object', properties: { order: { type: 'object' } } }),
+				...orderErrors
+			}
+		}
+	},
+	'/api/v1/orders/{token}/photos/{photoId}/download': {
+		parameters: [tokenParam, idParam('photoId')],
+		get: {
+			tags: ['Client orders'],
+			summary:
+				'Download one clean original the order paid for (also on watermarked albums): a redirect to a 15-minute storage link. 300 an hour per IP.',
+			security: [],
+			responses: {
+				302: { description: 'Redirect to the file' },
+				403: error('not_paid: the order is not paid, or the album is gone'),
+				...orderErrors,
+				404: error('not_found: no such order, or the photo is not in it')
+			}
+		}
+	},
+	'/api/v1/orders/{token}/zip': {
+		parameters: [tokenParam],
+		get: {
+			tags: ['Client orders'],
+			summary: 'Every photo the order paid for, as one zip; resumable like album zips',
+			security: [],
+			parameters: [
+				{ name: 'Range', in: 'header', required: false, schema: { type: 'string' } },
+				{ name: 'If-Range', in: 'header', required: false, schema: { type: 'string' } }
+			],
+			responses: {
+				200: zipResponses[200],
+				206: zipResponses[206],
+				403: error('not_paid: the order is not paid, or the album is gone'),
+				416: zipResponses[416],
+				...orderErrors,
+				429: zipResponses[429]
+			}
+		},
+		head: {
+			tags: ['Client orders'],
+			summary: 'The same headers as GET, without the zip.',
+			security: [],
+			responses: { 200: { description: 'Headers only' }, ...orderErrors }
+		}
+	}
+};
+
 type OpenApiDoc = {
 	paths?: Record<string, unknown>;
 	components?: Record<string, Record<string, unknown>>;
@@ -2189,6 +2304,7 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			...UNLOCK_PATHS,
 			...DOWNLOAD_PATHS,
 			...ZIP_PATHS,
+			...ORDER_PATHS,
 			...FAVOURITE_PATHS,
 			...CLIENT_FAVOURITE_PATHS,
 			...authPaths

@@ -14,7 +14,7 @@ import { RESERVED_SLUGS } from './slugs.ts';
 //   admin:        platform admins (step 24): hooks.server.ts checks ADMIN_EMAILS for /admin,
 //                 and every load and action calls requireAdmin(event) again.
 
-type Kind = 'photographer' | 'client' | 'public' | 'admin';
+type Kind = 'photographer' | 'client' | 'order' | 'public' | 'admin';
 const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	// Photographer pages
 	'(app)/+layout.server.ts': { kind: 'photographer' },
@@ -87,6 +87,11 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	'api/v1/galleries/[key]/code/+server.ts': { kind: 'client' },
 	'api/v1/galleries/[key]/code/verify/+server.ts': { kind: 'client' },
 	'api/v1/galleries/[key]/basket/quote/+server.ts': { kind: 'client' },
+	'api/v1/galleries/[key]/orders/+server.ts': { kind: 'client' },
+	'api/v1/orders/[token]/+server.ts': { kind: 'order' },
+	'api/v1/orders/[token]/photos/[photoId]/download/+server.ts': { kind: 'order' },
+	'api/v1/orders/[token]/zip/+server.ts': { kind: 'order' },
+	'orders/[token]/+page.server.ts': { kind: 'order' },
 	'api/v1/galleries/[key]/favourites/+server.ts': { kind: 'client' },
 	'api/v1/galleries/[key]/favourites/[photoId]/+server.ts': { kind: 'client' },
 	'i/[token]/+server.ts': { kind: 'client' },
@@ -111,6 +116,10 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	'api/stripe/webhook/+server.ts': {
 		kind: 'public',
 		why: 'Stripe calls it; the Stripe-Signature header is verified first'
+	},
+	'api/stripe/connect-webhook/+server.ts': {
+		kind: 'public',
+		why: "Stripe calls it with payments on photographers' accounts; the signature is verified first"
 	},
 	'api/stripe/account-events/+server.ts': {
 		kind: 'public',
@@ -149,7 +158,7 @@ const urlOf = (file: string) =>
 
 const source = (file: string) => readFileSync(join(ROOT, file), 'utf8');
 const UNSCOPED =
-	/\b(findGalleryByKey|clientAccess|housekeeping|signup|emailOutbox|rateLimits|createPhotographer|isCurrentLogo|isCurrentFont|stripeRecords|stripeEvents|sellerAccounts|admin|contentReports)\b/;
+	/\b(findGalleryByKey|clientAccess|housekeeping|signup|emailOutbox|rateLimits|createPhotographer|isCurrentLogo|isCurrentFont|stripeRecords|stripeEvents|sellerAccounts|clientOrders|admin|contentReports)\b/;
 
 describe('route audit', () => {
 	const files = serverFiles(ROOT).sort();
@@ -179,6 +188,15 @@ describe('route audit', () => {
 				// gallery-api.ts (accessFor, withGallery) and client-unlock.ts (rate-limited guesses).
 				/\b(accessFor\(event|withGallery\(event|unlockWithSecret\(event|requestCode\(event|verifyCode\(event|startSession\(event)/
 			);
+		}
+	});
+
+	it('order routes go through the private link check', () => {
+		for (const file of files.filter((f) => ROUTES[f]?.kind === 'order')) {
+			expect(accessFor(urlOf(file)), file).toBe('public');
+			const code = source(file);
+			expect(code, `${file} must check the order link`).toMatch(/\b(withOrder|orderFor)\(event/);
+			expect(code, `${file} uses an unscoped data entry point`).not.toMatch(UNSCOPED);
 		}
 	});
 

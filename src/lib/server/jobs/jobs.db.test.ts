@@ -603,7 +603,7 @@ describe('expired records', () => {
 	it('runs every clean-up', async () => {
 		const tasks = createTasks({ data: env.data, storage: fakeStorage() });
 		expect(await tasks.removeExpiredRecords()).toMatch(
-			/^removed \d+ rate-limit windows, \d+ sign-up claims, \d+ client sessions, \d+ client codes, \d+ deletion codes$/
+			/^removed \d+ rate-limit windows, \d+ sign-up claims, \d+ client sessions, \d+ client codes, \d+ deletion codes, \d+ unpaid checkouts$/
 		);
 	});
 });

@@ -123,6 +123,12 @@ export const variables = defineEnvVars({
 		schema: (v) => v || undefined
 	},
 
+	STRIPE_CONNECT_WEBHOOK_SECRET: {
+		description:
+			"Signing secret (whsec_...) of the webhook for payments on photographers' Stripe accounts (Connected accounts, sent to {ORIGIN}/api/stripe/connect-webhook). Needed when CONNECT_ENABLED=1.",
+		schema: (v) => v || undefined
+	},
+
 	// --- Platform admin (step 24) ---
 	ADMIN_EMAILS: {
 		description:

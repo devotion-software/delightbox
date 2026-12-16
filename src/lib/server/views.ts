@@ -140,7 +140,12 @@ export function galleryView(
 		cover: { thumbUrl: string; previewUrl: string } | null;
 		fonts?: UploadedFonts;
 		/** Paid downloads (step 27): prices and whether buying is open; null when not paid. */
-		sale?: { photoPricePence: number; albumPricePence: number | null; open: boolean } | null;
+		sale?: {
+			photoPricePence: number;
+			albumPricePence: number | null;
+			open: boolean;
+			online: boolean;
+		} | null;
 	}
 ) {
 	return {

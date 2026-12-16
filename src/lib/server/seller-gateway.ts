@@ -11,6 +11,35 @@ export type SellerAccountReading = SellerAccountState & { closed: boolean };
 /** An account event, verified. Thin events: we read the account itself, never the event body. */
 export type AccountEvent = { eventId: string; type: string; accountId: string | null };
 
+/** A Checkout page for one order, on the photographer's own account (step 28). */
+export type OrderCheckout = {
+	accountId: string;
+	orderId: string;
+	description: string;
+	buyerEmail: string;
+	lines: { name: string; unitPence: number; quantity: number }[];
+	successUrl: string;
+	cancelUrl: string;
+	expiresAt: Date;
+};
+
+/** What Stripe says about an order's Checkout page. */
+export type CheckoutState = {
+	sessionId: string;
+	orderId: string | null;
+	paid: boolean;
+	expired: boolean;
+	paymentIntentId: string | null;
+};
+
+/** A payment event from a photographer's account, verified (step 28). */
+export type PaymentEvent = {
+	eventId: string;
+	type: string;
+	accountId: string | null;
+	checkout: CheckoutState | null;
+};
+
 export interface SellerGateway {
 	/** Makes a Stripe account for the photographer. The same key returns the same account. */
 	createAccount(input: {
@@ -28,6 +57,22 @@ export interface SellerGateway {
 	readAccount(accountId: string): Promise<SellerAccountReading>;
 	/** Checks the Stripe-Signature header; throws if it does not match. */
 	parseAccountEvent(rawBody: string, signature: string): AccountEvent;
+	/** Stripe's payment page for an order, charged on the photographer's account. */
+	createCheckout(input: OrderCheckout): Promise<{ sessionId: string; url: string }>;
+	readCheckout(accountId: string, sessionId: string): Promise<CheckoutState>;
+	/** Checks a payment event's signature (the connected-accounts destination); throws if bad. */
+	parsePaymentEvent(rawBody: string, signature: string): PaymentEvent;
+}
+
+function checkoutState(s: Stripe.Checkout.Session): CheckoutState {
+	const intent = s.payment_intent;
+	return {
+		sessionId: s.id,
+		orderId: s.metadata?.orderId ?? s.client_reference_id ?? null,
+		paid: s.status === 'complete' && s.payment_status === 'paid',
+		expired: s.status === 'expired',
+		paymentIntentId: typeof intent === 'string' ? intent : (intent?.id ?? null)
+	};
 }
 
 /** Account events the endpoint should send (Stripe Dashboard → event destination). */
@@ -59,7 +104,11 @@ const INCLUDE: Stripe.V2.Core.AccountRetrieveParams.Include[] = [
 	'requirements'
 ];
 
-export function createSellerGateway(secretKey: string, eventsSecret: string): SellerGateway {
+export function createSellerGateway(
+	secretKey: string,
+	eventsSecret: string,
+	paymentsSecret: string
+): SellerGateway {
 	const stripe = new Stripe(secretKey, { maxNetworkRetries: 2 });
 
 	return {
@@ -100,6 +149,59 @@ export function createSellerGateway(secretKey: string, eventsSecret: string): Se
 
 		async readAccount(accountId) {
 			return readingOf(await stripe.v2.core.accounts.retrieve(accountId, { include: INCLUDE }));
+		},
+
+		async createCheckout(input) {
+			const session = await stripe.checkout.sessions.create(
+				{
+					mode: 'payment',
+					currency: 'gbp',
+					// Cards, including Apple Pay and Google Pay: payment is known at once.
+					allowed_payment_method_types: ['card'],
+					customer_email: input.buyerEmail,
+					client_reference_id: input.orderId,
+					metadata: { orderId: input.orderId },
+					payment_intent_data: {
+						description: input.description,
+						metadata: { orderId: input.orderId }
+					},
+					line_items: input.lines.map((l) => ({
+						quantity: l.quantity,
+						price_data: {
+							currency: 'gbp',
+							unit_amount: l.unitPence,
+							product_data: { name: l.name }
+						}
+					})),
+					expires_at: Math.floor(input.expiresAt.getTime() / 1000),
+					success_url: input.successUrl,
+					cancel_url: input.cancelUrl
+				},
+				// Direct charge on the photographer's account; no application fee.
+				{ stripeContext: input.accountId, idempotencyKey: `order-checkout-${input.orderId}` }
+			);
+			if (!session.url) throw new Error('Stripe returned no Checkout address');
+			return { sessionId: session.id, url: session.url };
+		},
+
+		async readCheckout(accountId, sessionId) {
+			return checkoutState(
+				await stripe.checkout.sessions.retrieve(sessionId, {}, { stripeContext: accountId })
+			);
+		},
+
+		parsePaymentEvent(rawBody, signature) {
+			const event = stripe.webhooks.constructEvent(rawBody, signature, paymentsSecret);
+			const object = event.data.object as { object?: string };
+			return {
+				eventId: event.id,
+				type: event.type,
+				accountId: event.account ?? null,
+				checkout:
+					object.object === 'checkout.session'
+						? checkoutState(object as Stripe.Checkout.Session)
+						: null
+			};
 		},
 
 		parseAccountEvent(rawBody, signature) {

@@ -92,13 +92,32 @@ export async function downloadZip(
 	if (!found) return apiError(404, 'not_found');
 	if (found.photos.length === 0) return apiError(404, 'no_photos');
 
-	const entries = zipEntries(found.photos, found.folders);
+	return zipResponse(event, {
+		entries: zipEntries(found.photos, found.folders),
+		filename: zipFilename(gallery.slug, choice, 'folder' in found ? found.folder : undefined),
+		label: `album ${gallery.albumId}`,
+		head
+	});
+}
+
+/**
+ * Streams a zip of these entries, after the caller's checks: whole, or (once every photo's
+ * checksum is known) any byte range of it. Order downloads (step 28) use it too.
+ */
+export function zipResponse(
+	event: Pick<RequestEvent, 'getClientAddress' | 'request'>,
+	{
+		entries,
+		filename,
+		label,
+		head = false
+	}: { entries: ReturnType<typeof zipEntries>; filename: string; label: string; head?: boolean }
+) {
+	const ip = event.getClientAddress();
 	const zip = createZip(entries);
 	const headers = new Headers({
 		'content-type': 'application/zip',
-		'content-disposition': attachment(
-			zipFilename(gallery.slug, choice, 'folder' in found ? found.folder : undefined)
-		),
+		'content-disposition': attachment(filename),
 		'x-content-type-options': 'nosniff'
 	});
 	let range = null;
@@ -141,7 +160,7 @@ export async function downloadZip(
 			);
 		} catch (error) {
 			// The client sees a download that stopped short, never a broken zip.
-			console.error(`[zip] album ${gallery.albumId} stopped: ${String(error)}`);
+			console.error(`[zip] ${label} stopped: ${String(error)}`);
 			throw error;
 		}
 	}

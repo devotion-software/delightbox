@@ -122,7 +122,8 @@ describe('client gallery sale', () => {
 		expect(saleOf(gallery, true)).toEqual({
 			photoPricePence: 300,
 			albumPricePence: 2000,
-			open: false
+			open: false,
+			online: true
 		});
 
 		await me.selling.update({ onlinePayment: false, paymentInstructions: 'Bank transfer' });

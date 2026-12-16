@@ -2,8 +2,10 @@ import { expect, test, type APIRequestContext, type Browser, type Page } from '@
 import { E2E } from './env.ts';
 import {
 	apiToken,
+	checkOnPhone,
 	createAccount,
 	expectAccessible,
+	query,
 	resetRateLimits,
 	signInWithCode
 } from './helpers.ts';
@@ -233,4 +235,128 @@ test('the basket fits a phone', async ({ page, request, browser }) => {
 		() => document.documentElement.scrollWidth - document.documentElement.clientWidth
 	);
 	expect(overflow).toBe(0);
+});
+
+/** The newest email to this address with this subject, from Mailpit: its text. */
+async function emailTo(to: string, subject: RegExp) {
+	let text = '';
+	await expect
+		.poll(
+			async () => {
+				const search = await fetch(
+					`${E2E.mailpitUrl}/api/v1/search?query=${encodeURIComponent(`to:"${to}"`)}`
+				);
+				const { messages } = (await search.json()) as {
+					messages: { ID: string; Subject: string }[];
+				};
+				const found = messages.find((m) => subject.test(m.Subject));
+				if (!found) return '';
+				const message = await fetch(`${E2E.mailpitUrl}/api/v1/message/${found.ID}`);
+				text = ((await message.json()) as { Text: string }).Text;
+				return text;
+			},
+			{ message: `email to ${to}`, timeout: 15_000 }
+		)
+		.toBeTruthy();
+	return text;
+}
+
+test('a client orders, pays the photographer their way, then downloads', async ({
+	page,
+	request,
+	browser
+}) => {
+	const a = await publishedAlbum(page, request, 'Order Light');
+	await sellOwnWay(a);
+	await a.api.patch(`/albums/${a.albumId}`, {
+		downloadMode: 'paid',
+		photoPricePence: 300,
+		albumPricePence: 800
+	});
+
+	const c = await clientPage(browser);
+	await c.goto(a.path);
+	await c.getByRole('button', { name: 'Open PD_1.jpg' }).click();
+	await c.getByRole('button', { name: 'Add to basket · £3.00 PD_1.jpg' }).click();
+	await c.getByRole('button', { name: 'Next' }).click();
+	await c.getByRole('button', { name: 'Add to basket · £3.00 PD_2.jpg' }).click();
+	await c.getByRole('button', { name: 'Close' }).click();
+	await c.getByRole('button', { name: 'Basket (2)' }).click();
+	const basket = c.getByRole('dialog', { name: 'Your basket' });
+	await basket.getByRole('button', { name: 'Check out' }).click();
+	await basket.getByRole('button', { name: 'Place order' }).click();
+	await expect(basket.getByRole('alert')).toHaveText('Enter your email address');
+	const buyer = `buyer-${Date.now()}@example.test`;
+	await basket.getByLabel('Email').fill(buyer);
+	await basket.getByLabel('Name').fill('Bea Buyer');
+	await expectAccessible(c);
+	await basket.getByRole('button', { name: 'Place order' }).click();
+
+	// The private order page: how to pay, nothing to download yet.
+	await expect(c).toHaveURL(/\/orders\/[A-Za-z0-9_-]{20,}$/);
+	const orderUrl = c.url();
+	const token = orderUrl.split('/').pop()!;
+	await expect(c.getByRole('heading', { name: /^Order #\d+$/ })).toBeVisible();
+	await expect(c.getByRole('status')).toHaveText('Awaiting payment');
+	await expect(c.getByText('Bank transfer to 12-34-56 12345678')).toBeVisible();
+	await expect(c.getByText('£6.00')).toBeVisible();
+	await expect(c.getByRole('link', { name: /^Download/ })).toHaveCount(0);
+	await expectAccessible(c);
+
+	// Emailed to the buyer, with the link and how to pay; the photographer is told too.
+	const toBuyer = await emailTo(buyer, /how to pay$/);
+	expect(toBuyer).toContain(orderUrl);
+	expect(toBuyer).toContain('Bank transfer to 12-34-56 12345678');
+	expect(await emailTo(a.email, /^New order #\d+: £6\.00$/)).toContain('Bea Buyer');
+
+	// Files stay locked until it is paid.
+	const order = (await (await request.get(`/api/v1/orders/${token}`)).json()) as {
+		order: { status: string; items: { photoId: string }[]; downloads: unknown };
+	};
+	expect(order.order).toMatchObject({ status: 'awaiting_payment', downloads: null });
+	const locked = await request.get(
+		`/api/v1/orders/${token}/photos/${order.order.items[0].photoId}/download`,
+		{ maxRedirects: 0 }
+	);
+	expect(locked.status()).toBe(403);
+	expect((await request.get(`/api/v1/orders/${token}/zip`)).status()).toBe(403);
+
+	// The photographer marks it paid (the button arrives in step 29).
+	await query(
+		`update client_order set status = 'paid', paid_at = now() where token_hash = sha2(?, 256)`,
+		[token]
+	);
+	await c.reload();
+	await expect(c.getByRole('status')).toHaveText('Paid');
+	await expect(c.getByRole('link', { name: 'Download PD_1.jpg' })).toBeVisible();
+	await expect(c.getByRole('link', { name: 'Download all (2)' })).toBeVisible();
+	await expectAccessible(c);
+	const one = await request.get(
+		`/api/v1/orders/${token}/photos/${order.order.items[0].photoId}/download`,
+		{ maxRedirects: 0 }
+	);
+	expect(one.status()).toBe(302);
+	const zip = await request.get(`/api/v1/orders/${token}/zip`);
+	expect(zip.status()).toBe(200);
+	expect(zip.headers()['content-type']).toBe('application/zip');
+
+	// Back in the gallery, bought photos offer their download, and the order is listed.
+	await c.goto(a.path);
+	await c.getByRole('button', { name: 'Open PD_1.jpg' }).click();
+	await expect(c.getByRole('link', { name: 'Bought · Download PD_1.jpg' })).toBeVisible();
+	await c.getByRole('button', { name: 'Close' }).click();
+	await c.getByRole('button', { name: 'Basket (0)' }).click();
+	await expect(basket.getByRole('link', { name: /^Order #\d+$/ })).toBeVisible();
+
+	// On a phone.
+	await c.setViewportSize({ width: 375, height: 812 });
+	await c.goto(orderUrl);
+	await checkOnPhone(c, 'test-results/order-phone.png');
+});
+
+test('order links are private: wrong tokens are refused and limited', async ({ request }) => {
+	for (let i = 0; i < 30; i++)
+		expect((await request.get(`/api/v1/orders/${'x'.repeat(32)}${i}`)).status()).toBe(404);
+	const limited = await request.get(`/api/v1/orders/${'y'.repeat(32)}`);
+	expect(limited.status()).toBe(429);
 });

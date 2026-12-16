@@ -53,6 +53,13 @@ type Case = {
 
 // Built lazily: a and b exist only after beforeAll.
 const cases = (): Case[] => [
+	// Orders (step 28)
+	{
+		fn: 'orders.get',
+		does: "reads A's order",
+		call: (d) => d.orders.get(a.orderId),
+		error: NotFoundError
+	},
 	// Albums
 	{
 		fn: 'albums.get',
@@ -546,7 +553,8 @@ const SCOPED_WITHOUT_IDS = [
 	'selling.update',
 	'selling.saveAccount',
 	'selling.setStatus',
-	'selling.forgetAccount'
+	'selling.forgetAccount',
+	'orders.list'
 ];
 
 // Functions that take IDs but skip, rather than refuse, ones the caller does not own.
@@ -583,6 +591,13 @@ describe('isolation between photographers', () => {
 		for (const row of await bData.presets.list()) expect(row.id).not.toBe(a.presetId);
 		expect(await bData.albums.list()).toHaveLength(2);
 		expect(await bData.albums.listDeleted()).toHaveLength(1);
+	});
+
+	it("order lists show only the caller's own", async () => {
+		const bData = env.data.forPhotographer(b.id);
+		const ids = (await bData.orders.list()).map((o) => o.id);
+		expect(ids).toEqual([b.orderId]);
+		expect(await bData.orders.list(a.albumId)).toEqual([]);
 	});
 
 	it("watermark lists and counts show only the caller's own", async () => {

@@ -1,0 +1,268 @@
+import { z } from 'zod';
+import { plural } from '../format.ts';
+import { formatPrice, priceBasket, type Basket } from '../prices.ts';
+import { brandFor } from './branding.ts';
+import { ConflictError, InvalidInputError, parseInput } from './data/errors.ts';
+import type { createDataLayer } from './data/layer.ts';
+import { PAID_STATUSES, type OrderWithItems } from './data/orders.ts';
+import type { OutboxMessage } from './data/email-outbox.ts';
+import { newOrderEmail, orderEmail } from './email/templates.ts';
+import { galleryPath, type Gallery } from './gallery-access.ts';
+import { inAlbumOrder } from './photo-links.ts';
+import { newToken, sha256 } from './secrets.ts';
+import type { CheckoutState, PaymentEvent, SellerGateway } from './seller-gateway.ts';
+import { saleOf } from './selling.ts';
+
+// Checkout and orders (step 28). The basket is priced again here from the album's current
+// prices; online orders are paid on Stripe's page on the photographer's own account, others
+// wait for the photographer to mark them paid (step 29). Kept free of environment settings so
+// tests run it with a fake Stripe; stripe.ts wires it up.
+
+type Data = Pick<
+	ReturnType<typeof createDataLayer>,
+	'forPhotographer' | 'clientOrders' | 'stripeRecords'
+>;
+
+/** Stripe's page lasts an hour (its minimum is 30 minutes). */
+export const CHECKOUT_MINUTES = 60;
+
+const buyerInput = z.strictObject({
+	email: z.email('Enter your email address').max(254),
+	name: z.string().trim().min(1, 'Enter your name').max(200)
+});
+
+const itemCount = (o: OrderWithItems) =>
+	o.items.some((i) => i.kind === 'album') ? 'the whole album' : plural(o.items.length, 'photo');
+
+export function createOrders(deps: {
+	data: Data;
+	gateway: SellerGateway | null;
+	sendEmail: (message: OutboxMessage) => Promise<unknown>;
+	origin: string;
+	appName: string;
+	now?: () => Date;
+}) {
+	const { data, origin } = deps;
+	const now = deps.now ?? (() => new Date());
+	const orderUrl = (token: string) => `${origin}/orders/${token}`;
+
+	/** The album's photos in album order (only finished ones). */
+	async function albumPhotos(photographerId: string, albumId: string) {
+		const me = data.forPhotographer(photographerId);
+		const [folders, photos] = await Promise.all([
+			me.folders.list(albumId),
+			me.photos.list(albumId)
+		]);
+		return inAlbumOrder(
+			photos,
+			folders.map((f) => f.id)
+		);
+	}
+
+	/** The buyer's and the photographer's emails for a placed or newly paid order. */
+	async function sendOrderEmails(order: OrderWithItems, token: string | null) {
+		const me = await data.forPhotographer(order.photographerId).photographer.get();
+		const settings = await data.forPhotographer(order.photographerId).selling.settings();
+		const contact = await data.stripeRecords.contactOf(order.photographerId);
+		const paid = PAID_STATUSES.includes(order.status);
+		const total = formatPrice(order.totalPence);
+		// Only the buyer holds the link: without it (the webhook), only the photographer is told.
+		if (token)
+			await deps.sendEmail({
+				kind: 'order',
+				priority: 1,
+				to: order.buyerEmail,
+				...orderEmail({
+					brand: brandFor(me, origin),
+					number: order.number,
+					album: order.albumTitle,
+					total,
+					itemCount: itemCount(order),
+					url: orderUrl(token),
+					instructions: paid ? null : settings.paymentInstructions
+				}),
+				photographerId: order.photographerId,
+				fromName: me.businessName,
+				replyTo: contact.email,
+				// The link is a secret: the email body is wiped once sent.
+				wipeAt: new Date(now().getTime() + 7 * 86_400_000)
+			});
+		await deps.sendEmail({
+			kind: 'new_order',
+			priority: 1,
+			to: contact.email,
+			...newOrderEmail({
+				appName: deps.appName,
+				number: order.number,
+				album: order.albumTitle,
+				buyer: `${order.buyerName} (${order.buyerEmail})`,
+				total,
+				itemCount: itemCount(order),
+				paid,
+				url: `${origin}/albums/${order.albumId}`
+			}),
+			photographerId: order.photographerId
+		});
+	}
+
+	/** Applies what Stripe says about an order's payment page. */
+	async function applyCheckout(order: OrderWithItems, state: CheckoutState, token: string | null) {
+		if (order.status !== 'checkout') return 'unchanged';
+		if (state.paid) {
+			if (!(await data.clientOrders.markPaidOnline(order.id, state.paymentIntentId)))
+				return 'unchanged';
+			const paid = (await data.clientOrders.byId(order.id))!;
+			await sendOrderEmails(paid, token);
+			return 'paid';
+		}
+		if (state.expired) {
+			await data.clientOrders.removeCheckout(order.id);
+			return 'removed';
+		}
+		return 'unchanged';
+	}
+
+	return {
+		/**
+		 * Places an order from a client's basket. Online: returns Stripe's payment page to open.
+		 * Otherwise the order waits for payment and both emails go now. Either way the private
+		 * order token is returned once, for the buyer's browser.
+		 */
+		async place(gallery: Gallery, key: string, input: Basket & { email: string; name: string }) {
+			const buyer = parseInput(buyerInput, { email: input.email, name: input.name });
+			const sale = saleOf(gallery, deps.gateway !== null);
+			if (!sale) throw new ConflictError('not_for_sale', 'This gallery is not selling downloads.');
+			if (!sale.open) throw new ConflictError('cannot_sell', 'Photos cannot be bought right now.');
+			const photos = await albumPhotos(gallery.photographerId, gallery.albumId);
+			const quote = priceBasket(
+				sale,
+				photos.map((p) => p.id),
+				input
+			);
+			if (quote.lines.length === 0)
+				throw new InvalidInputError('Your basket is empty', [
+					{ path: ['photoIds'], message: 'Your basket is empty' }
+				]);
+			const names = new Map(photos.map((p) => [p.id, p.filename]));
+			const online = gallery.onlinePayment;
+			const account = online
+				? (await data.forPhotographer(gallery.photographerId).selling.settings()).account
+				: null;
+			if (online && (!deps.gateway || account?.status !== 'active'))
+				throw new ConflictError('cannot_sell', 'Photos cannot be bought right now.');
+
+			const token = newToken();
+			const placed = await data.clientOrders.create({
+				photographerId: gallery.photographerId,
+				albumId: gallery.albumId,
+				albumTitle: gallery.title,
+				tokenHash: sha256(token),
+				buyerEmail: buyer.email.toLowerCase(),
+				buyerName: buyer.name,
+				payment: online ? 'online' : 'offline',
+				stripeAccountId: account?.stripeAccountId ?? null,
+				lines: quote.lines.map((l) =>
+					l.kind === 'album'
+						? { kind: 'album', photoId: null, filename: null, pence: l.pence }
+						: {
+								kind: 'photo',
+								photoId: l.photoId,
+								filename: names.get(l.photoId) ?? null,
+								pence: l.pence
+							}
+				)
+			});
+
+			if (!online) {
+				await sendOrderEmails((await data.clientOrders.byId(placed.id))!, token);
+				return { token, number: placed.number, payUrl: null };
+			}
+
+			const photoLines = quote.lines.filter((l) => l.kind === 'photo');
+			const albumLine = quote.lines.find((l) => l.kind === 'album');
+			try {
+				const session = await deps.gateway!.createCheckout({
+					accountId: account!.stripeAccountId,
+					orderId: placed.id,
+					description: `Order #${placed.number}: ${gallery.title}`,
+					buyerEmail: buyer.email,
+					lines: albumLine
+						? [{ name: `Whole album: ${gallery.title}`, unitPence: albumLine.pence, quantity: 1 }]
+						: [
+								{
+									name: `Photo download: ${gallery.title}`,
+									unitPence: photoLines[0].pence,
+									quantity: photoLines.length
+								}
+							],
+					successUrl: `${orderUrl(token)}?paid`,
+					cancelUrl: origin + galleryPath(gallery.studioSlug, gallery.slug, key),
+					expiresAt: new Date(now().getTime() + CHECKOUT_MINUTES * 60_000)
+				});
+				await data.clientOrders.setSession(placed.id, session.sessionId);
+				return { token, number: placed.number, payUrl: session.url };
+			} catch (e) {
+				await data.clientOrders.removeCheckout(placed.id);
+				console.error(`[orders] Checkout for order ${placed.id} failed: ${String(e)}`);
+				throw new ConflictError(
+					'payment_unavailable',
+					'Payment could not start. Please try again in a moment.'
+				);
+			}
+		},
+
+		/**
+		 * The buyer's order by its private token, or null. An online order still on Stripe's
+		 * page is checked with Stripe now (the buyer is back before the webhook).
+		 */
+		async open(token: string) {
+			if (!/^[A-Za-z0-9_-]{20,64}$/.test(token)) return null;
+			let order = await data.clientOrders.byTokenHash(sha256(token));
+			if (!order) return null;
+			if (
+				order.status === 'checkout' &&
+				order.stripeSessionId &&
+				order.stripeAccountId &&
+				deps.gateway
+			) {
+				const state = await deps.gateway
+					.readCheckout(order.stripeAccountId, order.stripeSessionId)
+					.catch(() => null);
+				if (state) {
+					const result = await applyCheckout(order, state, token);
+					if (result === 'removed') return null;
+					order = (await data.clientOrders.byId(order.id))!;
+				}
+			}
+			return order;
+		},
+
+		/** A verified payment event from a photographer's account. */
+		async handlePaymentEvent(event: PaymentEvent) {
+			if (!event.checkout || !event.type.startsWith('checkout.session.')) return 'ignored';
+			const order = await data.clientOrders.bySession(event.checkout.sessionId);
+			// Only the account the order was placed on can pay or expire it.
+			if (!order || order.stripeAccountId !== event.accountId) return 'ignored';
+			return applyCheckout(order, event.checkout, null);
+		},
+
+		/**
+		 * The photos an order unlocks, in album order: none until paid or once the album is
+		 * gone; the whole album covers every photo in it now, including ones added later.
+		 */
+		async photosFor(order: OrderWithItems) {
+			if (!PAID_STATUSES.includes(order.status)) return [];
+			if (!(await data.clientOrders.albumOpen(order))) return [];
+			const photos = await albumPhotos(order.photographerId, order.albumId);
+			if (order.items.some((i) => i.kind === 'album')) return photos;
+			const bought = new Set(order.items.map((i) => i.photoId));
+			return photos.filter((p) => bought.has(p.id));
+		},
+
+		/** Unpaid online checkouts left behind (their page has expired). */
+		removeAbandoned: () =>
+			data.clientOrders.removeAbandoned(new Date(now().getTime() - 2 * CHECKOUT_MINUTES * 60_000))
+	};
+}
+
+export type Orders = ReturnType<typeof createOrders>;

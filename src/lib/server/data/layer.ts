@@ -13,6 +13,7 @@ import { presetFunctions } from './presets.ts';
 import { purgeFunctions } from './purge.ts';
 import { deletionFunctions } from './deletion.ts';
 import { sellerAccountFunctions, sellingFunctions } from './selling.ts';
+import { clientOrderFunctions, orderFunctions } from './orders.ts';
 import { emailOutboxFunctions } from './email-outbox.ts';
 import { rateLimitFunctions } from './rate-limit.ts';
 import { signupFunctions } from './signup.ts';
@@ -50,7 +51,8 @@ export function createDataLayer(ctx: Context) {
 				billing: billingFunctions(ctx, photographerId),
 				purge: purgeFunctions(ctx, photographerId),
 				deletion: deletionFunctions(ctx, photographerId),
-				selling: sellingFunctions(ctx, photographerId)
+				selling: sellingFunctions(ctx, photographerId),
+				orders: orderFunctions(ctx, photographerId)
 			};
 		},
 
@@ -99,6 +101,13 @@ export function createDataLayer(ctx: Context) {
 		 * album the server found and the visitor's confirmed email or cookie token.
 		 */
 		clientFavourites: clientFavouriteFunctions(ctx),
+
+		/**
+		 * Clients' orders (step 28). Unscoped because buyers have no account: an order is placed
+		 * from a gallery the server found, then reached by its private link's hashed token or by
+		 * Stripe's Checkout session (verified webhook). See data/orders.ts.
+		 */
+		clientOrders: clientOrderFunctions(ctx),
 
 		/**
 		 * Sign-up and the link from a signed-in user to their photographer. Unscoped: it is how

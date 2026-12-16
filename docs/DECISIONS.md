@@ -971,3 +971,50 @@ and a "whole album costs less" hint.
 - **Database** (added in this release; nothing removed): `album.photo_price_pence`,
   `album.album_price_pence`, `photographer.default_photo_price_pence`,
   `photographer.default_album_price_pence`.
+
+## Checkout and orders (step 28)
+
+Owner, step 28 plan (recommendations accepted): checkout in the basket; Stripe Checkout on
+the photographer's own account, cards only; offline orders await payment; a private order
+link; downloads of clean originals once paid; "Bought · Download" in the gallery; whole-album
+orders cover later photos; downloads last while the album does; order numbers from #1001;
+order emails; entitlement read from paid orders.
+
+- **Checkout** is a step inside the basket: email and name (nothing else), then "Pay £X"
+  (online) or "Place order" (offline). `POST /api/v1/galleries/{key}/orders` prices the basket
+  again from the album's current prices, so the server's total is the one charged. It needs
+  the same access as the gallery and is limited to 20 an hour per IP.
+- **Online payment** is a Stripe Checkout page created on the photographer's own account
+  (a direct charge: Stripe's fees are theirs, we take nothing), cards only, which includes
+  Apple Pay and Google Pay where the buyer has them. The page lasts an hour. Stripe sends the
+  buyer to the order page, which asks Stripe at once; the webhook
+  (`/api/stripe/connect-webhook`, its own signing secret, events applied once) does the same
+  if they never come back. Only the account the order was placed on can pay or expire it. An
+  order still on Stripe's page has status `checkout`: the photographer never sees it, and it
+  is removed when the page expires (or by housekeeping after two hours). If Stripe cannot open
+  the page, no order is left behind. Stripe's own receipt also goes to the buyer when the
+  photographer has receipts on in their Stripe settings.
+- **Online payment off:** the order is placed as Awaiting payment; the order page and the
+  buyer's email show the photographer's payment instructions. Marking it paid arrives in step 29.
+- **The order link** is `/orders/{token}`: 32 random characters, stored only as a hash. It is
+  in the buyer's email and remembered in their browser (`orders_{key}` in `localStorage`).
+  Unknown links count as guesses: 30 per 10 minutes per IP, like gallery keys. The page is not
+  indexed and sends no referrer.
+- **Downloads** unlock when the order is paid (`paid`, `in_progress` or `sent`): one by one,
+  or "Download all" as a zip (resumable, like album zips). They are always the clean
+  originals, also on watermarked albums (rule 3: the buyer is now entitled to them). A
+  whole-album order covers every photo in the album, including photos added later. They last
+  while the album does: once it expires, is deleted or taken down, the order page stays and
+  says the files are no longer available.
+- **In the gallery**, photos bought in this browser show "Bought · Download" in the viewer,
+  and the basket lists "Your orders".
+- **Order numbers** count up per photographer from #1001.
+- **Emails:** to the buyer, "Your photos from {album} are ready" (paid) or "Your order #n: how
+  to pay" (awaiting payment), in the studio's branding, replies going to the photographer;
+  their body is wiped a week after sending because the link is a secret. To the photographer,
+  "New order #n: £X". The photographer is told as soon as an online order is paid. The buyer's email goes when
+  they return to the order page, since only they hold its link; if they never return, the
+  order is still paid and Stripe's receipt (when on) is their record.
+- **Database** (added in this release; nothing removed): tables `client_order` and
+  `client_order_item`. There is no separate entitlement table: what a buyer may download is
+  read from their paid orders. Items keep the file name and price at the time of the order.

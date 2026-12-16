@@ -5,6 +5,7 @@
 	import { formatBytes, plural } from '#lib/format.ts';
 	import type { Basket } from '#lib/gallery/basket.svelte.ts';
 	import type { Favourites } from '#lib/gallery/favourites.svelte.ts';
+	import type { Purchases } from '#lib/gallery/purchases.svelte.ts';
 	import { formatPrice } from '#lib/prices.ts';
 	import BasketDialog from './BasketDialog.svelte';
 	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
@@ -41,9 +42,18 @@
 		/** Where a visitor reports this gallery (step 24); none in the editor's preview. */
 		reportHref?: string | null;
 		/** Paid downloads (step 27): prices, and whether buying is open now. */
-		sale?: { photoPricePence: number; albumPricePence: number | null; open: boolean } | null;
+		sale?: {
+			photoPricePence: number;
+			albumPricePence: number | null;
+			open: boolean;
+			online: boolean;
+		} | null;
 		/** The visitor's basket; null when the album is not for sale. */
 		basket?: Basket | null;
+		/** What this browser has bought here (step 28). */
+		purchases?: Purchases | null;
+		/** The gallery's key, for checkout; none in the editor's preview. */
+		galleryKey?: string | null;
 	};
 	let {
 		design,
@@ -56,11 +66,13 @@
 		zipHref = null,
 		reportHref = null,
 		sale = null,
-		basket = null
+		basket = null,
+		purchases = null,
+		galleryKey = null
 	}: Props = $props();
 
 	let basketDialog = $state<{ open: () => void }>();
-	const buying = $derived(sale?.open && basket ? basket : null);
+	const buying = $derived(sale?.open && basket && galleryKey ? basket : null);
 	function wholeAlbum() {
 		buying?.setWholeAlbum(true);
 		basketDialog?.open();
@@ -354,9 +366,10 @@
 	{downloadHref}
 	basket={buying}
 	photoPricePence={sale?.photoPricePence ?? null}
+	{purchases}
 />
 
-{#if buying && sale}
+{#if buying && sale && galleryKey}
 	<BasketDialog
 		bind:this={basketDialog}
 		style={vars}
@@ -364,6 +377,9 @@
 		photos={allPhotos}
 		albumPricePence={sale.albumPricePence}
 		{favourites}
+		{galleryKey}
+		online={sale.online}
+		{purchases}
 	/>
 {/if}
 
