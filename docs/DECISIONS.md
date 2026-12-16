@@ -889,3 +889,50 @@ Stripe customer is kept, with the card removed. Sign-up stays invite-only throug
   action.
 - Not yet checked: real Stripe test mode, real phones, and the "done when" (3–5 photographers
   in a beta). The "Before the beta" review of logins, access rules and payments is still to do.
+
+## Selling and Stripe Connect (step 26)
+
+Owner, Phase 4 plan: clients buy single photos at a per-photo price plus an optional
+whole-album price; buyers reach files through a private order link; on watermarked albums,
+buying unlocks only the clean download; full refunds only; VAT is the photographer's business
+(no Stripe Tax); with online payment on but Stripe not ready, paid downloads stay unavailable.
+Owner, during step 26: use Stripe's **Accounts v2** API (Stripe's docs say v1 Connect is for
+existing platforms; new platforms should start on v2).
+
+- **The photographer is the seller.** Each connects their own Stripe account: a full Stripe
+  Dashboard, Stripe's fees charged to them (`fees_collector: 'stripe'`), refunds and disputes
+  handled by Stripe with them (`losses_collector: 'stripe'`; this cannot be changed later).
+  Payments in step 28 are direct charges on their account. We take no commission.
+- **Account made by us, details given to Stripe.** "Connect Stripe" makes a v2 account
+  (`identity.country: gb`, `defaults.currency: gbp`, card payments requested, contact email
+  and business name from Delightbox) and opens Stripe's sign-up pages (an account link, single
+  use, never emailed). The idempotency key is per photographer per day, so a double click
+  makes one account. Sign-up asks for everything Stripe will eventually need
+  (`collection_options.fields: eventually_due`), so selling is not interrupted later.
+- **Status comes from Stripe, read fresh.** Coming back from Stripe reads the account at once.
+  Account events (v2 thin events, at `/api/stripe/account-events`, their own signing secret)
+  only say "this account changed": we read the account again, so late, repeated or
+  out-of-order events cannot leave a wrong status. Each reading keeps its time and an older
+  one is not applied. Events are recorded in `stripe_event` like billing's.
+- **Statuses:** card payments active → `active` (selling works, even if Stripe wants more
+  details later; the page then offers "Update details on Stripe"); restricted, rejected or
+  unsupported → `restricted`; details due now → `details_needed`; otherwise `pending`. A
+  closed account is forgotten.
+- **Online payment on or off.** On (the default): clients pay by card through the
+  photographer's Stripe account. Off: clients see the photographer's plain-text payment
+  instructions (up to 2,000 characters) and the photographer marks orders paid (step 29).
+  `src/lib/selling.ts` says what, if anything, stops a photographer selling; step 27 uses it
+  for the Paid downloads option.
+- **Disconnect** forgets the link on our side only. The Stripe account, its money and its
+  history stay the photographer's; they can remove Delightbox in their Stripe Dashboard. Live
+  accounts where Stripe carries losses cannot be deleted by a platform anyway. Connecting again
+  on another day makes a new account.
+- **Switch:** `CONNECT_ENABLED=1` with `STRIPE_SECRET_KEY` and `STRIPE_ACCOUNT_EVENTS_SECRET`;
+  the app refuses to start with it on and a secret missing. Off, connecting answers 409
+  `connect_off`, and photographers can still sell with online payment off.
+- **Stripe Dashboard link:** login links are for Express accounts only, so the page links to
+  `dashboard.stripe.com`, where photographers sign in with their own Stripe login.
+- **Tests:** `seller-fake.ts` stands in for Stripe in the database tests; account-event
+  signatures and the status mapping are tested against the real SDK (no network). Browser
+  tests run with Connect off. Nothing was run against Stripe's test mode yet: that needs the
+  owner's keys and the platform set up (docs/DEPLOY.md).

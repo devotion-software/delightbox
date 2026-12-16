@@ -111,6 +111,18 @@ export const variables = defineEnvVars({
 		schema: (v) => v || undefined
 	},
 
+	// --- Selling: photographers' own Stripe accounts (step 26) ---
+	CONNECT_ENABLED: {
+		description:
+			'Set to 1 to let photographers connect their own Stripe account and take payment online. Needs STRIPE_SECRET_KEY and STRIPE_ACCOUNT_EVENTS_SECRET. Off: photographers can still sell with online payment off.',
+		schema: (v) => v === '1'
+	},
+	STRIPE_ACCOUNT_EVENTS_SECRET: {
+		description:
+			"Signing secret (whsec_...) of the event destination for photographers' Stripe accounts (v2 account events, sent to {ORIGIN}/api/stripe/account-events). Needed when CONNECT_ENABLED=1.",
+		schema: (v) => v || undefined
+	},
+
 	// --- Platform admin (step 24) ---
 	ADMIN_EMAILS: {
 		description:

@@ -46,6 +46,8 @@ export const LIMITS = {
 	 * memory (album-zips.ts).
 	 */
 	zipDownload: [{ dimension: 'ip', limit: 30, windowMs: HOUR }],
+	/** Photographer opens Stripe's sign-up pages for selling (step 26). */
+	sellerConnect: [{ dimension: 'account', limit: 20, windowMs: HOUR }],
 	/** Photographer asks for a code to delete their account (step 25). */
 	deletionCodeRequest: [
 		{ dimension: 'accountMinute', limit: 1, windowMs: MINUTE },

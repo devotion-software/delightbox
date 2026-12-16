@@ -1,0 +1,114 @@
+import Stripe from 'stripe';
+import type { SellerAccountState } from './data/selling.ts';
+
+// Photographers' own Stripe accounts (step 26), behind one interface so tests use a fake
+// (seller-fake.ts). Stripe Accounts v2, checked against stripe-node 23.3: a full Stripe
+// Dashboard, the photographer pays Stripe's fees (`fees_collector: 'stripe'`) and Stripe carries
+// refunds and disputes (`losses_collector: 'stripe'`). We take no commission.
+
+export type SellerAccountReading = SellerAccountState & { closed: boolean };
+
+/** An account event, verified. Thin events: we read the account itself, never the event body. */
+export type AccountEvent = { eventId: string; type: string; accountId: string | null };
+
+export interface SellerGateway {
+	/** Makes a Stripe account for the photographer. The same key returns the same account. */
+	createAccount(input: {
+		photographerId: string;
+		email: string;
+		businessName: string;
+		idempotencyKey: string;
+	}): Promise<string>;
+	/** Stripe's sign-up pages for the account. Single use; never emailed. */
+	onboardingLink(
+		accountId: string,
+		urls: { refreshUrl: string; returnUrl: string }
+	): Promise<string>;
+	/** What Stripe says now about card payments and outstanding details. */
+	readAccount(accountId: string): Promise<SellerAccountReading>;
+	/** Checks the Stripe-Signature header; throws if it does not match. */
+	parseAccountEvent(rawBody: string, signature: string): AccountEvent;
+}
+
+/** Account events the endpoint should send (Stripe Dashboard → event destination). */
+export const ACCOUNT_EVENTS = [
+	'v2.core.account.updated',
+	'v2.core.account.closed',
+	'v2.core.account[configuration.merchant].capability_status_updated',
+	'v2.core.account[requirements].updated'
+];
+
+/** Our summary of a v2 account: whether cards work, and whether Stripe needs details now. */
+export function readingOf(account: Stripe.V2.Core.Account): SellerAccountReading {
+	const card = account.configuration?.merchant?.capabilities?.card_payments?.status;
+	const deadline = account.requirements?.summary?.minimum_deadline?.status;
+	const detailsDue = deadline === 'currently_due' || deadline === 'past_due';
+	const status =
+		card === 'active'
+			? 'active'
+			: card === 'restricted' || card === 'rejected' || card === 'unsupported'
+				? 'restricted'
+				: detailsDue || !card
+					? 'details_needed'
+					: 'pending';
+	return { status, detailsDue, closed: account.closed === true };
+}
+
+const INCLUDE: Stripe.V2.Core.AccountRetrieveParams.Include[] = [
+	'configuration.merchant',
+	'requirements'
+];
+
+export function createSellerGateway(secretKey: string, eventsSecret: string): SellerGateway {
+	const stripe = new Stripe(secretKey, { maxNetworkRetries: 2 });
+
+	return {
+		async createAccount({ photographerId, email, businessName, idempotencyKey }) {
+			const account = await stripe.v2.core.accounts.create(
+				{
+					contact_email: email,
+					display_name: businessName,
+					dashboard: 'full',
+					identity: { country: 'gb' },
+					defaults: {
+						currency: 'gbp',
+						responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe' }
+					},
+					configuration: { merchant: { capabilities: { card_payments: { requested: true } } } },
+					metadata: { photographerId }
+				},
+				{ idempotencyKey }
+			);
+			return account.id;
+		},
+
+		async onboardingLink(accountId, { refreshUrl, returnUrl }) {
+			const link = await stripe.v2.core.accountLinks.create({
+				account: accountId,
+				use_case: {
+					type: 'account_onboarding',
+					account_onboarding: {
+						refresh_url: refreshUrl,
+						return_url: returnUrl,
+						// Everything Stripe will need, up front, so selling is not interrupted later.
+						collection_options: { fields: 'eventually_due' }
+					}
+				}
+			});
+			return link.url;
+		},
+
+		async readAccount(accountId) {
+			return readingOf(await stripe.v2.core.accounts.retrieve(accountId, { include: INCLUDE }));
+		},
+
+		parseAccountEvent(rawBody, signature) {
+			const event = stripe.parseEventNotification(rawBody, signature, eventsSecret);
+			// Account events name the account as their related object.
+			const related: unknown = 'related_object' in event ? event.related_object : null;
+			const { id, type } = (related ?? {}) as { id?: unknown; type?: unknown };
+			const accountId = type === 'v2.core.account' && typeof id === 'string' ? id : null;
+			return { eventId: event.id, type: event.type, accountId };
+		}
+	};
+}

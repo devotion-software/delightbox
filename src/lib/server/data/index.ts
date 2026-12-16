@@ -21,6 +21,7 @@ export const {
 	housekeeping,
 	stripeRecords,
 	stripeEvents,
+	sellerAccounts,
 	admin,
 	contentReports
 } = data;

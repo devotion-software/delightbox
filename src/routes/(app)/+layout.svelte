@@ -26,6 +26,7 @@
 				<p class="who">{data.email}</p>
 				<a href={resolve('/(app)/account/branding')}>Branding</a>
 				<a href={resolve('/(app)/account/billing')}>Billing</a>
+				<a href={resolve('/(app)/account/selling')}>Selling</a>
 				<a href={resolve('account/security')}>Security</a>
 				<form method="POST" action="/signout">
 					<button type="submit">Sign out</button>

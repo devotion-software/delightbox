@@ -541,7 +541,12 @@ const SCOPED_WITHOUT_IDS = [
 	'purge.account',
 	'deletion.summary',
 	'deletion.saveCode',
-	'deletion.useCode'
+	'deletion.useCode',
+	'selling.settings',
+	'selling.update',
+	'selling.saveAccount',
+	'selling.setStatus',
+	'selling.forgetAccount'
 ];
 
 // Functions that take IDs but skip, rather than refuse, ones the caller does not own.

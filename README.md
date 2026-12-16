@@ -92,7 +92,10 @@ the cards, monthly invoices and webhook events, `stripe-fake.ts` the fake used b
 area (`src/routes/admin`, `data/admin.ts`, `src/lib/server/admin.ts`; `ADMIN_EMAILS`) and
 gallery reports (`src/routes/report`, `content-reports.ts`) are step 24. Account deletion
 (`account-deletion.ts`, wired in `accounts.ts`; `/account/delete`) and the Phase 3 checks
-(`e2e/phase3.e2e.ts`) are step 25.
+(`e2e/phase3.e2e.ts`) are step 25. Selling (Phase 4) starts at step 26: photographers'
+own Stripe accounts through Stripe Accounts v2 (`seller-gateway.ts`, `seller-fake.ts`,
+`selling.ts`, `data/selling.ts`; `src/lib/selling.ts` decides whether a photographer can sell),
+the Account → Selling page and `/api/stripe/account-events`.
 
 ## Arranging
 

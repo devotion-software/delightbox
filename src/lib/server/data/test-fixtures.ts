@@ -22,7 +22,8 @@ import {
 	usageSnapshot,
 	billingCustomer,
 	invoice,
-	deletionCode
+	deletionCode,
+	sellerAccount
 } from './schema.ts';
 import type { StartUploadInput } from './uploads.ts';
 
@@ -200,7 +201,11 @@ export async function snapshot(db: Db, photographerId: string) {
 		deletionCodes: await db
 			.select()
 			.from(deletionCode)
-			.where(eq(deletionCode.photographerId, photographerId))
+			.where(eq(deletionCode.photographerId, photographerId)),
+		sellerAccount: await db
+			.select()
+			.from(sellerAccount)
+			.where(eq(sellerAccount.photographerId, photographerId))
 	};
 }
 

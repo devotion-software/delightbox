@@ -330,6 +330,41 @@ const SCHEMAS = {
 			}
 		}
 	},
+	Selling: {
+		type: 'object',
+		description: 'How clients pay, and the connected Stripe account (step 26).',
+		properties: {
+			onlinePayment: { type: 'boolean' },
+			paymentInstructions: { type: 'string' },
+			account: {
+				type: ['object', 'null'],
+				properties: {
+					status: { enum: ['details_needed', 'pending', 'active', 'restricted'] },
+					detailsDue: {
+						type: 'boolean',
+						description: 'Stripe wants more details now, even if payments still work'
+					},
+					statusAt: { type: ['string', 'null'], format: 'date-time' }
+				}
+			},
+			connectAvailable: {
+				type: 'boolean',
+				description: 'Whether online payment through Stripe is switched on for Delightbox'
+			},
+			block: {
+				type: ['string', 'null'],
+				enum: [
+					'connect_unavailable',
+					'connect_stripe',
+					'stripe_details',
+					'stripe_restricted',
+					'instructions_needed',
+					null
+				],
+				description: 'What stops paid downloads, or null when the photographer can sell'
+			}
+		}
+	},
 	UploadBlock: {
 		type: 'object',
 		description: 'Why new uploads are refused (step 23). Galleries stay online.',
@@ -1332,6 +1367,56 @@ const BILLING_PATHS = {
 				200: okWith('Removed', { type: 'object', properties: { removed: { type: 'boolean' } } }),
 				409: { description: 'billing_off' }
 			}
+		}
+	},
+	'/api/v1/me/selling': {
+		get: {
+			tags: ['Selling'],
+			summary: 'How clients pay, the connected Stripe account, and what stops selling',
+			responses: { 200: okWith('Selling', { $ref: '#/components/schemas/Selling' }) }
+		},
+		patch: {
+			tags: ['Selling'],
+			summary: 'Turn online payment on or off, and set the payment instructions',
+			description:
+				'Instructions are plain text (up to 2,000 characters), shown to clients when online payment is off.',
+			requestBody: body({
+				type: 'object',
+				additionalProperties: false,
+				properties: {
+					onlinePayment: { type: 'boolean' },
+					paymentInstructions: { type: 'string', maxLength: 2000 }
+				}
+			}),
+			responses: {
+				200: okWith('Selling', { $ref: '#/components/schemas/Selling' }),
+				400: invalid
+			}
+		}
+	},
+	'/api/v1/me/selling/connect': {
+		post: {
+			tags: ['Selling'],
+			summary: "Connect Stripe: returns the address of Stripe's sign-up pages",
+			description:
+				"Makes the photographer's own Stripe account if they have none (full Stripe Dashboard; they pay Stripe's fees; no commission). Open the address in the browser: it works once. Afterwards Stripe returns to /account/selling. Also used to give Stripe more details later.",
+			responses: {
+				200: okWith('Sign-up', { type: 'object', properties: { url: { type: 'string' } } }),
+				409: error('connect_off: online payment is not available yet'),
+				429: error('too_many_requests (with retryAfterSeconds): 20 an hour')
+			}
+		},
+		delete: {
+			tags: ['Selling'],
+			summary: 'Disconnect the Stripe account (it stays the photographer’s in Stripe)',
+			responses: { 204: { description: 'Disconnected' } }
+		}
+	},
+	'/api/v1/me/selling/refresh': {
+		post: {
+			tags: ['Selling'],
+			summary: 'Read the connected account’s status from Stripe now',
+			responses: { 200: okWith('Selling', { $ref: '#/components/schemas/Selling' }) }
 		}
 	},
 	'/api/v1/me/billing/preview': {

@@ -179,6 +179,10 @@ export const photographer = mysqlTable('photographer', {
 	// photographer can still sign in, see why, pay and download their photos.
 	suspendedAt: utc('suspended_at'),
 	suspendReason: varchar('suspend_reason', { length: 1000 }),
+	// Selling (step 26). Online payment is on by default (spec); turned off, clients see these
+	// plain-text instructions and the photographer marks orders paid. Phase 4.
+	onlinePayment: boolean('online_payment').notNull().default(true),
+	paymentInstructions: varchar('payment_instructions', { length: 2000 }),
 	...timestamps
 });
 
@@ -861,3 +865,27 @@ export const deletionCode = mysqlTable(
 	},
 	(t) => [index('deletion_code_expires').on(t.expiresAt)]
 );
+
+/**
+ * The photographer's own Stripe account for selling to clients (step 26): Stripe Accounts v2,
+ * full Stripe Dashboard, the photographer pays Stripe's fees and Stripe carries losses. We take
+ * no commission. Status is refreshed from Stripe on every account event and on return from
+ * Stripe's sign-up pages.
+ */
+export const sellerAccount = mysqlTable('seller_account', {
+	photographerId: ref('photographer_id')
+		.primaryKey()
+		.references(() => photographer.id, { onDelete: 'cascade' }),
+	stripeAccountId: varchar('stripe_account_id', { length: 255 }).notNull().unique(),
+	/**
+	 * details_needed: Stripe still needs details; pending: Stripe is checking them; active: card
+	 * payments work; restricted: Stripe stopped or refused card payments.
+	 */
+	status: mysqlEnum('status', ['details_needed', 'pending', 'active', 'restricted'])
+		.notNull()
+		.default('details_needed'),
+	/** Stripe wants more details now (or overdue), even while payments work. */
+	detailsDue: boolean('details_due').notNull().default(true),
+	statusAt: utc('status_at'),
+	...timestamps
+});

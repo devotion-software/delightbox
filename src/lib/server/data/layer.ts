@@ -12,6 +12,7 @@ import { photoFunctions } from './photos.ts';
 import { presetFunctions } from './presets.ts';
 import { purgeFunctions } from './purge.ts';
 import { deletionFunctions } from './deletion.ts';
+import { sellerAccountFunctions, sellingFunctions } from './selling.ts';
 import { emailOutboxFunctions } from './email-outbox.ts';
 import { rateLimitFunctions } from './rate-limit.ts';
 import { signupFunctions } from './signup.ts';
@@ -48,7 +49,8 @@ export function createDataLayer(ctx: Context) {
 				usage: usageFunctions(ctx, photographerId),
 				billing: billingFunctions(ctx, photographerId),
 				purge: purgeFunctions(ctx, photographerId),
-				deletion: deletionFunctions(ctx, photographerId)
+				deletion: deletionFunctions(ctx, photographerId),
+				selling: sellingFunctions(ctx, photographerId)
 			};
 		},
 
@@ -62,6 +64,11 @@ export function createDataLayer(ctx: Context) {
 		 */
 		stripeRecords: stripeRecordFunctions(ctx),
 		stripeEvents: stripeEventFunctions(ctx),
+		/**
+		 * Selling (step 26): Stripe's events about photographers' own Stripe accounts. Unscoped
+		 * because an event names a Stripe account; see data/selling.ts.
+		 */
+		sellerAccounts: sellerAccountFunctions(ctx),
 
 		/**
 		 * The platform admin (step 24). Unscoped by design: only /admin uses it, after the

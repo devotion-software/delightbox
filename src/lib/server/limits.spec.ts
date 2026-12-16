@@ -16,6 +16,7 @@ describe('limits', () => {
 			'galleryView',
 			'inviteCodeRequest',
 			'photoDownload',
+			'sellerConnect',
 			'signinCodeGuess',
 			'signinCodeRequest',
 			'signupInviteGuess',

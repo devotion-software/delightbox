@@ -265,6 +265,37 @@ node scripts/invite.js --uses 1 --days 30 --note "Sam Taylor"
 It prints the code once; only its hash is stored. Send the code to the photographer yourself.
 Once an admin is set up (3.5.2), codes can also be made at `/admin/invites`.
 
+Selling through Stripe (step 26). Leave `CONNECT_ENABLED` empty until you are ready: the
+Account → Selling page then says online payment is not available yet, and photographers can
+still sell with online payment off (they take payment their own way). Connect uses the same
+`STRIPE_SECRET_KEY` as billing.
+
+| Name                           | Value                                                        |
+| ------------------------------ | ------------------------------------------------------------ |
+| `CONNECT_ENABLED`              | `1` to let photographers connect their own Stripe account    |
+| `STRIPE_ACCOUNT_EVENTS_SECRET` | The account-events destination's signing secret, `whsec_...` |
+
+In Stripe (test mode first, then again in live mode):
+
+1. Connect → Get started (or Settings → Connect): set up the platform. Choose a **platform**
+   where sellers have their **own full Stripe Dashboard**, pay **Stripe's fees themselves**,
+   and where **Stripe handles refunds and disputes** with them. We take no application fee.
+   Fill in the platform profile and branding (name, icon, colour) shown on Stripe's sign-up
+   pages. Check the exact names in the dashboard; Stripe moves them from time to time.
+2. Developers → Webhooks → Add destination: events from your own account (not connected accounts), **Payload style** **Thin**, API version as offered. Events: `v2.core.account.updated`,
+   `v2.core.account.closed`,
+   `v2.core.account[configuration.merchant].capability_status_updated`,
+   `v2.core.account[requirements].updated`. Endpoint:
+   `https://delightbox.app/api/stripe/account-events`. Copy its signing secret into
+   `STRIPE_ACCOUNT_EVENTS_SECRET`.
+3. (Step 28 adds a second destination for payments on photographers' accounts.)
+
+Locally: with test keys in `.env`, set `CONNECT_ENABLED=1` and run
+`stripe listen --forward-thin-to localhost:5173/api/stripe/account-events --thin-events 'v2.core.account.*'`
+(check `stripe listen --help` for the current flag names); it prints the `whsec_...` secret
+to use. Then Account → Selling → Connect Stripe, and in Stripe's test sign-up use its test
+values (for example the test phone code `000 000`, and the "use test document" options).
+
 ### 3.5.2 Admin (step 24)
 
 1. Make yourself an account: create an invite code (3.5.1) and sign up with it at `/signup`.

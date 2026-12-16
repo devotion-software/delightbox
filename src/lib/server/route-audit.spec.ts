@@ -64,6 +64,10 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	'api/v1/me/billing/preview/+server.ts': { kind: 'photographer' },
 	'api/v1/me/billing/card/+server.ts': { kind: 'photographer' },
 	'api/v1/me/deletion/+server.ts': { kind: 'photographer' },
+	'api/v1/me/selling/+server.ts': { kind: 'photographer' },
+	'api/v1/me/selling/connect/+server.ts': { kind: 'photographer' },
+	'api/v1/me/selling/refresh/+server.ts': { kind: 'photographer' },
+	'(app)/account/selling/+page.server.ts': { kind: 'photographer' },
 	'api/v1/watermarks/[id]/+server.ts': { kind: 'photographer' },
 	'api/v1/watermarks/sample/+server.ts': { kind: 'photographer' },
 	'api/v1/me/+server.ts': { kind: 'photographer' },
@@ -107,6 +111,10 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 		kind: 'public',
 		why: 'Stripe calls it; the Stripe-Signature header is verified first'
 	},
+	'api/stripe/account-events/+server.ts': {
+		kind: 'public',
+		why: 'Stripe calls it with account events; the signature is verified first'
+	},
 	'api/v1/openapi.json/+server.ts': { kind: 'public', why: 'the API document' },
 	'api/v1/debug/client-ip/+server.ts': { kind: 'public', why: 'off unless DEBUG_CLIENT_IP=1' },
 	'brand/[photographer]/[file]/+server.ts': {
@@ -140,7 +148,7 @@ const urlOf = (file: string) =>
 
 const source = (file: string) => readFileSync(join(ROOT, file), 'utf8');
 const UNSCOPED =
-	/\b(findGalleryByKey|clientAccess|housekeeping|signup|emailOutbox|rateLimits|createPhotographer|isCurrentLogo|isCurrentFont|stripeRecords|stripeEvents|admin|contentReports)\b/;
+	/\b(findGalleryByKey|clientAccess|housekeeping|signup|emailOutbox|rateLimits|createPhotographer|isCurrentLogo|isCurrentFont|stripeRecords|stripeEvents|sellerAccounts|admin|contentReports)\b/;
 
 describe('route audit', () => {
 	const files = serverFiles(ROOT).sort();
