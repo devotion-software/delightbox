@@ -1,13 +1,64 @@
 <script lang="ts">
-	import { formatPence } from '#lib/billing.ts';
+	import { invalidateAll } from '$app/navigation';
+	import { FREE_BYTES, formatPence } from '#lib/billing.ts';
 	import { formatBytes } from '#lib/format.ts';
+	import { ApiError, request } from '#lib/editor/request.ts';
+	import Button from '#lib/components/admin/Button.svelte';
+	import Notice from '#lib/components/admin/Notice.svelte';
 	import type { PageProps } from './$types';
 
-	// Billing (step 21): what is stored, this month's estimated bill, and past months. Cards and
-	// Stripe invoices arrive in step 22.
+	// Billing (steps 21-22): what is stored, this month's estimated bill, the card Stripe charges
+	// on the 2nd, and past months with their invoices. Cards are added on Stripe's own page.
 
 	let { data }: PageProps = $props();
 	const b = $derived(data.billing);
+
+	let busy = $state(false);
+	let problem = $state('');
+
+	async function addCard() {
+		busy = true;
+		problem = '';
+		try {
+			const { url } = await request<{ url: string }>('POST', '/api/v1/me/billing/card');
+			window.location.assign(url);
+		} catch (e) {
+			problem =
+				e instanceof ApiError && e.status === 429
+					? 'Too many tries. Please wait a while and try again.'
+					: 'Stripe could not be reached. Please try again.';
+			busy = false;
+		}
+	}
+
+	async function removeCard() {
+		if (!confirm('Remove this card? Future bills will be emailed to you with a link to pay.'))
+			return;
+		busy = true;
+		problem = '';
+		try {
+			await request('DELETE', '/api/v1/me/billing/card');
+			await invalidateAll();
+		} catch {
+			problem = 'The card could not be removed. Please try again.';
+		} finally {
+			busy = false;
+		}
+	}
+
+	const STATUS: Record<string, string> = {
+		free: 'Free',
+		pending: 'Being sent',
+		open: 'Due',
+		paid: 'Paid',
+		failed: 'Payment failed',
+		action_required: 'Needs confirming',
+		void: 'Cancelled',
+		uncollectible: 'Unpaid'
+	};
+	const brandName = (brand: string) =>
+		({ visa: 'Visa', mastercard: 'Mastercard', amex: 'American Express' })[brand] ??
+		brand.charAt(0).toUpperCase() + brand.slice(1);
 
 	const monthName = (month: string) => {
 		const [y, m] = month.split('-').map(Number);
@@ -31,6 +82,22 @@
 		Backups are included. VAT is not charged.
 	</p>
 
+	{#if data.cardSaved}<Notice kind="ok"><p>Card saved.</p></Notice>{/if}
+	{#each b.unpaid as u (u.month)}
+		<Notice kind="error">
+			<p>
+				{u.status === 'action_required'
+					? `Your bank needs you to confirm the payment for ${monthName(u.month)} (${formatPence(u.amountPence)}).`
+					: `Your payment for ${monthName(u.month)} (${formatPence(u.amountPence)}) didn't go through.`}
+				{#if u.hostedUrl}
+					<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- Stripe's own invoice page -->
+					<a href={u.hostedUrl}>Pay now</a>
+				{/if}
+				{#if u.status === 'failed'}or update your card below.{/if}
+			</p>
+		</Notice>
+	{/each}
+
 	<section aria-labelledby="month-heading">
 		<h2 id="month-heading">{monthName(b.current.month)}</h2>
 		<dl class="summary">
@@ -53,13 +120,43 @@
 		</p>
 	</section>
 
+	<section aria-labelledby="card-heading">
+		<h2 id="card-heading">Card</h2>
+		{#if !data.paymentsOn}
+			<p class="muted">Card payments aren't switched on yet. Nothing is charged until they are.</p>
+		{:else if b.card}
+			<p class="card">
+				{brandName(b.card.brand)} ending {b.card.last4}, expires
+				{String(b.card.expMonth).padStart(2, '0')}/{String(b.card.expYear).slice(-2)}
+			</p>
+			<p class="muted">Each month's bill is charged to this card on the 2nd.</p>
+			<div class="actions">
+				<Button onclick={addCard} disabled={busy}>Replace card</Button>
+				<Button variant="quiet" onclick={removeCard} disabled={busy}>Remove card</Button>
+			</div>
+		{:else}
+			<p class="muted">
+				{b.current.storedBytes > FREE_BYTES
+					? 'You store more than the free 1 GB. Add a card so each bill is paid automatically on the 2nd of the month.'
+					: 'No card needed while you stay within the free 1 GB. Add one so bills are paid automatically once you go over it.'}
+				Card details are taken by Stripe, never stored by us.
+			</p>
+			<div class="actions">
+				<Button variant="primary" onclick={addCard} disabled={busy}>Add a card</Button>
+			</div>
+		{/if}
+		{#if problem}<Notice kind="error"><p>{problem}</p></Notice>{/if}
+	</section>
+
 	<section aria-labelledby="history-heading">
 		<h2 id="history-heading">Past months</h2>
 		{#if b.months.length}
 			<table>
 				<thead>
 					<tr>
-						<th scope="col">Month</th><th scope="col">Average stored</th><th scope="col">Bill</th>
+						<th scope="col">Month</th><th scope="col">Average stored</th><th scope="col">
+							Status
+						</th><th scope="col">Bill</th>
 					</tr>
 				</thead>
 				<tbody>
@@ -67,6 +164,13 @@
 						<tr>
 							<th scope="row">{monthName(m.month)}</th>
 							<td>{formatBytes(m.averageBytes)}</td>
+							<td>
+								{m.status ? STATUS[m.status] : ''}
+								{#if m.hostedUrl}
+									<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- Stripe's own invoice page -->
+									<a href={m.hostedUrl} aria-label="Invoice for {monthName(m.month)}">Invoice</a>
+								{/if}
+							</td>
 							<td>{formatPence(m.pence)}</td>
 						</tr>
 					{/each}
@@ -129,5 +233,20 @@
 	td:last-child,
 	thead th:last-child {
 		text-align: right;
+	}
+	.card {
+		margin: 0;
+		font-size: 18px;
+	}
+	.actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
+	td a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		margin-left: 8px;
 	}
 </style>

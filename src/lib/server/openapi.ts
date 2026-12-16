@@ -1220,12 +1220,54 @@ const BILLING_PATHS = {
 								properties: {
 									month: { type: 'string' },
 									averageBytes: { type: 'integer' },
-									pence: { type: 'integer' }
+									pence: { type: 'integer' },
+									status: {
+										type: ['string', 'null'],
+										enum: [
+											'free',
+											'pending',
+											'open',
+											'paid',
+											'failed',
+											'action_required',
+											'void',
+											'uncollectible',
+											null
+										],
+										description: 'Null for months before billing began'
+									},
+									number: { type: ['string', 'null'] },
+									hostedUrl: {
+										type: ['string', 'null'],
+										description: "Stripe's page to view or pay the invoice"
+									},
+									pdfUrl: { type: ['string', 'null'] }
 								}
 							}
 						}
 					}
 				})
+			}
+		}
+	},
+	'/api/v1/me/billing/card': {
+		post: {
+			tags: ['Account'],
+			summary: 'Add or replace the card: returns a Stripe Checkout address to open',
+			description:
+				"Card details are entered on Stripe's page only. Afterwards Stripe returns to /account/billing. 409 billing_off while card payments are off.",
+			responses: {
+				200: okWith('Checkout', { type: 'object', properties: { url: { type: 'string' } } }),
+				409: { description: 'billing_off' },
+				429: { description: 'Too many attempts' }
+			}
+		},
+		delete: {
+			tags: ['Account'],
+			summary: 'Remove the saved card: later bills are emailed with a link to pay',
+			responses: {
+				200: okWith('Removed', { type: 'object', properties: { removed: { type: 'boolean' } } }),
+				409: { description: 'billing_off' }
 			}
 		}
 	},

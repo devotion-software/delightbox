@@ -732,3 +732,47 @@ review.
   full month (`monthlyPence`) and to this month's estimate (`thisMonthPence`). The uploader
   shows the monthly figure once photos are chosen; it never blocks (the spending cap is step 23).
 - The dashboard shows this month's estimate (linking to Billing) beside Stored, as in the mockup.
+
+## Stripe billing (step 22)
+
+Owner, step 22 plan: with no card at billing time, Stripe emails the invoice with a link to
+pay, due in 14 days; Stripe sends receipts and payment emails; the £1 minimum stays.
+
+- **Switch:** `BILLING_ENABLED=1` with `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. Off, the
+  monthly task records nothing and card setup answers 409 `billing_off`. The app refuses to
+  start with it on and a key missing.
+- **Card:** Stripe Checkout in setup mode (`currency: gbp`), on Stripe's page. We keep the
+  customer ID, the payment method ID and the brand, last four and expiry shown on the Billing
+  page. Coming back from Checkout saves the card at once (`?card_session=`); the
+  `checkout.session.completed` webhook does the same if the photographer never comes back.
+  Either way the session must belong to the photographer's own Stripe customer. A new card
+  becomes the customer's invoice default, the old one is detached, and bills the old card
+  could not pay are tried again.
+- **Monthly run:** the `monthly-invoices` task runs hourly. From the 2nd (UK) it records last
+  month's bill for each photographer who existed before the month ended (one row per
+  photographer and month, by a unique key), then sends unsent bills to Stripe. £0 bills are
+  kept as `free` and never sent. A bill is one Stripe invoice with one line ("Storage, May
+  2031: average 40.2 GB"), footer "VAT not charged.", metadata with our invoice ID.
+- **Sending is safe to repeat:** each Stripe call has an idempotency key from our invoice ID;
+  the Stripe invoice ID is saved as soon as it exists, so a retry carries on with the same
+  invoice; the line is added only while the draft is empty. A failed send is retried hourly,
+  up to 5 times, with the error kept on the row for the admin (step 24).
+- **Charging:** finalised with `auto_advance` (so Stripe's own retries apply), then paid at
+  once. A declined card is not an error for us: the invoice is sent and the webhook records the
+  failure. No card: `send_invoice`, due in 14 days, and Stripe emails it.
+- **Webhooks** (`/api/stripe/webhook`, CLAUDE.md rule 7): the signature is checked against the
+  raw body first. An event ID already in `stripe_event` is acknowledged and skipped; others are
+  applied, then recorded. If applying fails, the 500 makes Stripe send it again; every handler
+  is safe to run twice. There is no job queue, so events are applied during the request (they
+  are small). Records older than 30 days are removed.
+- **Order:** Stripe does not promise event order. Each invoice keeps the time of the last event
+  applied, and an older event is ignored; paid and void can only be replaced by a newer
+  paid, void or uncollectible, so a late or same-second failure cannot undo a payment.
+- **Unpaid:** failed or needing confirmation shows a banner on every page, and a notice with
+  Stripe's pay link on the Billing page. Blocking uploads for it is step 23.
+- **Tests:** `stripe-fake.ts` stands in for Stripe in the database tests; webhook signatures
+  are tested against the real SDK's checker (no network). Nothing here was run against Stripe's
+  test mode yet: that needs the owner's test keys (docs/DEPLOY.md).
+- **Trying a month's invoice locally** (test mode): insert `usage_snapshot` rows for last month
+  over 1 GB for your account, then set the task due:
+  `UPDATE scheduled_task SET next_run_at = NOW() WHERE name = 'monthly-invoices';`

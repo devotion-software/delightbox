@@ -3,6 +3,7 @@ import { storage } from '../storage/index.ts';
 import { createScheduler } from './scheduler.ts';
 import { sendExpiryWarning } from '../expiry-warnings.ts';
 import { makeCopies } from '../watermarks.ts';
+import { stripeBilling } from '../stripe.ts';
 import { createTasks } from './tasks.ts';
 
 // The app's background tasks (step 8b), started from hooks.server.ts.
@@ -62,6 +63,18 @@ const scheduler = createScheduler({
 			schedule: { dailyAtUtcHour: 8 },
 			maxMinutes: 10,
 			run: (timeLeft) => tasks.warnOfExpiry(timeLeft)
+		},
+		{
+			// Hourly: from the 2nd (UK), records last month's bills and sends them to Stripe; a
+			// failed send is retried the next hour. With BILLING_ENABLED off nothing is recorded.
+			name: 'monthly-invoices',
+			schedule: { everyMinutes: 60 },
+			maxMinutes: 20,
+			run: async () => {
+				if (!stripeBilling.enabled) return 'billing off';
+				const r = await stripeBilling.billLastMonth();
+				return `recorded ${r.recorded}, sent ${r.sent}, failed ${r.failed}`;
+			}
 		},
 		{
 			// Hourly, so each UK day is sampled soon after midnight, and a missed run is made up.

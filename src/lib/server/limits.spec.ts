@@ -6,6 +6,7 @@ describe('limits', () => {
 		expect(Object.keys(LIMITS).sort()).toEqual([
 			'albumSecretGuess',
 			'authOther',
+			'cardSetup',
 			'favouriteChange',
 			'favouriteListStart',
 			'galleryKeyGuess',

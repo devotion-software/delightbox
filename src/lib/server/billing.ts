@@ -55,6 +55,24 @@ function monthsBetween(from: string, to: string) {
 	return out;
 }
 
+/** A finished month's average and bill, from its samples. */
+export async function monthBill(data: PhotographerData, month: string) {
+	const md = monthDays(month);
+	const values = dailyValues(month, md.days, await data.usage.between(md.first, md.last));
+	const byteDays = values.reduce((t, v) => t + BigInt(v), 0n);
+	return {
+		month,
+		averageBytes: Number(byteDays / BigInt(md.days)),
+		pence: billPence(byteDays, md.days)
+	};
+}
+
+/** The month before a "YYYY-MM" month. */
+export function previousMonth(month: string) {
+	const [y, m] = month.split('-').map(Number);
+	return m === 1 ? `${y - 1}-12` : `${y}-${String(m - 1).padStart(2, '0')}`;
+}
+
 /** Past months shown on the Billing page. */
 const HISTORY_MONTHS = 12;
 
@@ -65,11 +83,14 @@ export async function billingView(
 	const today = ukToday(now);
 	const month = today.slice(0, 7);
 	const { first, days } = monthDays(month);
-	const [storedBytes, samples, since] = await Promise.all([
+	const [storedBytes, samples, since, customer, invoices] = await Promise.all([
 		data.albums.storedBytes(),
 		data.usage.between(first, today),
-		data.usage.since()
+		data.usage.since(),
+		data.billing.customer(),
+		data.billing.invoices()
 	]);
+	const invoiceFor = new Map(invoices.map((i) => [i.month, i]));
 	const daily = dailyValues(month, Number(today.slice(8)), samples);
 	// Today not sampled yet: today's value is what is stored now.
 	if (!samples.rows.some((r) => r.day === today)) daily[daily.length - 1] = storedBytes;
@@ -78,13 +99,17 @@ export async function billingView(
 	const past = monthsBetween(ukToday(since).slice(0, 7), month)
 		.slice(1, history ? HISTORY_MONTHS + 1 : 1)
 		.map(async (m) => {
-			const md = monthDays(m);
-			const values = dailyValues(m, md.days, await data.usage.between(md.first, md.last));
-			const byteDays = values.reduce((t, v) => t + BigInt(v), 0n);
+			// A sent bill is what was charged; months before billing began show the sum alone.
+			const sent = invoiceFor.get(m);
+			const bill = sent
+				? { month: m, averageBytes: sent.averageBytes, pence: sent.amountPence }
+				: await monthBill(data, m);
 			return {
-				month: m,
-				averageBytes: Number(byteDays / BigInt(md.days)),
-				pence: billPence(byteDays, md.days)
+				...bill,
+				status: sent?.status ?? null,
+				number: sent?.number ?? null,
+				hostedUrl: sent?.hostedUrl ?? null,
+				pdfUrl: sent?.pdfUrl ?? null
 			};
 		});
 
@@ -102,7 +127,26 @@ export async function billingView(
 			/** For the cost preview (src/lib/billing.ts costOfAdding). */
 			daily
 		},
-		months: await Promise.all(past)
+		months: await Promise.all(past),
+		card:
+			customer?.paymentMethodId && customer.cardLast4
+				? {
+						brand: customer.cardBrand ?? 'card',
+						last4: customer.cardLast4,
+						expMonth: customer.cardExpMonth ?? 0,
+						expYear: customer.cardExpYear ?? 0
+					}
+				: null,
+		/** Bills Stripe could not take, oldest first: they need the photographer. */
+		unpaid: invoices
+			.filter((i) => i.status === 'failed' || i.status === 'action_required')
+			.reverse()
+			.map((i) => ({
+				month: i.month,
+				amountPence: i.amountPence,
+				status: i.status,
+				hostedUrl: i.hostedUrl
+			}))
 	};
 }
 

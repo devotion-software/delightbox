@@ -34,6 +34,12 @@
 		</div>
 	</header>
 	<main>
+		{#if data.unpaidBills && !page.url.pathname.startsWith('/account/billing')}
+			<p class="unpaid" role="status">
+				{data.unpaidBills === 1 ? 'A payment' : 'Some payments'} didn't go through.
+				<a href={resolve('/(app)/account/billing')}>Pay now or update your card</a>
+			</p>
+		{/if}
 		{@render children()}
 	</main>
 </div>
@@ -154,5 +160,16 @@
 		main {
 			padding: 24px 16px;
 		}
+	}
+	.unpaid {
+		margin: 0 0 24px;
+		padding: 12px 16px;
+		border-radius: 12px;
+		background: var(--danger-soft);
+		color: var(--danger);
+	}
+	.unpaid a {
+		color: inherit;
+		font-weight: 600;
 	}
 </style>

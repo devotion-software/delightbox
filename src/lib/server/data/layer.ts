@@ -17,6 +17,7 @@ import { signupFunctions } from './signup.ts';
 import { uploadFunctions } from './uploads.ts';
 import { housekeepingFunctions } from './housekeeping.ts';
 import { usageFunctions } from './usage.ts';
+import { billingFunctions, stripeEventFunctions, stripeRecordFunctions } from './billing.ts';
 import { watermarkFunctions } from './watermarks.ts';
 
 const ID = /^[0-9a-z]{25}$/;
@@ -43,6 +44,7 @@ export function createDataLayer(ctx: Context) {
 				favourites: favouriteFunctions(ctx, photographerId),
 				watermarks: watermarkFunctions(ctx, photographerId),
 				usage: usageFunctions(ctx, photographerId),
+				billing: billingFunctions(ctx, photographerId),
 				purge: purgeFunctions(ctx, photographerId)
 			};
 		},
@@ -50,6 +52,13 @@ export function createDataLayer(ctx: Context) {
 		/** Sign-up (step 6): creates the tenant, so there is no photographer to scope to yet. */
 		createPhotographer: (input: { businessName: string; userId?: string }) =>
 			createPhotographer(ctx, input),
+
+		/**
+		 * Stripe billing (step 22): the monthly run and webhooks. Unscoped because a webhook names
+		 * a Stripe object, not a photographer; see data/billing.ts.
+		 */
+		stripeRecords: stripeRecordFunctions(ctx),
+		stripeEvents: stripeEventFunctions(ctx),
 
 		/** Clients (no account) opening a gallery by the key in its address. Read-only. */
 		findGalleryByKey: (key: string) => findGalleryByKey(ctx, key),

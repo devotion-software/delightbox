@@ -59,6 +59,7 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	'api/v1/watermarks/+server.ts': { kind: 'photographer' },
 	'api/v1/me/billing/+server.ts': { kind: 'photographer' },
 	'api/v1/me/billing/preview/+server.ts': { kind: 'photographer' },
+	'api/v1/me/billing/card/+server.ts': { kind: 'photographer' },
 	'api/v1/watermarks/[id]/+server.ts': { kind: 'photographer' },
 	'api/v1/watermarks/sample/+server.ts': { kind: 'photographer' },
 	'api/v1/me/+server.ts': { kind: 'photographer' },
@@ -88,6 +89,10 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	'(auth)/signup/+page.server.ts': { kind: 'public', why: 'sign-up with an invite code' },
 	'api/v1/signup/+server.ts': { kind: 'public', why: 'invite guesses are rate-limited' },
 	'api/v1/health/+server.ts': { kind: 'public', why: 'deploy health check' },
+	'api/stripe/webhook/+server.ts': {
+		kind: 'public',
+		why: 'Stripe calls it; the Stripe-Signature header is verified first'
+	},
 	'api/v1/openapi.json/+server.ts': { kind: 'public', why: 'the API document' },
 	'api/v1/debug/client-ip/+server.ts': { kind: 'public', why: 'off unless DEBUG_CLIENT_IP=1' },
 	'brand/[photographer]/[file]/+server.ts': {

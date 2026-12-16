@@ -94,6 +94,23 @@ export const variables = defineEnvVars({
 		schema: (v) => v === '1'
 	},
 
+	// --- Stripe billing (step 22) ---
+	BILLING_ENABLED: {
+		description:
+			'Set to 1 to save cards and send monthly invoices through Stripe. Off: usage is shown, nothing is charged.',
+		schema: (v) => v === '1'
+	},
+	STRIPE_SECRET_KEY: {
+		description:
+			'Stripe secret key (sk_test_... locally, sk_live_... in production). Needed when BILLING_ENABLED=1.',
+		schema: (v) => v || undefined
+	},
+	STRIPE_WEBHOOK_SECRET: {
+		description:
+			"The webhook endpoint's signing secret (whsec_...), from Stripe or `stripe listen`. Needed when BILLING_ENABLED=1.",
+		schema: (v) => v || undefined
+	},
+
 	DEBUG_CLIENT_IP: {
 		description: 'Set to 1 to enable GET /api/v1/debug/client-ip (deploy check). Leave off.',
 		schema: (v) => v === '1'

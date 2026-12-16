@@ -10,7 +10,7 @@ import type { Storage } from '../storage/create.ts';
 type Deps = {
 	data: Pick<
 		DataLayer,
-		'housekeeping' | 'forPhotographer' | 'rateLimits' | 'signup' | 'clientAccess'
+		'housekeeping' | 'forPhotographer' | 'rateLimits' | 'signup' | 'clientAccess' | 'stripeEvents'
 	>;
 	storage: Pick<Storage, 'abortMultipart' | 'remove' | 'backUp' | 'readFrom' | 'read' | 'put'>;
 	/**
@@ -271,6 +271,8 @@ export function createTasks({
 		const limits = await data.rateLimits.purgeExpired();
 		const claims = await data.signup.purgeExpired();
 		const client = await data.clientAccess.purgeExpired();
+		// Stripe resends for up to 3 days; a month of records is plenty to catch duplicates.
+		await data.stripeEvents.removeBefore(new Date(Date.now() - 30 * 24 * 3600_000));
 		return `removed ${limits} rate-limit windows, ${claims} sign-up claims, ${client.sessions} client sessions, ${client.codes} client codes`;
 	}
 

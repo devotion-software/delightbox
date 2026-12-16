@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { startingDesign } from '../../design/starting-points.ts';
 import { ConflictError, InvalidInputError, NotFoundError } from './errors.ts';
 import type { PhotographerData } from './layer.ts';
-import { photo, usageSnapshot } from './schema.ts';
+import { photo, usageSnapshot, invoice } from './schema.ts';
 import { insertPhoto, makeAccount, snapshot, testDataLayer, uploadInput } from './test-fixtures.ts';
 
 // CLAUDE.md rule 1: one account cannot read or change another's data.
@@ -530,6 +530,11 @@ const SCOPED_WITHOUT_IDS = [
 	'watermarks.albumCounts',
 	'usage.between',
 	'usage.since',
+	'billing.customer',
+	'billing.saveCustomer',
+	'billing.saveCard',
+	'billing.invoices',
+	'billing.unpaid',
 	'purge.account'
 ];
 
@@ -573,6 +578,36 @@ describe('isolation between photographers', () => {
 		const bData = env.data.forPhotographer(b.id);
 		expect((await bData.watermarks.list()).map((w) => w.id)).toEqual([b.watermarkId]);
 		expect([...(await bData.watermarks.albumCounts()).keys()]).toEqual([b.watermarkId]);
+	});
+
+	it("billing reads and changes only the caller's own card and invoices", async () => {
+		const aBilling = env.data.forPhotographer(a.id).billing;
+		const bBilling = env.data.forPhotographer(b.id).billing;
+		await aBilling.saveCustomer(`cus_iso_${a.id}`);
+		await aBilling.saveCard({
+			paymentMethodId: `pm_iso_${a.id}`,
+			brand: 'visa',
+			last4: '4242',
+			expMonth: 1,
+			expYear: 2030
+		});
+		await env.data.stripeRecords.recordBill({
+			photographerId: a.id,
+			month: '2030-02',
+			averageBytes: 1,
+			amountPence: 100
+		});
+		await env.db.update(invoice).set({ status: 'failed' }).where(eq(invoice.photographerId, a.id));
+
+		expect(await bBilling.customer()).toBeNull();
+		expect(await bBilling.invoices()).toEqual([]);
+		expect(await bBilling.unpaid()).toEqual([]);
+		// B saving a card changes nothing of A's (B has no customer row to change).
+		await bBilling.saveCard(null);
+		expect((await aBilling.customer()).cardLast4).toBe('4242');
+		// B cannot take over A's Stripe customer.
+		await expect(bBilling.saveCustomer(`cus_iso_${a.id}`)).rejects.toThrow();
+		expect(await aBilling.unpaid()).toHaveLength(1);
 	});
 
 	it("usage reads only the caller's own samples", async () => {

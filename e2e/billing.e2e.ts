@@ -52,7 +52,7 @@ test('billing shows this month, past months and the cost of an upload', async ({
 		current: { estimatePence: number; daysSoFar: number; storedBytes: number };
 		months: { month: string; averageBytes: number; pence: number }[];
 	};
-	expect(billing.months[0]).toEqual({ month: lastMonth, averageBytes: 40 * GB, pence: 195 });
+	expect(billing.months[0]).toMatchObject({ month: lastMonth, averageBytes: 40 * GB, pence: 195 });
 	expect(billing.current.daysSoFar).toBe(d);
 	expect(billing.current.storedBytes).toBe(0);
 	const preview = await api.get(`/me/billing/preview?bytes=${6.8 * GB}`);
@@ -69,6 +69,11 @@ test('billing shows this month, past months and the cost of an upload', async ({
 	await expect(page.getByRole('heading', { level: 1, name: 'Billing' })).toBeVisible();
 	const past = page.getByRole('row', { name: new RegExp(`40 GB £1.95`) });
 	await expect(past).toBeVisible();
+	// Card payments are off in the test server: nothing can be charged.
+	await expect(page.getByText("Card payments aren't switched on yet.")).toBeVisible();
+	expect((await api.post('/me/billing/card')).status()).toBe(409);
+	const webhook = await request.post('/api/stripe/webhook', { data: '{}' });
+	expect(webhook.status()).toBe(404);
 	await expectAccessible(page);
 
 	// Choosing photos shows what they add (nothing here: stored now is under 1 GB).

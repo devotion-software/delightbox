@@ -88,9 +88,11 @@ describe('the month so far', () => {
 		expect(view.current.daily.slice(-2)).toEqual([40 * GB, 80_000_000]);
 		const byteDays = BigInt(40 * GB) * 9n + BigInt(80_000_000) * 22n;
 		expect(view.current.estimatePence).toBe(billPence(byteDays, 31));
+		// No invoices sent for these months: the sums alone.
+		const none = { status: null, number: null, hostedUrl: null, pdfUrl: null };
 		expect(view.months).toEqual([
-			{ month: '2027-02', averageBytes: 40 * GB, pence: 195 },
-			{ month: '2027-01', averageBytes: 0, pence: 0 }
+			{ month: '2027-02', averageBytes: 40 * GB, pence: 195, ...none },
+			{ month: '2027-01', averageBytes: 0, pence: 0, ...none }
 		]);
 		expect(view.prices).toEqual({ freeBytes: GB, pencePerGb: 5, minimumPence: 100 });
 

@@ -204,12 +204,39 @@ watermarked photos within a couple of minutes. If the tiles never change, check 
 `watermark-copies` row in `scheduled_task` (below) for an error; image drawing uses sharp,
 whose Alpine build ships inside the image.
 
+Stripe billing (step 22). Leave `BILLING_ENABLED` empty until you are ready to charge: usage
+and bills are still shown, nothing goes to Stripe, and no bills are recorded.
+
+| Name                    | Value                                                        |
+| ----------------------- | ------------------------------------------------------------ |
+| `BILLING_ENABLED`       | `1` to save cards and send monthly invoices                  |
+| `STRIPE_SECRET_KEY`     | Stripe → Developers → API keys: the secret key (mark secret) |
+| `STRIPE_WEBHOOK_SECRET` | The endpoint's signing secret, `whsec_...` (below)           |
+
+In Stripe (test mode first, then again in live mode):
+
+1. Developers → Webhooks → Add endpoint: `https://delightbox.app/api/stripe/webhook`. Choose
+   these events only: `checkout.session.completed`, `invoice.finalized`, `invoice.paid`,
+   `invoice.payment_failed`, `invoice.payment_action_required`, `invoice.voided`,
+   `invoice.marked_uncollectible`. Copy its signing secret into `STRIPE_WEBHOOK_SECRET`.
+2. Settings → Billing: turn on emails to customers for successful payments (receipts), for
+   failed payments, and for payments that need the customer to confirm (3-D Secure), so they
+   get Stripe's link. Turn on Smart Retries for failed payments. Check the exact names in the
+   dashboard; Stripe moves them from time to time.
+3. Settings → Business: the public business name and support email shown on invoices.
+
+Locally: put test keys in `.env`, set `BILLING_ENABLED=1`, and run
+`stripe listen --forward-to localhost:5173/api/stripe/webhook`; it prints the `whsec_...`
+secret to use. Add a card with Stripe's test card `4242 4242 4242 4242`. To try a month's
+invoice without waiting, see `docs/DECISIONS.md` (step 22).
+
 ### 3.4.1 Background tasks
 
 Each app container runs the housekeeping tasks (deleting files, purging albums deleted over
 30 days ago, cancelling uploads abandoned for a day, the nightly backup of originals,
 checksumming new originals for album zips, making watermarked copies, emailing expiry
-warnings each morning, removing expired records). A lock in the `scheduled_task` table means each runs in one container at a
+warnings each morning, sampling storage for billing, sending monthly invoices from the 2nd,
+removing expired records). A lock in the `scheduled_task` table means each runs in one container at a
 time. To see their last runs (Coolify → database → terminal, or any SQL client):
 
 ```sql

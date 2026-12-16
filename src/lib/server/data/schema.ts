@@ -717,3 +717,72 @@ export const usageSnapshot = mysqlTable(
 	},
 	(t) => [primaryKey({ name: 'usage_snapshot_pk', columns: [t.photographerId, t.day] })]
 );
+
+/**
+ * A photographer's Stripe customer and saved card (step 22). Card details stay with Stripe:
+ * only the brand, last four digits and expiry are kept, to show on the Billing page.
+ */
+export const billingCustomer = mysqlTable('billing_customer', {
+	photographerId: ref('photographer_id')
+		.primaryKey()
+		.references(() => photographer.id, { onDelete: 'cascade' }),
+	stripeCustomerId: varchar('stripe_customer_id', { length: 255 }).notNull().unique(),
+	paymentMethodId: varchar('payment_method_id', { length: 255 }),
+	cardBrand: varchar('card_brand', { length: 30 }),
+	cardLast4: char('card_last4', { length: 4 }),
+	cardExpMonth: tinyint('card_exp_month', { unsigned: true }),
+	cardExpYear: smallint('card_exp_year', { unsigned: true }),
+	...timestamps
+});
+
+/**
+ * One bill per photographer per UK month (step 22). Amounts are pence. A £0 month is kept
+ * with status `free` and never sent to Stripe. `pending` rows are waiting to be sent;
+ * the other statuses follow the Stripe invoice.
+ */
+export const invoice = mysqlTable(
+	'invoice',
+	{
+		id: id(),
+		photographerId: ref('photographer_id')
+			.notNull()
+			.references(() => photographer.id, { onDelete: 'cascade' }),
+		/** YYYY-MM, UK. */
+		month: char('month', { length: 7 }).notNull(),
+		averageBytes: bigint('average_bytes', { mode: 'number', unsigned: true }).notNull(),
+		amountPence: int('amount_pence', { unsigned: true }).notNull(),
+		status: mysqlEnum('status', [
+			'free',
+			'pending',
+			'open',
+			'paid',
+			'failed',
+			'action_required',
+			'void',
+			'uncollectible'
+		]).notNull(),
+		/** Charged to the saved card, or emailed with a link to pay (no card on file). */
+		collection: mysqlEnum('collection', ['card', 'email']),
+		stripeInvoiceId: varchar('stripe_invoice_id', { length: 255 }).unique(),
+		number: varchar('number', { length: 60 }),
+		hostedUrl: varchar('hosted_url', { length: 1000 }),
+		pdfUrl: varchar('pdf_url', { length: 1000 }),
+		/** Stripe's time for the last event applied, so an older event cannot undo a newer one. */
+		lastEventAt: utc('last_event_at'),
+		/** Times the send to Stripe failed; the task stops retrying after a few. */
+		sendAttempts: tinyint('send_attempts', { unsigned: true }).notNull().default(0),
+		lastError: varchar('last_error', { length: 500 }),
+		...timestamps
+	},
+	(t) => [
+		uniqueIndex('invoice_photographer_month').on(t.photographerId, t.month),
+		index('invoice_status').on(t.status)
+	]
+);
+
+/** Stripe webhook events already handled (step 22): each is applied once. */
+export const stripeEvent = mysqlTable('stripe_event', {
+	id: varchar('id', { length: 255 }).primaryKey(),
+	type: varchar('type', { length: 100 }).notNull(),
+	receivedAt: utc('received_at').notNull()
+});
