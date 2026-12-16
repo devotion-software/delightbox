@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import GalleryView from '#lib/components/gallery/GalleryView.svelte';
 	import { Favourites } from '#lib/gallery/favourites.svelte.ts';
 	import { GalleryPhotos } from '#lib/gallery/photos.svelte.ts';
@@ -36,6 +37,9 @@
 					return favourites ? `${base}?favourites` : base;
 				}
 			: null;
+
+	// Anyone with the address may report the gallery, locked or not (step 24).
+	const reportHref = resolve('/report/[key]', { key: page.params.album!.slice(-8) });
 
 	$effect(() => store?.start());
 
@@ -160,6 +164,8 @@
 				new one.
 			</p>
 		{/if}
+		<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- built with resolve() above -->
+		<p class="report"><a href={reportHref}>Report this gallery</a></p>
 	</main>
 {:else if gallery && store}
 	<GalleryView
@@ -171,6 +177,7 @@
 		{favourites}
 		{downloadHref}
 		{zipHref}
+		{reportHref}
 	/>
 {/if}
 
@@ -275,6 +282,16 @@
 		cursor: pointer;
 	}
 	a {
+		color: inherit;
+	}
+	.locked .report {
+		margin-top: 32px;
+		font-size: 14px;
+	}
+	.locked .report a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
 		color: inherit;
 	}
 </style>

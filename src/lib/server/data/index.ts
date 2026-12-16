@@ -20,7 +20,9 @@ export const {
 	emailOutbox,
 	housekeeping,
 	stripeRecords,
-	stripeEvents
+	stripeEvents,
+	admin,
+	contentReports
 } = data;
 
 /** Better Auth's adapter on the shared pool (src/lib/server/auth). */

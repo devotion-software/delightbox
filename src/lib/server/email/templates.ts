@@ -158,6 +158,28 @@ export function expiryWarningEmail(input: {
 	};
 }
 
+/**
+ * A visitor reported a gallery (step 24): to the platform admins. Says what and where only;
+ * the details and the reporter's email stay in the admin area.
+ */
+export function contentReportEmail(input: {
+	appName: string;
+	category: string;
+	album: string;
+	studio: string;
+	url: string;
+}): RenderedEmail {
+	const { appName, category, album, studio, url } = input;
+	const subject = `Report: ${category} (${album})`;
+	const line = `A visitor reported “${album}” by ${studio}: ${category}.`;
+	const html = layout(
+		'A gallery was reported',
+		`<p style="margin:0 0 16px">${escapeHtml(line)}</p>` +
+			`\n<p style="margin:24px 0 0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#161616;color:#ffffff;text-decoration:none;font-weight:600">Open the report</a></p>`
+	);
+	return { subject, html, text: [line, `Open the report: ${url}`, appName].join('\n\n') };
+}
+
 /** Used by the email tests. */
 export function testEmail(name: string): RenderedEmail {
 	return {

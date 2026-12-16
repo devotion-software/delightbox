@@ -34,6 +34,7 @@ export function albumMeta(
 		status: 'draft' | 'published';
 		expiresOn?: string | null;
 		expiresAt?: Date | string | null;
+		takenDown?: object | null;
 	},
 	now: Date = new Date()
 ) {
@@ -47,6 +48,7 @@ export function albumMeta(
 			: isExpired(a.expiresAt, now)
 				? ['Expired']
 				: [`Expires ${formatDate(a.expiresOn)}`];
+	if (a.takenDown) return [...parts, 'Removed by Delightbox'].join(' · ');
 	return [...parts, statusLabel(a.status), ...expiry].join(' · ');
 }
 

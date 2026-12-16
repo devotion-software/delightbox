@@ -17,6 +17,7 @@ import { signupFunctions } from './signup.ts';
 import { uploadFunctions } from './uploads.ts';
 import { housekeepingFunctions } from './housekeeping.ts';
 import { usageFunctions } from './usage.ts';
+import { adminFunctions, contentReportFunctions } from './admin.ts';
 import { billingFunctions, stripeEventFunctions, stripeRecordFunctions } from './billing.ts';
 import { watermarkFunctions } from './watermarks.ts';
 
@@ -59,6 +60,15 @@ export function createDataLayer(ctx: Context) {
 		 */
 		stripeRecords: stripeRecordFunctions(ctx),
 		stripeEvents: stripeEventFunctions(ctx),
+
+		/**
+		 * The platform admin (step 24). Unscoped by design: only /admin uses it, after the
+		 * signed-in email is checked against ADMIN_EMAILS. Every change is logged.
+		 */
+		admin: adminFunctions(ctx),
+
+		/** Visitors reporting a gallery (step 24): no account, so unscoped. */
+		contentReports: contentReportFunctions(ctx),
 
 		/** Clients (no account) opening a gallery by the key in its address. Read-only. */
 		findGalleryByKey: (key: string) => findGalleryByKey(ctx, key),

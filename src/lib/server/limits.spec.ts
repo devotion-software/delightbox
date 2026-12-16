@@ -7,6 +7,7 @@ describe('limits', () => {
 			'albumSecretGuess',
 			'authOther',
 			'cardSetup',
+			'contentReport',
 			'favouriteChange',
 			'favouriteListStart',
 			'galleryKeyGuess',

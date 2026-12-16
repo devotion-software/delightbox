@@ -219,6 +219,11 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 		async setStatus(albumId: string, status: 'draft' | 'published') {
 			const value = parseInput(z.enum(['draft', 'published']), status);
 			const current = await requireAlbum(db, photographerId, albumId);
+			if (value === 'published' && current.takenDownAt)
+				throw new ConflictError(
+					'taken_down',
+					'This album was removed by Delightbox, so it cannot be published.'
+				);
 			if (value === 'published') {
 				const [ready] = await db
 					.select({ id: photo.id })

@@ -11,8 +11,10 @@ import { RESERVED_SLUGS } from './slugs.ts';
 //                 unscoped entry points.
 //   client:       public, but every request goes through the gallery access check.
 //   public:       anyone; the reason is written down.
+//   admin:        platform admins (step 24): hooks.server.ts checks ADMIN_EMAILS for /admin,
+//                 and every load and action calls requireAdmin(event) again.
 
-type Kind = 'photographer' | 'client' | 'public';
+type Kind = 'photographer' | 'client' | 'public' | 'admin';
 const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	// Photographer pages
 	'(app)/+layout.server.ts': { kind: 'photographer' },
@@ -89,6 +91,16 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	'(auth)/signup/+page.server.ts': { kind: 'public', why: 'sign-up with an invite code' },
 	'api/v1/signup/+server.ts': { kind: 'public', why: 'invite guesses are rate-limited' },
 	'api/v1/health/+server.ts': { kind: 'public', why: 'deploy health check' },
+	'report/[key]/+page.server.ts': {
+		kind: 'public',
+		why: 'anyone with a gallery address may report it (rate-limited); shows the studio name only'
+	},
+	'admin/+layout.server.ts': { kind: 'admin' },
+	'admin/+page.server.ts': { kind: 'admin' },
+	'admin/accounts/[id]/+page.server.ts': { kind: 'admin' },
+	'admin/reports/+page.server.ts': { kind: 'admin' },
+	'admin/reports/[id]/+page.server.ts': { kind: 'admin' },
+	'admin/invites/+page.server.ts': { kind: 'admin' },
 	'api/stripe/webhook/+server.ts': {
 		kind: 'public',
 		why: 'Stripe calls it; the Stripe-Signature header is verified first'
@@ -126,7 +138,7 @@ const urlOf = (file: string) =>
 
 const source = (file: string) => readFileSync(join(ROOT, file), 'utf8');
 const UNSCOPED =
-	/\b(findGalleryByKey|clientAccess|housekeeping|signup|emailOutbox|rateLimits|createPhotographer|isCurrentLogo|isCurrentFont)\b/;
+	/\b(findGalleryByKey|clientAccess|housekeeping|signup|emailOutbox|rateLimits|createPhotographer|isCurrentLogo|isCurrentFont|stripeRecords|stripeEvents|admin|contentReports)\b/;
 
 describe('route audit', () => {
 	const files = serverFiles(ROOT).sort();
@@ -156,6 +168,17 @@ describe('route audit', () => {
 				// gallery-api.ts (accessFor, withGallery) and client-unlock.ts (rate-limited guesses).
 				/\b(accessFor\(event|withGallery\(event|unlockWithSecret\(event|requestCode\(event|verifyCode\(event|startSession\(event)/
 			);
+		}
+	});
+
+	it('admin routes are admin-only, and every load and action checks again', () => {
+		for (const file of files.filter((f) => ROUTES[f]?.kind === 'admin')) {
+			expect(accessFor(urlOf(file)), file).toBe('admin');
+			const code = source(file);
+			const handlers = (code.match(/async \(event\)/g) ?? []).length;
+			const checks = (code.match(/requireAdmin\(event\)/g) ?? []).length;
+			expect(handlers, `${file} has no handlers`).toBeGreaterThan(0);
+			expect(checks, `${file}: each load and action must call requireAdmin(event)`).toBe(handlers);
 		}
 	});
 

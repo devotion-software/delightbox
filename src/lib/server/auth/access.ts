@@ -15,9 +15,11 @@ const PRIVATE_PAGES = ['/dashboard', '/albums', '/account', '/welcome'];
 const under = (path: string, prefix: string) =>
 	prefix.endsWith('/') ? path.startsWith(prefix) : path === prefix || path.startsWith(`${prefix}/`);
 
-export type Access = 'public' | 'api' | 'page';
+export type Access = 'public' | 'api' | 'page' | 'admin';
 
 export function accessFor(path: string): Access {
+	// Platform admin (step 24): a signed-in user whose email is in ADMIN_EMAILS.
+	if (under(path, '/admin')) return 'admin';
 	if (under(path, '/api/v1')) return PUBLIC_API.some((p) => under(path, p)) ? 'public' : 'api';
 	return PRIVATE_PAGES.some((p) => under(path, p)) ? 'page' : 'public';
 }

@@ -118,6 +118,18 @@
 	</a>
 </header>
 
+{#if data.album.takenDown}
+	<div class="removed">
+		<Notice kind="error">
+			<p>
+				<strong>Removed by Delightbox.</strong> This gallery no longer opens and cannot be shared again.
+				You can still see and delete the album.
+			</p>
+			<p>Reason: {data.album.takenDown.reason}</p>
+		</Notice>
+	</div>
+{/if}
+
 <div class="layout">
 	<div class="main">
 		<section aria-labelledby="photos-heading" class="photos">
@@ -627,5 +639,8 @@
 		overflow: hidden;
 		clip-path: inset(50%);
 		white-space: nowrap;
+	}
+	.removed {
+		margin-bottom: 24px;
 	}
 </style>

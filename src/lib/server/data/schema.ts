@@ -175,6 +175,10 @@ export const photographer = mysqlTable('photographer', {
 	// Monthly spending limit in pence (step 23); null means none. New uploads stop once the
 	// monthly bill at the new storage level would go over it.
 	spendCapPence: int('spend_cap_pence', { unsigned: true }),
+	// Suspended by a platform admin (step 24): galleries offline, no new uploads; the
+	// photographer can still sign in, see why, pay and download their photos.
+	suspendedAt: utc('suspended_at'),
+	suspendReason: varchar('suspend_reason', { length: 1000 }),
 	...timestamps
 });
 
@@ -281,6 +285,10 @@ export const album = mysqlTable(
 		expiresAt: utc('expires_at'),
 		// When the photographer was warned about this expiry; cleared when the date changes.
 		expiryWarnedAt: utc('expiry_warned_at'),
+		// Taken down by a platform admin (step 24): the gallery does not open and cannot be
+		// shared again. The photographer sees the reason and may delete the album.
+		takenDownAt: utc('taken_down_at'),
+		takedownReason: varchar('takedown_reason', { length: 1000 }),
 		// Deleted albums are kept for 30 days so they can be restored.
 		deletedAt: utc('deleted_at'),
 		...timestamps
@@ -789,3 +797,47 @@ export const stripeEvent = mysqlTable('stripe_event', {
 	type: varchar('type', { length: 100 }).notNull(),
 	receivedAt: utc('received_at').notNull()
 });
+
+/**
+ * Everything a platform admin does (step 24). IDs are plain columns, not foreign keys, so the
+ * record outlives a deleted account or album.
+ */
+export const adminAction = mysqlTable(
+	'admin_action',
+	{
+		id: id(),
+		adminEmail: varchar('admin_email', { length: 320 }).notNull(),
+		action: varchar('action', { length: 40 }).notNull(),
+		photographerId: char('photographer_id', { length: 25 }),
+		albumId: char('album_id', { length: 25 }),
+		reportId: char('report_id', { length: 25 }),
+		reason: varchar('reason', { length: 1000 }),
+		createdAt: utc('created_at').notNull()
+	},
+	(t) => [index('admin_action_photographer').on(t.photographerId, t.createdAt)]
+);
+
+/** A visitor's report of a gallery (step 24). The photographer is never told who sent it. */
+export const contentReport = mysqlTable(
+	'content_report',
+	{
+		id: id(),
+		albumId: char('album_id', { length: 25 }).notNull(),
+		photographerId: char('photographer_id', { length: 25 }).notNull(),
+		category: mysqlEnum('category', [
+			'illegal',
+			'child_safety',
+			'copyright',
+			'privacy',
+			'other'
+		]).notNull(),
+		details: text('details').notNull(),
+		/** For a reply; optional. */
+		reporterEmail: varchar('reporter_email', { length: 320 }),
+		status: mysqlEnum('status', ['open', 'resolved']).notNull().default('open'),
+		resolvedBy: varchar('resolved_by', { length: 320 }),
+		resolvedAt: utc('resolved_at'),
+		createdAt: utc('created_at').notNull()
+	},
+	(t) => [index('content_report_status').on(t.status, t.createdAt)]
+);

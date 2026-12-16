@@ -89,6 +89,15 @@ const SCHEMAS = {
 				format: 'date-time',
 				description: 'Once expired, when it is deleted for good (30 days after expiresAt)'
 			},
+			takenDown: {
+				type: ['object', 'null'],
+				description:
+					'Removed by Delightbox (step 24): the gallery does not open and cannot be published or sent',
+				properties: {
+					at: { type: 'string', format: 'date-time' },
+					reason: { type: 'string' }
+				}
+			},
 			publishedAt: { type: ['string', 'null'], format: 'date-time' },
 			keepLocation: {
 				type: 'boolean',
@@ -325,7 +334,10 @@ const SCHEMAS = {
 		type: 'object',
 		description: 'Why new uploads are refused (step 23). Galleries stay online.',
 		properties: {
-			code: { type: 'string', enum: ['payment_overdue', 'card_needed', 'spending_cap'] },
+			code: {
+				type: 'string',
+				enum: ['suspended', 'payment_overdue', 'card_needed', 'spending_cap']
+			},
 			message: { type: 'string' },
 			capPence: { type: 'integer', description: 'spending_cap only' },
 			billPence: { type: 'integer', description: 'spending_cap only: the bill it would reach' }
@@ -608,7 +620,7 @@ const UPLOAD_PATHS = {
 				409: {
 					...conflict,
 					description:
-						'duplicate, too_many_uploads, or new uploads paused (step 23): spending_cap (the monthly bill at the new storage level would pass the limit), card_needed (card payments are on and storage would pass 1 GB with no card), payment_overdue (a bill failed or needs confirming). `message` says what to do. Resuming an upload is never refused for these.'
+						'duplicate, too_many_uploads, or new uploads paused (step 23): spending_cap (the monthly bill at the new storage level would pass the limit), card_needed (card payments are on and storage would pass 1 GB with no card), payment_overdue (a bill failed or needs confirming), suspended (the account was suspended by Delightbox). `message` says what to do. Resuming an upload is never refused for these.'
 				}
 			}
 		}

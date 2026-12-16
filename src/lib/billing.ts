@@ -76,11 +76,17 @@ export function formatPence(pence: number) {
 
 /** Why new uploads are refused (step 23). Galleries always stay online. */
 export type UploadBlock =
+	| { code: 'suspended'; message: string }
 	| { code: 'payment_overdue'; message: string }
 	| { code: 'card_needed'; message: string }
 	| { code: 'spending_cap'; message: string; capPence: number; billPence: number };
 
-export const UPLOAD_BLOCK_CODES = ['payment_overdue', 'card_needed', 'spending_cap'] as const;
+export const UPLOAD_BLOCK_CODES = [
+	'suspended',
+	'payment_overdue',
+	'card_needed',
+	'spending_cap'
+] as const;
 
 /**
  * Whether storing `addingBytes` more may start. `storedBytes` counts finished originals and
@@ -95,7 +101,15 @@ export function uploadBlock(input: {
 	cardRequired: boolean;
 	hasCard: boolean;
 	unpaidBills: number;
+	/** Suspended by a platform admin (step 24). */
+	suspended?: boolean;
 }): UploadBlock | null {
+	if (input.suspended)
+		return {
+			code: 'suspended',
+			message:
+				'Your account is suspended, so your galleries are offline and new uploads are paused.'
+		};
 	if (input.unpaidBills > 0)
 		return {
 			code: 'payment_overdue',

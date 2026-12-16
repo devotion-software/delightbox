@@ -263,6 +263,18 @@ node scripts/invite.js --uses 1 --days 30 --note "Sam Taylor"
 ```
 
 It prints the code once; only its hash is stored. Send the code to the photographer yourself.
+Once an admin is set up (3.5.2), codes can also be made at `/admin/invites`.
+
+### 3.5.2 Admin (step 24)
+
+1. Make yourself an account: create an invite code (3.5.1) and sign up with it at `/signup`.
+2. In Coolify, set `ADMIN_EMAILS` to that email (comma-separate several) and redeploy.
+3. Sign in and open `https://delightbox.app/admin`. Anyone not on the list gets a 404.
+4. **Add a passkey** (Account → Sign-in) for the admin account. Sign-in is by emailed code or
+   passkey; with admin powers on the account, a passkey avoids relying on email alone.
+
+Visitors' reports ("Report this gallery") are emailed to everyone in `ADMIN_EMAILS`, so the
+list must be addresses that are read.
 
 ### 3.6 Check the visitor IP (once, and after any proxy change)
 

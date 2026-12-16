@@ -89,6 +89,13 @@ describe('upload blocks', () => {
 		expect(uploadBlock({ ...base, storedBytes: 500 * GB, addingBytes: GB })).toBeNull();
 	});
 
+	it('stops uploads while the account is suspended, before any other reason', () => {
+		const block = uploadBlock({ ...base, suspended: true, unpaidBills: 1, addingBytes: 1 });
+		expect(block?.code).toBe('suspended');
+		expect(block?.message).toMatch(/suspended/);
+		expect(uploadBlock({ ...base, suspended: false, addingBytes: 1 })).toBeNull();
+	});
+
 	it('stops uploads while a bill is unpaid, whatever the size', () => {
 		expect(uploadBlock({ ...base, unpaidBills: 1, addingBytes: 1 })?.code).toBe('payment_overdue');
 	});

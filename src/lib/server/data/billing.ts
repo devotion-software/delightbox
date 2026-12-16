@@ -62,7 +62,7 @@ export async function uploadBlockFor(
 	options: { cardRequired: boolean }
 ) {
 	const [me] = await db
-		.select({ cap: photographer.spendCapPence })
+		.select({ cap: photographer.spendCapPence, suspendedAt: photographer.suspendedAt })
 		.from(photographer)
 		.where(eq(photographer.id, photographerId));
 	if (!me) throw new NotFoundError('Photographer');
@@ -88,7 +88,8 @@ export async function uploadBlockFor(
 		capPence: me.cap,
 		cardRequired: options.cardRequired,
 		hasCard: Boolean(customer?.card),
-		unpaidBills: unpaid.n
+		unpaidBills: unpaid.n,
+		suspended: me.suspendedAt !== null
 	});
 }
 

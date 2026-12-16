@@ -48,6 +48,7 @@ test('create, read, rename, fold, delete and restore an album', async ({ request
 			'shootDate',
 			'slug',
 			'status',
+			'takenDown',
 			'title',
 			'totalBytes',
 			'updatedAt',

@@ -46,6 +46,8 @@ export const LIMITS = {
 	 * memory (album-zips.ts).
 	 */
 	zipDownload: [{ dimension: 'ip', limit: 30, windowMs: HOUR }],
+	/** Visitor reports a gallery (step 24): each emails the admins. */
+	contentReport: [{ dimension: 'ip', limit: 5, windowMs: HOUR }],
 	/** Photographer opens Stripe Checkout to add a card (step 22): each makes a Stripe session. */
 	cardSetup: [{ dimension: 'photographer', limit: 20, windowMs: HOUR }],
 	/** Photographer draws a watermark sample (step 19): each is an image made on the server. */

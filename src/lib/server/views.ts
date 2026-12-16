@@ -37,6 +37,8 @@ export function albumView(a: AlbumRow & { photoCount?: number; totalBytes?: numb
 		expiresAt: a.expiresAt,
 		/** Once expired: when it is deleted for good. */
 		deletesAt: a.expiresAt ? deletedForGoodAt(a.expiresAt) : null,
+		/** Removed by Delightbox (step 24): the gallery does not open, and why. */
+		takenDown: a.takenDownAt ? { at: a.takenDownAt, reason: a.takedownReason ?? '' } : null,
 		publishedAt: a.publishedAt,
 		photoCount: a.photoCount ?? 0,
 		totalBytes: a.totalBytes ?? 0,

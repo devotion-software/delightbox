@@ -44,7 +44,17 @@ export async function findGalleryByKey(ctx: Context, key: string) {
 			watermark,
 			and(eq(watermark.id, album.watermarkId), eq(watermark.photographerId, album.photographerId))
 		)
-		.where(and(eq(album.urlKey, key), eq(album.status, 'published'), isNull(album.deletedAt)));
+		.where(
+			and(
+				eq(album.urlKey, key),
+				eq(album.status, 'published'),
+				isNull(album.deletedAt),
+				// Taken down or account suspended by an admin (step 24): it simply does not open,
+				// the same as an address that never existed.
+				isNull(album.takenDownAt),
+				isNull(photographer.suspendedAt)
+			)
+		);
 	if (!row) return null;
 	if (row.expiresAt && row.expiresAt <= ctx.now()) return null;
 	return row;

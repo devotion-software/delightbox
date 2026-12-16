@@ -35,6 +35,8 @@
 		downloadHref?: ((photo: ClientPhoto) => string) | null;
 		/** Where to download a zip of the album, a folder or the favourites; null when off. */
 		zipHref?: ((choice: { folderId?: string; favourites?: boolean }) => string) | null;
+		/** Where a visitor reports this gallery (step 24); none in the editor's preview. */
+		reportHref?: string | null;
 	};
 	let {
 		design,
@@ -44,7 +46,8 @@
 		onimageerror = () => {},
 		favourites = null,
 		downloadHref = null,
-		zipHref = null
+		zipHref = null,
+		reportHref = null
 	}: Props = $props();
 
 	// "Favourites (n)" shows only the visitor's picks; pressing it again shows every photo.
@@ -305,7 +308,13 @@
 			{#each mainBlocks as type (type)}{@render block(type)}{/each}
 		</main>
 	{/if}
-	<footer>Photography by {gallery.studio.name}</footer>
+	<footer>
+		<p>Photography by {gallery.studio.name}</p>
+		{#if reportHref}
+			<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- built with resolve() by the page -->
+			<p><a class="report" href={reportHref}>Report this gallery</a></p>
+		{/if}
+	</footer>
 </div>
 
 <Viewer
@@ -563,6 +572,16 @@
 		padding: 48px 24px;
 		color: var(--g-muted);
 		text-align: center;
+	}
+	footer p {
+		margin: 0;
+	}
+	.report {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: inherit;
+		font-size: 14px;
 	}
 
 	/* Side layout: a column for the title, menu and buttons beside the photos. */

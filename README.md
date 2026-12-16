@@ -88,7 +88,9 @@ step 20. Storage billing (`src/lib/billing.ts` for the arithmetic, `src/lib/serv
 of Phase 3. Stripe billing (`stripe-gateway.ts` is every call to Stripe, `stripe-billing.ts`
 the cards, monthly invoices and webhook events, `stripe-fake.ts` the fake used by tests,
 `data/billing.ts`, and `/api/stripe/webhook`) is step 22. The spending limit and upload pauses
-(`uploadBlock` in `src/lib/billing.ts`, checked in `data/uploads.ts`) are step 23.
+(`uploadBlock` in `src/lib/billing.ts`, checked in `data/uploads.ts`) are step 23. The admin
+area (`src/routes/admin`, `data/admin.ts`, `src/lib/server/admin.ts`; `ADMIN_EMAILS`) and
+gallery reports (`src/routes/report`, `content-reports.ts`) are step 24.
 
 ## Arranging
 

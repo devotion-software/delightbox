@@ -11,6 +11,8 @@ export const load: LayoutServerLoad = async ({ locals }) => {
 		businessName: me.businessName,
 		email: locals.user!.email,
 		// Bills Stripe could not take (step 22): a banner on every page until paid.
-		unpaidBills: unpaid.length
+		unpaidBills: unpaid.length,
+		// Suspended by Delightbox (step 24): a banner on every page.
+		suspended: me.suspendedAt ? { reason: me.suspendReason ?? '' } : null
 	};
 };

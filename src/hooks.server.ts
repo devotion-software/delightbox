@@ -1,3 +1,4 @@
+import { requireAdmin } from '#lib/server/admin.ts';
 import { redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
@@ -56,6 +57,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		if (!event.locals.user) return apiError(401, 'unauthorised');
 		if (!event.locals.photographerId) return apiError(403, 'no_account');
 	}
+	if (access === 'admin') requireAdmin(event);
 	if (access === 'page' && !event.locals.photographerId) {
 		const next = event.url.pathname + event.url.search;
 		redirect(303, `/signin?next=${encodeURIComponent(next)}`);

@@ -804,3 +804,35 @@ files are checked one by one; no card is asked for while card payments are off; 
   payments off, so they never pressed those buttons; the limit form found the mistake.
 - Overdue emailed invoices (no card, 14 days unpaid) do not pause uploads: Stripe sends no
   status change for them that we record. Left for the admin screen (step 24).
+
+## Admin (step 24)
+
+Owner, step 24 plan: admins see a reported album's photos only from an open report, and each
+look is recorded; suspended and taken-down galleries show the same 404 as an address that does
+not exist; an admin's normal sign-in is enough (DEPLOY advises a passkey); invite codes can be
+made in the admin area.
+
+- **Who:** `ADMIN_EMAILS` (environment). An admin signs in like anyone else, so needs an
+  account. `hooks.server.ts` gives `/admin` a 404 to everyone else (signed-out visitors go to
+  sign-in), and every admin load and action calls `requireAdmin(event)` again; the route audit
+  checks both.
+- **Data:** `data/admin.ts`, unscoped and documented: it reads across accounts by design, so
+  photographer routes may not use it (route audit). Every change runs in a transaction that
+  writes `admin_action` (who, what, which account, album or report, reason). Reasons are 3 to
+  1,000 characters.
+- **Suspend:** `photographer.suspended_at`, `suspend_reason`. Galleries stop opening (404),
+  new uploads pause (block code `suspended`, checked first), sharing by email is refused. The
+  photographer can still sign in and sees a banner with the reason.
+- **Take down an album:** `album.taken_down_at`, `takedown_reason`. Its gallery stops opening
+  and it cannot be published or sent again until restored; the album page says "Removed by
+  Delightbox" with the reason. Photos are kept; nothing is deleted.
+- **Reports:** "Report this gallery" in every gallery footer and on locked pages, to
+  `/report/{key}`: a category, what they saw (10 to 2,000 characters) and an optional email.
+  Limited to 5 an hour per IP; the page names only the studio. Stored in `content_report`;
+  admins are emailed the category and album, not the details. The photographer is not told
+  who reported. The admin can show the album's photos (thumbnails through the normal expiring
+  links) only while the report is open, and each showing is recorded on the account.
+- **Accounts list:** storage, card, failed bills, emailed bills open more than 15 days, and
+  send errors, with filters. The account page shows albums, bills, the estimate and the record.
+- **Invites:** made and revoked at `/admin/invites` (revoking sets uses left to 0). The code is
+  shown once; only its hash is stored, as with `npm run invite`.

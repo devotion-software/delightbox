@@ -65,6 +65,25 @@ export async function createAccount(businessName = 'Harbour Light Studio') {
 	return { email, businessName };
 }
 
+/** The platform admin's account (ADMIN_EMAILS in playwright.config.ts), made once. */
+export async function adminAccount() {
+	const email = E2E.adminEmail;
+	const [existing] = await query<{ id: string }>('SELECT id FROM user WHERE email = ?', [email]);
+	if (!existing) {
+		const userId = id();
+		const now = new Date();
+		await query(
+			'INSERT INTO user (id, name, email, email_verified, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)',
+			[userId, '', email, now, now]
+		);
+		await query(
+			'INSERT INTO photographer (id, user_id, slug, business_name, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)',
+			[id(), userId, `studio-${id().slice(0, 10)}`, 'Delightbox admin', now, now]
+		);
+	}
+	return { email };
+}
+
 /** The newest sign-in code emailed to this address, read from Mailpit. */
 export async function emailedCode(email: string, after = 0): Promise<string> {
 	let code: string | undefined;

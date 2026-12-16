@@ -111,6 +111,17 @@ export const variables = defineEnvVars({
 		schema: (v) => v || undefined
 	},
 
+	// --- Platform admin (step 24) ---
+	ADMIN_EMAILS: {
+		description:
+			'Comma-separated sign-in emails of platform admins, who may open /admin. Each must be able to sign in (a photographer account made with an invite).',
+		schema: (v) =>
+			(v ?? '')
+				.split(',')
+				.map((e) => e.trim().toLowerCase())
+				.filter(Boolean)
+	},
+
 	DEBUG_CLIENT_IP: {
 		description: 'Set to 1 to enable GET /api/v1/debug/client-ip (deploy check). Leave off.',
 		schema: (v) => v === '1'

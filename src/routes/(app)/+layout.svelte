@@ -34,6 +34,16 @@
 		</div>
 	</header>
 	<main>
+		{#if data.suspended}
+			<div class="unpaid" role="status">
+				<p>
+					<strong>Your account is suspended.</strong> Your galleries are offline and new uploads are paused.
+					You can still sign in and see your account.
+				</p>
+				<p>Reason: {data.suspended.reason}</p>
+				<p>If you think this is a mistake, reply to any email from us.</p>
+			</div>
+		{/if}
 		{#if data.unpaidBills && !page.url.pathname.startsWith('/account/billing')}
 			<p class="unpaid" role="status">
 				{data.unpaidBills === 1 ? 'A payment' : 'Some payments'} didn't go through.
@@ -167,6 +177,12 @@
 		border-radius: 12px;
 		background: var(--danger-soft);
 		color: var(--danger);
+	}
+	div.unpaid p {
+		margin: 0 0 4px;
+	}
+	div.unpaid p:last-child {
+		margin: 0;
 	}
 	.unpaid a {
 		color: inherit;

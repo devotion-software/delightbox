@@ -13,6 +13,7 @@ export const E2E = {
 	adminUrl: process.env.E2E_DATABASE_ADMIN_URL,
 	mailpitUrl: process.env.MAILPIT_URL ?? 'http://localhost:8030',
 	origin: 'http://localhost:4173',
+	adminEmail: 'admin@e2e.delightbox.test',
 	storage: {
 		endpoint: required('S3_ENDPOINT'),
 		region: process.env.S3_REGION || 'auto',

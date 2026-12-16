@@ -46,6 +46,16 @@ export async function sendGallery(
 		data.photographer.get(),
 		data.photographer.emailWording()
 	]);
+	if (album.takenDownAt)
+		throw new ConflictError(
+			'taken_down',
+			'This album was removed by Delightbox, so it cannot be sent.'
+		);
+	if (me.suspendedAt)
+		throw new ConflictError(
+			'suspended',
+			'Your account is suspended, so your galleries are offline and cannot be sent.'
+		);
 	if (album.status !== 'published')
 		throw new ConflictError('not_published', 'Publish the album before sending it');
 	if (album.expiresAt && album.expiresAt <= (sender.now ?? new Date()))
