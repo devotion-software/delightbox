@@ -22,12 +22,13 @@ deploy, two real shoots, and real phones.
 
 - [x] Downloads, streamed zips, download control
 - [x] Favourites and file-list export
-- [ ] Custom watermarks (done, step 19), album expiry
+- [x] Custom watermarks, album expiry
 
 **Done when:** a 500-photo album downloads cleanly.
 
-Checked in tests with 500 photos (step 18, `e2e/zips.e2e.ts`). Still to check after the
-deploy: a large album on R2, on a phone and on a slow connection.
+Checked in tests with 500 photos (step 18, `e2e/zips.e2e.ts`), and every Phase 2 screen on a
+phone (step 20, `docs/DECISIONS.md` "Phase 2 checks"). Still to check after the deploy: a
+large album on R2, on a real phone and on a slow connection.
 
 ## 3. Billing (weeks 11-12)
 

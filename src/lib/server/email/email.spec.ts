@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseAddress } from './mailpit.ts';
 import { budget, DEFAULT_QUOTA, nextUtcMidnight, nextUtcMonth } from './quota.ts';
 import { mapResendError } from './resend.ts';
-import { escapeHtml, testEmail } from './templates.ts';
+import { escapeHtml, expiryWarningEmail, testEmail } from './templates.ts';
 import { backoffMs } from './worker.ts';
 
 describe('quota', () => {
@@ -88,5 +88,23 @@ describe('misc', () => {
 
 	it('backs off exponentially up to an hour', () => {
 		expect([1, 2, 3, 10].map(backoffMs)).toEqual([30_000, 60_000, 120_000, 3_600_000]);
+	});
+});
+
+describe('expiry warning email', () => {
+	it('names the album, its last day and its deletion day, escaped', () => {
+		const email = expiryWarningEmail({
+			appName: 'Delightbox',
+			album: 'Rosa & <Theo>',
+			lastDay: '14 March 2027',
+			deletedOn: '14 April 2027',
+			url: 'https://delightbox.app/albums/abc'
+		});
+		expect(email.subject).toBe('Rosa & <Theo> expires on 14 March 2027');
+		expect(email.html).toContain('Rosa &amp; &lt;Theo&gt;');
+		expect(email.html).not.toContain('<Theo>');
+		expect(email.html).toContain('href="https://delightbox.app/albums/abc"');
+		expect(email.text).toContain('until the end of 14 March 2027 (UK time)');
+		expect(email.text).toContain('on 14 April 2027 the album and its photos are deleted');
 	});
 });

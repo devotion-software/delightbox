@@ -1,3 +1,4 @@
+import { deletedForGoodAt, expiryDay } from '../expiry.ts';
 import type { UploadedFonts } from '../design/fonts.ts';
 import { logoView } from './branding.ts';
 import { galleryPath, type Gallery } from './gallery-access.ts';
@@ -30,6 +31,12 @@ export function albumView(a: AlbumRow & { photoCount?: number; totalBytes?: numb
 		accessMode: a.accessMode,
 		/** The album's watermark, or null (step 19). */
 		watermarkId: a.watermarkId,
+		/** The last UK day the gallery opens, or null (step 20). */
+		expiresOn: a.expiresAt ? expiryDay(a.expiresAt) : null,
+		/** When it stops opening (the end of expiresOn, UK time). */
+		expiresAt: a.expiresAt,
+		/** Once expired: when it is deleted for good. */
+		deletesAt: a.expiresAt ? deletedForGoodAt(a.expiresAt) : null,
 		publishedAt: a.publishedAt,
 		photoCount: a.photoCount ?? 0,
 		totalBytes: a.totalBytes ?? 0,

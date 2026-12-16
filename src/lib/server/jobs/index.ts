@@ -1,12 +1,18 @@
 import * as data from '../data/index.ts';
 import { storage } from '../storage/index.ts';
 import { createScheduler } from './scheduler.ts';
+import { sendExpiryWarning } from '../expiry-warnings.ts';
 import { makeCopies } from '../watermarks.ts';
 import { createTasks } from './tasks.ts';
 
 // The app's background tasks (step 8b), started from hooks.server.ts.
 
-const tasks = createTasks({ data, storage, makeWatermarkCopies: makeCopies });
+const tasks = createTasks({
+	data,
+	storage,
+	makeWatermarkCopies: makeCopies,
+	sendExpiryWarning
+});
 
 const scheduler = createScheduler({
 	housekeeping: data.housekeeping,
@@ -48,6 +54,14 @@ const scheduler = createScheduler({
 			schedule: { everyMinutes: 1 },
 			maxMinutes: 10,
 			run: (timeLeft) => tasks.checksumOriginals(timeLeft)
+		},
+		{
+			// Mornings in the UK (08:00 in winter, 09:00 in summer). An album set to expire
+			// within 14 days is warned of the next morning.
+			name: 'expiry-warnings',
+			schedule: { dailyAtUtcHour: 8 },
+			maxMinutes: 10,
+			run: (timeLeft) => tasks.warnOfExpiry(timeLeft)
 		},
 		{
 			name: 'back-up-originals',

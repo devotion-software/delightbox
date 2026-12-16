@@ -13,6 +13,18 @@ describe('format', () => {
 		expect(formatBytes(bytes)).toBe(text);
 	});
 
+	it('adds the expiry to album lines', () => {
+		const a = { photoCount: 2, totalBytes: 3_000_000, status: 'published' as const };
+		const e = { ...a, expiresOn: '2027-03-14', expiresAt: '2027-03-15T00:00:00Z' };
+		expect(albumMeta(e, new Date('2027-03-14T23:59:00Z'))).toBe(
+			'2 photos · 3 MB · Shared · Expires 14 Mar 2027'
+		);
+		expect(albumMeta(e, new Date('2027-03-15T00:00:00Z'))).toBe(
+			'2 photos · 3 MB · Shared · Expired'
+		);
+		expect(albumMeta({ ...a, expiresOn: null })).toBe('2 photos · 3 MB · Shared');
+	});
+
 	it('writes album lines like the mockup', () => {
 		expect(albumMeta({ photoCount: 612, totalBytes: 14_200_000_000, status: 'published' })).toBe(
 			'612 photos · 14.2 GB · Shared'

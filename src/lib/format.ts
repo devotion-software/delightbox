@@ -23,19 +23,37 @@ export const formatDate = (value: Date | string) =>
 export const statusLabel = (status: 'draft' | 'published') =>
 	status === 'published' ? 'Shared' : 'Draft';
 
-/** "612 photos · 14.2 GB · Shared", as on the dashboard mockup. */
-export function albumMeta(a: {
-	photoCount: number;
-	totalBytes: number;
-	status: 'draft' | 'published';
-}) {
+/**
+ * "612 photos · 14.2 GB · Shared", as on the dashboard mockup, then the expiry (step 20):
+ * "Expires 14 Mar 2027", or "Expired" once its last day has passed.
+ */
+export function albumMeta(
+	a: {
+		photoCount: number;
+		totalBytes: number;
+		status: 'draft' | 'published';
+		expiresOn?: string | null;
+		expiresAt?: Date | string | null;
+	},
+	now: Date = new Date()
+) {
 	const parts =
 		a.photoCount === 0
 			? ['No photos yet']
 			: [plural(a.photoCount, 'photo'), formatBytes(a.totalBytes)];
-	return [...parts, statusLabel(a.status)].join(' · ');
+	const expiry =
+		!a.expiresOn || !a.expiresAt
+			? []
+			: isExpired(a.expiresAt, now)
+				? ['Expired']
+				: [`Expires ${formatDate(a.expiresOn)}`];
+	return [...parts, statusLabel(a.status), ...expiry].join(' · ');
 }
 
 export function daysLeft(until: Date | string, now = new Date()) {
 	return Math.max(0, Math.ceil((new Date(until).getTime() - now.getTime()) / 86_400_000));
 }
+
+/** Whether an album with this expiry has stopped opening (step 20). */
+export const isExpired = (expiresAt: Date | string | null | undefined, now = new Date()) =>
+	!!expiresAt && new Date(expiresAt).getTime() <= now.getTime();

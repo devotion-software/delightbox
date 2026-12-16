@@ -78,6 +78,13 @@
       "when": 1797377563598,
       "tag": "0010_watermarks",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1797379217520,
+      "tag": "0011_album_expiry",
+      "breakpoints": true
     }
   ]
 }

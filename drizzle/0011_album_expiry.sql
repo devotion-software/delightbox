@@ -1,0 +1,1 @@
+ALTER TABLE `album` ADD `expiry_warned_at` datetime(3);

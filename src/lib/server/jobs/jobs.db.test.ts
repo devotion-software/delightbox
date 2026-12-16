@@ -2,10 +2,21 @@ import { and, eq, inArray, isNull, like, ne } from 'drizzle-orm';
 import { crc32 } from 'node:zlib';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { deletionBackoffMs } from '../data/housekeeping.ts';
-import { album, photo, photoUpload, scheduledTask, storageDeletion } from '../data/schema.ts';
+import {
+	album,
+	photo,
+	photographer,
+	photoUpload,
+	scheduledTask,
+	storageDeletion,
+	user
+} from '../data/schema.ts';
+import { newId } from '../ids.ts';
 import { makeAccount, snapshot, testDataLayer, uploadInput } from '../data/test-fixtures.ts';
 import { createScheduler, nextRun, type TaskDefinition } from './scheduler.ts';
-import { createTasks, watermarkCopyKeys } from './tasks.ts';
+import { expiresAtFor, ukToday } from '../../expiry.ts';
+import { InvalidInputError } from '../data/errors.ts';
+import { createTasks, watermarkCopyKeys, type ExpiryWarning } from './tasks.ts';
 
 const env = testDataLayer();
 afterAll(() => env.pool.end());
@@ -276,6 +287,112 @@ describe('purging deleted albums', () => {
 			otherBefore.albums.map((a) => a.id).filter((id) => id !== other.deletedAlbumId)
 		);
 		expect(otherAfter.photos).toEqual(otherBefore.photos);
+	});
+});
+
+describe('album expiry', () => {
+	const today = () => ukToday(env.clock.now);
+	const inDays = (n: number) => ukToday(new Date(env.clock.now.getTime() + n * DAY));
+
+	function warningTasks() {
+		const sent: ExpiryWarning[] = [];
+		const tasks = createTasks({
+			data: env.data,
+			storage: fakeStorage(),
+			log: () => undefined,
+			sendExpiryWarning: (w) => {
+				sent.push(w);
+				return Promise.resolve();
+			}
+		});
+		return { tasks, sent, mine: (albumId: string) => sent.filter((w) => w.albumId === albumId) };
+	}
+
+	it('warns the photographer once, 14 days ahead, and again after a new date', async () => {
+		const p = await makeAccount(env, 'Expiring');
+		// Test accounts have no sign-in; the warning goes to the sign-in's address.
+		const userId = newId();
+		const now = new Date();
+		await env.db.insert(user).values({
+			id: userId,
+			name: 'Expiring',
+			email: `${userId}@expiring.test`,
+			createdAt: now,
+			updatedAt: now
+		});
+		await env.db.update(photographer).set({ userId }).where(eq(photographer.id, p.id));
+		const { tasks, mine } = warningTasks();
+		const lastDay = inDays(20);
+		const updated = await p.me.albums.update(p.albumId, { expiresOn: lastDay });
+		expect(updated.expiresAt).toEqual(expiresAtFor(lastDay));
+
+		await tasks.warnOfExpiry();
+		expect(mine(p.albumId)).toEqual([]);
+
+		at(7 * DAY);
+		await tasks.warnOfExpiry();
+		await tasks.warnOfExpiry();
+		expect(mine(p.albumId)).toHaveLength(1);
+		const [w] = mine(p.albumId);
+		expect(w).toMatchObject({
+			title: 'Expiring wedding',
+			photographerId: p.id,
+			expiresAt: expiresAtFor(lastDay),
+			businessName: 'Expiring'
+		});
+		expect(w.email).toBe(`${userId}@expiring.test`);
+
+		// The same date again changes nothing; a new one is warned of again.
+		await p.me.albums.update(p.albumId, { expiresOn: lastDay });
+		await tasks.warnOfExpiry();
+		expect(mine(p.albumId)).toHaveLength(1);
+		await p.me.albums.update(p.albumId, { expiresOn: inDays(10) });
+		await tasks.warnOfExpiry();
+		expect(mine(p.albumId)).toHaveLength(2);
+
+		// Never: no warning. Deleted albums are not warned of.
+		await p.me.albums.update(p.secondAlbumId, { expiresOn: inDays(3) });
+		await p.me.albums.delete(p.secondAlbumId);
+		await p.me.albums.update(p.albumId, { expiresOn: null });
+		expect((await p.me.albums.get(p.albumId)).expiresAt).toBeNull();
+		await tasks.warnOfExpiry();
+		expect(mine(p.secondAlbumId)).toEqual([]);
+	});
+
+	it('refuses a past date, hides the gallery at the end of its day, and reopens', async () => {
+		const p = await makeAccount(env, 'Closing');
+		await expect(p.me.albums.update(p.albumId, { expiresOn: inDays(-1) })).rejects.toThrow(
+			InvalidInputError
+		);
+		await p.me.albums.update(p.albumId, { expiresOn: today() });
+		expect(await env.data.findGalleryByKey(p.urlKey)).not.toBeNull();
+
+		env.clock.now = expiresAtFor(today());
+		expect(await env.data.findGalleryByKey(p.urlKey)).toBeNull();
+		// The photographer still has it, and a later date opens it again.
+		expect((await p.me.albums.get(p.albumId)).title).toBe('Closing wedding');
+		await p.me.albums.update(p.albumId, { expiresOn: inDays(30) });
+		expect(await env.data.findGalleryByKey(p.urlKey)).not.toBeNull();
+	});
+
+	it('deletes an album for good 30 days after it expires, not before', async () => {
+		const p = await makeAccount(env, 'Expired');
+		const { tasks } = warningTasks();
+		const lastDay = today();
+		await p.me.albums.update(p.albumId, { expiresOn: lastDay });
+		const ends = expiresAtFor(lastDay).getTime();
+		const exists = async () =>
+			(await env.db.select().from(album).where(eq(album.id, p.albumId))).length;
+
+		env.clock.now = new Date(ends + 29 * DAY);
+		await tasks.purgeExpiredAlbums();
+		expect(await exists()).toBe(1);
+
+		env.clock.now = new Date(ends + 30 * DAY + HOUR);
+		await tasks.purgeExpiredAlbums();
+		expect(await exists()).toBe(0);
+		// Its photos' files are queued and removed; the other album is untouched.
+		expect(await p.me.albums.get(p.secondAlbumId)).toMatchObject({ id: p.secondAlbumId });
 	});
 });
 

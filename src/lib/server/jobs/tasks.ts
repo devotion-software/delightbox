@@ -22,7 +22,18 @@ type Deps = {
 		watermarkId: string,
 		preview: Uint8Array
 	) => Promise<{ version: string; preview: Uint8Array; thumb: Uint8Array }>;
+	/** Queues the photographer's expiry warning (expiry-warnings.ts). */
+	sendExpiryWarning?: (warning: ExpiryWarning) => Promise<void>;
 	log?: (message: string) => void;
+};
+
+export type ExpiryWarning = {
+	albumId: string;
+	photographerId: string;
+	title: string;
+	expiresAt: Date;
+	email: string;
+	businessName: string;
 };
 
 /** Says whether a task may start another batch (false once its time is up, or on shutdown). */
@@ -62,7 +73,13 @@ export function watermarkCopyKeys(previewKey: string, version: string) {
 	};
 }
 
-export function createTasks({ data, storage, makeWatermarkCopies, log = console.log }: Deps) {
+export function createTasks({
+	data,
+	storage,
+	makeWatermarkCopies,
+	sendExpiryWarning,
+	log = console.log
+}: Deps) {
 	const { housekeeping } = data;
 
 	/** Deletes queued files, batch by batch, until the queue has nothing due. */
@@ -224,6 +241,25 @@ export function createTasks({ data, storage, makeWatermarkCopies, log = console.
 		return `watermarked ${made} photos${failed.length ? `, ${failed.length} failed` : ''}`;
 	}
 
+	/**
+	 * Warns photographers of albums expiring within 14 days (step 20), once per date. The
+	 * album is marked first, so two containers never send the same warning.
+	 */
+	async function warnOfExpiry(timeLeft: TimeLeft = always) {
+		if (!sendExpiryWarning) return 'no email';
+		let sent = 0;
+		while (timeLeft()) {
+			const due = await housekeeping.expiryWarnings.due(50);
+			for (const w of due) {
+				if (!(await housekeeping.expiryWarnings.mark(w.albumId, w.expiresAt!))) continue;
+				await sendExpiryWarning({ ...w, expiresAt: w.expiresAt! });
+				sent++;
+			}
+			if (due.length < 50) break;
+		}
+		return `warned of ${sent} expiring albums`;
+	}
+
 	/** Rate-limit windows and sign-up claims past their expiry. */
 	async function removeExpiredRecords() {
 		const limits = await data.rateLimits.purgeExpired();
@@ -239,6 +275,7 @@ export function createTasks({ data, storage, makeWatermarkCopies, log = console.
 		backUpOriginals,
 		checksumOriginals,
 		makeWatermarkedCopies,
+		warnOfExpiry,
 		removeExpiredRecords
 	};
 }

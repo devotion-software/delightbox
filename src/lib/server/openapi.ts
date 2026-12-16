@@ -74,6 +74,21 @@ const SCHEMAS = {
 				type: ['string', 'null'],
 				description: 'Clients see only copies with this watermark (null: none)'
 			},
+			expiresOn: {
+				type: ['string', 'null'],
+				format: 'date',
+				description: 'The last day (UK time) the gallery opens; null: never'
+			},
+			expiresAt: {
+				type: ['string', 'null'],
+				format: 'date-time',
+				description: 'When it stops opening: the end of expiresOn, UK time'
+			},
+			deletesAt: {
+				type: ['string', 'null'],
+				format: 'date-time',
+				description: 'Once expired, when it is deleted for good (30 days after expiresAt)'
+			},
 			publishedAt: { type: ['string', 'null'], format: 'date-time' },
 			keepLocation: {
 				type: 'boolean',
@@ -440,6 +455,12 @@ const ALBUM_PATHS = {
 						type: ['string', 'null'],
 						description:
 							'One of your watermarks, or null. Copies are made in the background; clients see placeholders meanwhile.'
+					},
+					expiresOn: {
+						type: ['string', 'null'],
+						format: 'date',
+						description:
+							'The last day (UK time) the gallery opens, today or later; null: never. You are emailed 14 days before; 30 days after, the album is deleted for good. A later date reopens an expired album.'
 					}
 				}
 			}),

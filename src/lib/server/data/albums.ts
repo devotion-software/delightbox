@@ -9,7 +9,15 @@ import {
 import { newUrlKey } from '../ids.ts';
 import { slugify } from '../slugs.ts';
 import { owned, restoreCutoff, type Context, type Executor } from './context.ts';
-import { ConflictError, ER_DUP_ENTRY, NotFoundError, dbErrno, parseInput } from './errors.ts';
+import { expiresAtFor, ukToday } from '../../expiry.ts';
+import {
+	ConflictError,
+	ER_DUP_ENTRY,
+	InvalidInputError,
+	NotFoundError,
+	dbErrno,
+	parseInput
+} from './errors.ts';
 import { album, designPreset, photo } from './schema.ts';
 import { requireWatermark } from './watermarks.ts';
 
@@ -32,7 +40,9 @@ const updateInput = z.strictObject({
 	printOrdersEnabled: z.boolean().optional(),
 	keepLocation: z.boolean().optional(),
 	/** One of this photographer's watermarks, or null for none (step 19). */
-	watermarkId: id.nullable().optional()
+	watermarkId: id.nullable().optional(),
+	/** The last UK day the gallery opens, or null for never (step 20). */
+	expiresOn: z.iso.date().nullable().optional()
 });
 
 const coverInput = z.strictObject({
@@ -137,12 +147,30 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 
 		/** Changing the title changes the slug. Old links still work: lookups use the key. */
 		async update(albumId: string, input: z.input<typeof updateInput>) {
-			const values = parseInput(updateInput, input);
-			await requireAlbum(db, photographerId, albumId);
+			const { expiresOn, ...values } = parseInput(updateInput, input);
+			const current = await requireAlbum(db, photographerId, albumId);
 			if (values.watermarkId) await requireWatermark(db, photographerId, values.watermarkId);
+			let expiry = {};
+			if (expiresOn !== undefined) {
+				if (expiresOn !== null && expiresOn < ukToday(ctx.now()))
+					throw new InvalidInputError('Choose a date from today on', [
+						{ path: ['expiresOn'], message: 'Choose a date from today on' }
+					]);
+				const expiresAt = expiresOn === null ? null : expiresAtFor(expiresOn);
+				// A new date gets its own warning.
+				if (expiresAt?.getTime() !== current.expiresAt?.getTime())
+					expiry = { expiresAt, expiryWarnedAt: null };
+			}
+			const changes = {
+				...values,
+				...expiry,
+				...(values.title ? { slug: albumSlug(values.title) } : {})
+			};
+			// Nothing to change (e.g. the same expiry date again).
+			if (Object.keys(changes).length === 0) return current;
 			await db
 				.update(album)
-				.set({ ...values, ...(values.title ? { slug: albumSlug(values.title) } : {}) })
+				.set(changes)
 				.where(and(eq(album.id, albumId), owned(album, photographerId)));
 			return requireAlbum(db, photographerId, albumId);
 		},

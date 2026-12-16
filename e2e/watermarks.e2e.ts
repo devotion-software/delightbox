@@ -116,9 +116,7 @@ test('make a text watermark, apply it in the editor, and clients see only marked
 	}
 	const visitor = await page.context().browser()!.newPage();
 	await visitor.goto(a.path);
-	await expect(
-		visitor.getByRole('button', { name: 'Open One.jpg (being prepared)' })
-	).toBeVisible();
+	await expect(visitor.getByRole('button', { name: 'Open One.jpg (preparing)' })).toBeVisible();
 	const shown = await visitor
 		.locator('img')
 		.evaluateAll((imgs) =>

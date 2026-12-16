@@ -127,6 +127,37 @@ export function galleryLinkEmail(input: {
 	return { subject, html, text };
 }
 
+/**
+ * To the photographer, 14 days before an album expires (step 20). Clients are not told
+ * (docs/DECISIONS.md).
+ */
+export function expiryWarningEmail(input: {
+	appName: string;
+	album: string;
+	/** "14 March 2027": the last day it opens. */
+	lastDay: string;
+	/** "13 April 2027". */
+	deletedOn: string;
+	url: string;
+}): RenderedEmail {
+	const { appName, album, lastDay, deletedOn, url } = input;
+	const subject = `${album} expires on ${lastDay}`;
+	const lines = [
+		`Clients can open ${album} until the end of ${lastDay} (UK time). After that its gallery stops opening, and on ${deletedOn} the album and its photos are deleted for good.`,
+		'To keep it open, choose a later date or Never on the album page.'
+	];
+	const html = layout(
+		`${album} expires on ${lastDay}`,
+		lines.map((l) => `<p style="margin:0 0 16px">${escapeHtml(l)}</p>`).join('\n') +
+			`\n<p style="margin:24px 0 0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#161616;color:#ffffff;text-decoration:none;font-weight:600">Open the album</a></p>`
+	);
+	return {
+		subject,
+		html,
+		text: [...lines, `Open the album: ${url}`, `${appName}`].join('\n\n')
+	};
+}
+
 /** Used by the email tests. */
 export function testEmail(name: string): RenderedEmail {
 	return {

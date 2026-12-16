@@ -4,6 +4,7 @@
 	import { request } from '#lib/editor/request.ts';
 	import type { SendDialogData } from '#lib/server/gallery-mail.ts';
 	import Button from '../admin/Button.svelte';
+	import ExpiryPicker from '../admin/ExpiryPicker.svelte';
 	import SendDialog from '../admin/SendDialog.svelte';
 	import Choice from './Choice.svelte';
 
@@ -15,6 +16,9 @@
 		downloadMode: 'free' | 'paid' | 'off';
 		printOrdersEnabled: boolean;
 		watermarkId: string | null;
+		expiresOn: string | null;
+		expiresAt: string | Date | null;
+		deletesAt: string | Date | null;
 	};
 	type Props = {
 		albumId: string;
@@ -120,6 +124,13 @@
 		{/if}
 	</p>
 </div>
+<ExpiryPicker
+	{albumId}
+	expiresOn={settings.expiresOn}
+	expiresAt={settings.expiresAt}
+	deletesAt={settings.deletesAt}
+	onsaved={() => onsaved()}
+/>
 <p class="muted">Clients will see print orders when that feature arrives.</p>
 <p class="status" role="status">{status}</p>
 
@@ -191,6 +202,9 @@
 		gap: 16px;
 	}
 	.open {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
 		color: var(--fg);
 	}
 </style>

@@ -641,7 +641,7 @@ included) cannot be deleted; placeholder tiles, never clean photos, while copies
   copy is being drawn, the late copy is thrown away, not saved.
 - **Rule 3:** `photo-links.ts` is still the only place that picks which file a link points
   at. On a watermarked album a client gets the copies made with the album's current
-  watermark, or a plain placeholder tile (`/watermark-pending.svg`, with "Preparing…") while
+  watermark, or a plain placeholder tile (`/watermark-pending.svg`, with "Preparing") while
   they are being made; never the clean preview. The photos API marks those photos
   `waiting: true`, and the gallery checks again every 20 seconds while any are. The album page
   shows "Watermarking 120 of 500" (also `watermarking` on `GET /albums/{id}`).
@@ -653,3 +653,56 @@ included) cannot be deleted; placeholder tiles, never clean photos, while copies
   and `photo.watermark_version`, `watermark_preview_key`, `watermark_thumb_key`.
 - **Images:** sharp 0.35 (prebuilt for Alpine's musl; no system packages needed). Copies are
   JPEG quality 85 (thumbnails 80) without metadata.
+
+## Album expiry (step 20)
+
+Owner-approved choices: new albums never expire unless the photographer sets a date; a date
+set less than 14 days away is still warned of, the next morning; clients of an expired
+gallery get the same 404 as any missing gallery.
+
+- **Setting it:** the editor's last step and the album page have **Expiry**: Never, or the
+  last day the gallery opens, with quick choices of 3 months, 6 months and 1 year. In the API
+  it is `expiresOn` (YYYY-MM-DD, or null) on `PATCH /albums/{id}`. A day before today is
+  refused. Albums show `expiresOn`, `expiresAt` and `deletesAt`.
+- **The day** is a UK day: the gallery stops opening at midnight at its end, UK time, in
+  summer and winter alike (`src/lib/expiry.ts`). `album.expires_at` holds that instant.
+- **Warning:** the `expiry-warnings` task runs every morning (08:00 UTC). It emails the
+  photographer, never clients, about each album expiring within 14 days: the last day, the
+  day it will be deleted, and a button to the album page. Each date is warned of once
+  (`album.expiry_warned_at`, added in this release); a new date is warned of again.
+- **After expiry:** the gallery, its photos, downloads, zips and favourites all give 404, as
+  for a missing gallery (they share the one gallery lookup). Its link can't be emailed (409
+  `expired`). The photographer still sees and edits it; the dashboard greys it out and says
+  "Expired", and the album page gives the day it will be deleted.
+- **Reopening:** choosing a later date or Never brings the gallery back at the same address.
+- **Deletion:** 30 days after expiry the album is deleted for good, with its photos and
+  copies, by the existing `purge-expired-albums` task (hourly), not moved to Recently
+  deleted first (Phase 2 answers).
+
+## Phase 2 checks (step 20)
+
+- `e2e/phase2.e2e.ts` opens every screen Phase 2 added, in use, at 360 × 740: the
+  favourites name prompt and view, the Download list, the viewer's download link, the
+  preparing tiles of a watermarked album, the Watermarks form with its sample, the album
+  page's favourites, watermark and expiry panels, the editor's last step and the dashboard.
+  Each has no sideways scrolling, no accessibility failures and no control under 24 × 24
+  pixels. Screenshots go to `test-results/phase2/`.
+- The 500-photo acceptance check is `e2e/zips.e2e.ts` (step 18). Sign-in on every endpoint
+  and the route audit cover the new routes (the Phase 1 checks read the API document and
+  every route file).
+- Fixed by these checks: a waiting tile's visible "Preparing" did not match its accessible
+  name; the editor's "Open gallery" link and the expiry choices were under 24 pixels.
+- Security read-through of what Phase 2 added (downloads, zips, favourites, watermarks,
+  expiry). It confirmed:
+  - `photo-links.ts` is still the only code that signs viewing links, and a watermarked
+    album's client links only ever point at copies made with its current watermark (rule 3);
+  - originals go out only after the download check, and zips stream only photos of that
+    album;
+  - every new photographer function has an isolation test, and the watermark logo copies
+    are not served by the public brand route;
+  - the favourites CSV guards against spreadsheet formulas;
+  - the watermark sample is rate-limited and bounded (60 characters, set sizes).
+  - Accepted risk: uploaded fonts are now read on the server (fontkit) to draw text. Only
+    the photographer's own fonts are read for their own watermarks, files are at most
+    500 KB and checked on upload, and a font that fails to read fails that copy, which is
+    retried; it can't affect other accounts.

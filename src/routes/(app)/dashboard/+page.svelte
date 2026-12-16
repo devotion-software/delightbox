@@ -6,7 +6,7 @@
 	import Dialog from '#lib/components/admin/Dialog.svelte';
 	import Field from '#lib/components/admin/Field.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
-	import { albumMeta, daysLeft, formatBytes, formatDate } from '#lib/format.ts';
+	import { albumMeta, daysLeft, formatBytes, formatDate, isExpired } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -47,7 +47,7 @@
 	<ul class="albums" aria-label="Albums">
 		{#each data.albums as album (album.id)}
 			<li>
-				<article>
+				<article class:expired={isExpired(album.expiresAt)}>
 					<AlbumCover albumId={album.id} src={album.coverUrl} />
 					<div class="card-text">
 						<div>
@@ -288,5 +288,10 @@
 		display: flex;
 		justify-content: flex-end;
 		gap: 8px;
+	}
+	/* Expired (step 20): its gallery no longer opens. */
+	.expired :global(img) {
+		filter: grayscale(1);
+		opacity: 0.6;
 	}
 </style>

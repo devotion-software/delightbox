@@ -55,7 +55,7 @@
 	{#if current}
 		<img
 			src={current.previewUrl}
-			alt={current.waiting ? `${current.filename}, being prepared` : current.filename}
+			alt={current.waiting ? `${current.filename} (preparing)` : current.filename}
 			onerror={onimageerror}
 		/>
 		<div class="controls">

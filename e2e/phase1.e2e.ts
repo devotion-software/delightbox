@@ -3,6 +3,7 @@ import { expect, test, type APIRequestContext, type Locator, type Page } from '@
 import {
 	apiToken,
 	createAccount,
+	checkOnPhone,
 	expectAccessible,
 	expectNoSideways,
 	signInWithCode
@@ -145,35 +146,7 @@ test('two shoots look clearly different using only settings, on a computer and a
  * Controls smaller than 24 × 24 CSS pixels (WCAG 2.2 target size, AA). Links inside running
  * text are allowed, as WCAG allows.
  */
-async function smallTargets(page: Page) {
-	return page.evaluate(() => {
-		const targets = document.querySelectorAll<HTMLElement>(
-			'a[href], button, input:not([type=hidden]), select, textarea, summary, [role=button], [role=tab]'
-		);
-		const small: string[] = [];
-		for (const el of targets) {
-			const style = getComputedStyle(el);
-			if (style.visibility === 'hidden' || style.display === 'none') continue;
-			const r = el.getBoundingClientRect();
-			if (r.width === 0 && r.height === 0) continue;
-			// Visually hidden controls (radio and file inputs) are clicked through their label.
-			if (style.opacity === '0' || (r.width <= 1 && r.height <= 1)) continue;
-			if (el.tagName === 'A' && el.closest('p, li > p, .prose')) continue;
-			if (r.width < 24 || r.height < 24)
-				small.push(
-					`${el.tagName.toLowerCase()} "${(el.textContent || el.getAttribute('aria-label') || '').trim().slice(0, 30)}" ${Math.round(r.width)}×${Math.round(r.height)}`
-				);
-		}
-		return small;
-	});
-}
-
-async function checkPhone(page: Page, name: string) {
-	await expectNoSideways(page);
-	await expectAccessible(page);
-	expect(await smallTargets(page), `small tap targets on ${name}`).toEqual([]);
-	await page.screenshot({ path: `${SHOTS}/phone-${name}.png`, fullPage: true });
-}
+const checkPhone = (page: Page, name: string) => checkOnPhone(page, `${SHOTS}/phone-${name}.png`);
 
 async function album(page: Page, request: APIRequestContext) {
 	const account = await createAccount('Thistle & Pine');

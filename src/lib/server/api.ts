@@ -89,7 +89,9 @@ export const inputs = {
 		downloadMode: z.enum(['free', 'off']).optional(),
 		printOrdersEnabled: z.boolean().optional(),
 		/** One of the photographer's watermarks, or null for none (step 19). */
-		watermarkId: z.string().nullable().optional()
+		watermarkId: z.string().nullable().optional(),
+		/** The last day (UK) the gallery opens, YYYY-MM-DD, or null for never (step 20). */
+		expiresOn: z.string().nullable().optional()
 	}),
 	/** Checked in full by the data layer (the design schema). */
 	design: z.record(z.string(), z.unknown()),

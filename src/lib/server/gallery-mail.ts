@@ -48,6 +48,11 @@ export async function sendGallery(
 	]);
 	if (album.status !== 'published')
 		throw new ConflictError('not_published', 'Publish the album before sending it');
+	if (album.expiresAt && album.expiresAt <= (sender.now ?? new Date()))
+		throw new ConflictError(
+			'expired',
+			'This album has expired, so its link would not open. Choose a later expiry date first.'
+		);
 	if (album.accessMode === 'invite_link' && !input.newInviteLink)
 		throw new ConflictError(
 			'invite_link_needed',

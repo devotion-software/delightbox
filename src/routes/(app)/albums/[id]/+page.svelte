@@ -8,6 +8,7 @@
 	import Button from '#lib/components/admin/Button.svelte';
 	import Dialog from '#lib/components/admin/Dialog.svelte';
 	import SendDialog from '#lib/components/admin/SendDialog.svelte';
+	import ExpiryPicker from '#lib/components/admin/ExpiryPicker.svelte';
 	import FavouritesPanel from '#lib/components/admin/FavouritesPanel.svelte';
 	import Field from '#lib/components/admin/Field.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
@@ -307,6 +308,16 @@
 					Make one on the <a href={resolve('/(app)/account/branding')}>Branding</a> page.
 				</p>
 			{/if}
+		</section>
+
+		<section aria-label="Expiry" class="panel">
+			<ExpiryPicker
+				albumId={data.album.id}
+				expiresOn={data.album.expiresOn}
+				expiresAt={data.album.expiresAt}
+				deletesAt={data.album.deletesAt}
+				onsaved={() => void invalidateAll()}
+			/>
 		</section>
 
 		<section aria-labelledby="status-heading" class="panel">

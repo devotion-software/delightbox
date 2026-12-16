@@ -2,6 +2,7 @@ import {
 	and,
 	asc,
 	eq,
+	gt,
 	inArray,
 	isNotNull,
 	isNull,
@@ -14,7 +15,19 @@ import {
 } from 'drizzle-orm';
 import { newId } from '../ids.ts';
 import { restoreCutoff, type Context, type Executor } from './context.ts';
-import { album, photo, photoUpload, scheduledTask, storageDeletion, watermark } from './schema.ts';
+import { EXPIRY_GRACE_DAYS, EXPIRY_WARNING_DAYS } from '../../expiry.ts';
+import {
+	album,
+	photo,
+	photographer,
+	photoUpload,
+	scheduledTask,
+	storageDeletion,
+	user,
+	watermark
+} from './schema.ts';
+
+const DAY_MS = 24 * 3600_000;
 
 // System housekeeping (step 8b). Deliberately unscoped: these functions find work across every
 // photographer (albums past their restore window, abandoned uploads, originals to back up).
@@ -105,14 +118,70 @@ export function housekeepingFunctions(ctx: Context) {
 			}
 		},
 
-		/** Deleted albums past their restore window: [{ photographerId, albumId }]. */
+		/**
+		 * Albums to delete for good: [{ photographerId, albumId }]. Deleted albums past their
+		 * restore window, and albums that expired 30 days ago (step 20).
+		 */
 		expiredAlbums(limit: number) {
+			const now = ctx.now();
 			return db
 				.select({ photographerId: album.photographerId, albumId: album.id })
 				.from(album)
-				.where(and(isNotNull(album.deletedAt), lte(album.deletedAt, restoreCutoff(ctx.now()))))
-				.orderBy(asc(album.deletedAt))
+				.where(
+					or(
+						and(isNotNull(album.deletedAt), lte(album.deletedAt, restoreCutoff(now))),
+						and(
+							isNotNull(album.expiresAt),
+							lte(album.expiresAt, new Date(now.getTime() - EXPIRY_GRACE_DAYS * DAY_MS))
+						)
+					)
+				)
+				.orderBy(asc(album.id))
 				.limit(limit);
+		},
+
+		/** Expiry warnings to the photographer, 14 days ahead (step 20). Sent once per date. */
+		expiryWarnings: {
+			/** Live albums expiring within 14 days whose photographer has not been told. */
+			due(limit: number) {
+				const now = ctx.now();
+				return db
+					.select({
+						albumId: album.id,
+						photographerId: album.photographerId,
+						title: album.title,
+						expiresAt: album.expiresAt,
+						email: user.email,
+						businessName: photographer.businessName
+					})
+					.from(album)
+					.innerJoin(photographer, eq(photographer.id, album.photographerId))
+					.innerJoin(user, eq(user.id, photographer.userId))
+					.where(
+						and(
+							isNull(album.deletedAt),
+							isNull(album.expiryWarnedAt),
+							gt(album.expiresAt, now),
+							lte(album.expiresAt, new Date(now.getTime() + EXPIRY_WARNING_DAYS * DAY_MS))
+						)
+					)
+					.orderBy(asc(album.expiresAt), asc(album.id))
+					.limit(limit);
+			},
+
+			/**
+			 * Records the warning, unless the date changed since it was listed. False: changed,
+			 * so the warning is not sent (the new date gets its own).
+			 */
+			async mark(albumId: string, expiresAt: Date) {
+				const [result] = await db
+					.update(album)
+					.set({ expiryWarnedAt: ctx.now() })
+					.where(
+						and(eq(album.id, albumId), eq(album.expiresAt, expiresAt), isNull(album.expiryWarnedAt))
+					);
+				return result.affectedRows === 1;
+			}
 		},
 
 		/**

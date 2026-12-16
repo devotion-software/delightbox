@@ -273,7 +273,11 @@ export const album = mysqlTable(
 		watermarkId: ref('watermark_id'),
 
 		publishedAt: utc('published_at'),
+		// The end of the chosen UK day (step 20). The gallery stops opening then, and the album
+		// is deleted for good 30 days later. Null: never.
 		expiresAt: utc('expires_at'),
+		// When the photographer was warned about this expiry; cleared when the date changes.
+		expiryWarnedAt: utc('expiry_warned_at'),
 		// Deleted albums are kept for 30 days so they can be restored.
 		deletedAt: utc('deleted_at'),
 		...timestamps

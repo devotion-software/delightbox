@@ -81,7 +81,9 @@ are step 16, the start of Phase 2. Single downloads (`downloads.ts`, `download-n
 step 17. Album zips (`zip.ts`, `zip-entries.ts`, `album-zips.ts`, and the `checksum-originals`
 task in `jobs/tasks.ts`) are step 18. Watermarks (`watermarks.ts`, `watermark-render.ts`,
 `watermark-fonts.ts`, `data/watermarks.ts`, the `watermark-copies` task, and the Watermarks
-section of the Branding page) are step 19.
+section of the Branding page) are step 19. Album expiry (`src/lib/expiry.ts`,
+`expiry-warnings.ts`, `ExpiryPicker.svelte`) and the Phase 2 checks (`e2e/phase2.e2e.ts`) are
+step 20.
 
 ## Arranging
 
@@ -101,7 +103,7 @@ The public API is `GET /api/v1/galleries/{key}` and `/photos` (see `docs/DECISIO
 
 `src/lib/server/jobs/`: the scheduler and housekeeping tasks (file deletion queue, 30-day
 album purge, abandoned uploads, nightly backup of originals, checksums, watermarked copies,
-expired records). They start with
+expiry warnings, expired records). They start with
 the server; see `docs/DECISIONS.md` (step 8b). `npm run test:db` also tests storage against
 SeaweedFS, so `npm run db:up` must be running.
 
