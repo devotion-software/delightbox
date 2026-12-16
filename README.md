@@ -100,7 +100,8 @@ the Account → Selling page and `/api/stripe/account-events`. Prices and the ba
 `/api/v1/galleries/{key}/basket/quote`) are step 27. Checkout and orders are step 28:
 `src/lib/server/orders.ts` (placing, paying and what an order unlocks), the order API under
 `/api/v1/orders/{token}`, the order page `/orders/{token}`, and the payments webhook
-`/api/stripe/connect-webhook`.
+`/api/stripe/connect-webhook`. The photographer's Orders page (`/orders`), Mark paid, cancel
+and refunds (`/api/v1/me/orders`) are step 29.
 
 ## Arranging
 

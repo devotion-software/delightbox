@@ -4,6 +4,7 @@ import { logoView } from './branding.ts';
 import { galleryPath, type Gallery } from './gallery-access.ts';
 import { RESTORE_WINDOW_DAYS } from './data/context.ts';
 import type { PhotographerData } from './data/layer.ts';
+import type { OrderWithItems } from './data/orders.ts';
 
 // What the API and pages may show of an album or folder. Picked field by field, so secrets
 // added to the table (PIN and password hashes, invite tokens) can never leak by accident.
@@ -181,3 +182,35 @@ export function galleryView(
 
 export type GalleryView = ReturnType<typeof galleryView>;
 export type ClientPhotoView = ReturnType<typeof clientPhotoView>;
+
+/**
+ * An order as its photographer sees it (step 29): never the token hash or Stripe's session.
+ * The payment's ID is shown, to find it in their Stripe Dashboard.
+ */
+export function photographerOrderView(o: OrderWithItems) {
+	return {
+		id: o.id,
+		number: o.number,
+		status: o.status,
+		payment: o.payment,
+		albumId: o.albumId,
+		album: o.albumTitle,
+		buyer: { name: o.buyerName, email: o.buyerEmail },
+		totalPence: o.totalPence,
+		refundedPence: o.refundedPence,
+		items: o.items.map((i) => ({
+			kind: i.kind,
+			photoId: i.photoId,
+			filename: i.filename,
+			pricePence: i.pricePence
+		})),
+		wholeAlbum: o.items.some((i) => i.kind === 'album'),
+		stripePaymentIntentId: o.stripePaymentIntentId,
+		placedAt: o.createdAt,
+		paidAt: o.paidAt,
+		refundedAt: o.refundedAt,
+		statusChangedAt: o.statusChangedAt
+	};
+}
+
+export type PhotographerOrderView = ReturnType<typeof photographerOrderView>;

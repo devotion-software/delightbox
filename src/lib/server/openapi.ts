@@ -2259,6 +2259,122 @@ const ORDER_PATHS = {
 	}
 };
 
+const unauthorized = error('unauthorised: sign in first');
+const orderSchema = {
+	type: 'object',
+	properties: {
+		id: { type: 'string' },
+		number: { type: 'integer' },
+		status: { enum: ['awaiting_payment', 'paid', 'in_progress', 'sent', 'refunded', 'cancelled'] },
+		payment: { enum: ['online', 'offline'] },
+		albumId: { type: 'string' },
+		album: { type: 'string' },
+		buyer: {
+			type: 'object',
+			properties: { name: { type: 'string' }, email: { type: 'string' } }
+		},
+		totalPence: { type: 'integer' },
+		refundedPence: {
+			type: 'integer',
+			description: 'Refunded so far; a partial refund in the Stripe Dashboard leaves it paid'
+		},
+		items: { type: 'array', items: { type: 'object' } },
+		wholeAlbum: { type: 'boolean' },
+		stripePaymentIntentId: { type: ['string', 'null'] },
+		placedAt: { type: 'string', format: 'date-time' },
+		paidAt: { type: ['string', 'null'], format: 'date-time' },
+		refundedAt: { type: ['string', 'null'], format: 'date-time' },
+		statusChangedAt: { type: ['string', 'null'], format: 'date-time' }
+	}
+};
+const orderIdParam = idParam('id');
+const orderAction = (summary: string, errors: object) => ({
+	parameters: [orderIdParam],
+	post: {
+		tags: ['Orders'],
+		summary,
+		responses: {
+			200: okWith('The order after the change', {
+				type: 'object',
+				properties: { order: orderSchema }
+			}),
+			401: unauthorized,
+			404: notFound,
+			...errors
+		}
+	}
+});
+const wrongStatus = error('wrong_status: the order is not in a status this applies to');
+
+/** The photographer's orders (step 29). */
+const MY_ORDER_PATHS = {
+	'/api/v1/me/orders': {
+		get: {
+			tags: ['Orders'],
+			summary:
+				'Your orders, newest first. Online orders still on Stripe’s payment page are not listed.',
+			parameters: [
+				{
+					name: 'album',
+					in: 'query',
+					required: false,
+					schema: { type: 'string' },
+					description: "Only this album's orders"
+				}
+			],
+			responses: {
+				200: okWith('Orders', {
+					type: 'object',
+					properties: { orders: { type: 'array', items: orderSchema } }
+				}),
+				401: unauthorized
+			}
+		}
+	},
+	'/api/v1/me/orders/{id}': {
+		parameters: [orderIdParam],
+		get: {
+			tags: ['Orders'],
+			summary: 'One order',
+			responses: {
+				200: okWith('Order', { type: 'object', properties: { order: orderSchema } }),
+				401: unauthorized,
+				404: notFound
+			}
+		}
+	},
+	'/api/v1/me/orders/{id}/mark-paid': orderAction(
+		'Mark an order paid that the buyer paid your own way (Awaiting payment only). Downloads unlock; digital orders go straight to Sent. The buyer is emailed.',
+		{ 409: wrongStatus }
+	),
+	'/api/v1/me/orders/{id}/cancel': orderAction(
+		'Cancel an order still awaiting payment. The buyer is emailed.',
+		{ 409: wrongStatus }
+	),
+	'/api/v1/me/orders/{id}/refund': orderAction(
+		'Refund a paid order in full. Paid online: refunded through Stripe on your account (one refund however often it is called). Paid your own way: records that you returned the money. Downloads lock; the buyer is emailed.',
+		{
+			409: error(
+				'wrong_status (not paid), refund_failed (Stripe did not make it) or payment_unavailable (Stripe is not reachable now)'
+			)
+		}
+	),
+	'/api/v1/me/orders/{id}/link': {
+		parameters: [orderIdParam],
+		post: {
+			tags: ['Orders'],
+			summary:
+				'Email the buyer a new private link to their order; the old one stops working. 20 an hour.',
+			responses: {
+				204: { description: 'Sent' },
+				401: unauthorized,
+				404: notFound,
+				429: error('too_many_requests')
+			}
+		}
+	}
+};
+
 type OpenApiDoc = {
 	paths?: Record<string, unknown>;
 	components?: Record<string, Record<string, unknown>>;
@@ -2305,6 +2421,7 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			...DOWNLOAD_PATHS,
 			...ZIP_PATHS,
 			...ORDER_PATHS,
+			...MY_ORDER_PATHS,
 			...FAVOURITE_PATHS,
 			...CLIENT_FAVOURITE_PATHS,
 			...authPaths

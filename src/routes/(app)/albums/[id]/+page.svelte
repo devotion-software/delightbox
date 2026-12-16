@@ -15,6 +15,7 @@
 	import PhotoGrid from '#lib/components/admin/PhotoGrid.svelte';
 	import Uploader from '#lib/components/admin/Uploader.svelte';
 	import { albumMeta, plural } from '#lib/format.ts';
+	import { ORDER_STATUS } from '#lib/orders.ts';
 	import { formatPrice } from '#lib/prices.ts';
 	import { SELLING_BLOCK_MESSAGES } from '#lib/selling.ts';
 	import type { PageProps } from './$types';
@@ -313,6 +314,21 @@
 			</section>
 		{/if}
 
+		{#if data.orders.length}
+			<section aria-labelledby="orders-heading" class="panel">
+				<h2 id="orders-heading">Orders</h2>
+				<ul class="orders">
+					{#each data.orders as o (o.id)}
+						<li>
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the resolved Orders page with its query -->
+							<a href="{resolve('/(app)/orders')}?order={o.id}">#{o.number} {o.buyer}</a>
+							<span class="muted">{ORDER_STATUS[o.status]} · {formatPrice(o.totalPence)}</span>
+						</li>
+					{/each}
+				</ul>
+			</section>
+		{/if}
+
 		<section aria-labelledby="watermark-heading" class="panel">
 			<h2 id="watermark-heading">Watermark</h2>
 			{#if noticeFor('watermark')}<Notice kind="ok"><p>{noticeFor('watermark')}</p></Notice>{/if}
@@ -472,6 +488,28 @@
 </Dialog>
 
 <style>
+	.orders {
+		display: flex;
+		flex-direction: column;
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+	.orders li {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 12px;
+		align-items: center;
+		min-height: 44px;
+		border-bottom: 1px solid var(--line);
+	}
+	.orders a {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: inherit;
+		font-weight: 600;
+	}
 	.back {
 		margin: 0 0 16px;
 	}

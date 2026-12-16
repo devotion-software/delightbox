@@ -1018,3 +1018,44 @@ order emails; entitlement read from paid orders.
 - **Database** (added in this release; nothing removed): tables `client_order` and
   `client_order_item`. There is no separate entitlement table: what a buyer may download is
   read from their paid orders. Items keep the file name and price at the time of the order.
+
+## Orders and refunds (step 29)
+
+Owner, step 29 plan (recommendations accepted): an Orders page with the mockup's four
+columns; digital orders go straight to Sent once paid; Mark paid, Cancel, full refunds (from
+the app and from the Stripe Dashboard); the dashboard's "Orders waiting"; status emails
+without the order link, plus "Send a new link".
+
+- **Orders page** (`/orders`, "Orders" in the main menu): the columns Awaiting payment, Paid,
+  In progress and Sent, then refunded and cancelled orders folded away. A card opens the
+  order's details (`/orders?order={id}`). `/orders` itself needs sign-in; `/orders/{token}`
+  stays the buyers' private page (`accessFor` treats only the exact path as private).
+- **Digital orders go straight to Sent** once paid, by Stripe or by Mark paid: nothing is left
+  to do. Paid and In progress are for print orders (Phase 5). Downloads are unlocked in Paid,
+  In progress and Sent.
+- **Actions:** Mark paid and Cancel apply only to orders awaiting payment (placed with online
+  payment off). Refund applies to paid orders and is always the whole amount. Each change only
+  happens from the status it expects, so a double click or a late Stripe event cannot apply
+  it twice; anything else answers 409 `wrong_status`.
+- **Refunds paid online** go through Stripe on the photographer's own account, by payment,
+  with an idempotency key per order: one refund however often it is asked. The order shows
+  Refunded as soon as Stripe accepts it. If Stripe refuses or cannot be reached, the order
+  stays paid and the page says so. **Paid their own way:** "Mark refunded" records that they
+  returned the money; nothing goes to Stripe.
+- **Refunds in the Stripe Dashboard** reach us as `charge.refunded` from the photographer's
+  account (only orders paid on that account are touched). In full: the order is refunded and
+  the buyer emailed. In part: recorded and shown ("£X refunded in Stripe"); the order stays
+  paid, since partial refunds are not ours to interpret.
+- **A refund the bank sends back** (`refund.failed`, rare, up to 30 days later): the money is
+  still the photographer's, so the order is paid again, downloads unlock, and the photographer
+  is emailed to sort it out with the buyer.
+- **Emails to the buyer** at each change: paid ("your photos are ready"), cancelled and
+  refunded, in the studio's branding with replies to the photographer. Order links are stored
+  only as hashes, so these emails cannot repeat the link; they point to the email of the day
+  the order was placed. **Send a new link** emails a fresh link (20 an hour per photographer);
+  the old one stops working.
+- **Dashboard:** "Orders waiting" counts orders awaiting payment, paid or in progress, and
+  links to the Orders page. The album page lists the album's orders.
+- **Not here:** disputes and chargebacks, which Stripe handles with the photographer.
+- **Database** (added in this release; nothing removed): `client_order.status_changed_at`,
+  `refunded_at`, `refunded_pence`, `stripe_refund_id`, and an index on the payment.

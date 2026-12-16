@@ -173,7 +173,7 @@ describe('online orders', () => {
 
 		stripe.pay(sessionId);
 		const paid = (await orders.open(placed.token))!;
-		expect(paid).toMatchObject({ status: 'paid', stripePaymentIntentId: `pi_${sessionId}` });
+		expect(paid).toMatchObject({ status: 'sent', stripePaymentIntentId: `pi_${sessionId}` });
 		expect((await orders.photosFor(paid)).map((p) => p.id)).toEqual([a.photoIds[1]]);
 		expect(sent.map((m) => m.kind)).toEqual(['order', 'new_order']);
 		expect(sent[0].subject).toBe('Your photos from Orders online wedding are ready');
@@ -208,7 +208,7 @@ describe('online orders', () => {
 		);
 		expect(await orders.handlePaymentEvent({ ...event, accountId: a.accountId })).toBe('paid');
 		const order = (await env.data.clientOrders.byTokenHash(sha256(placed.token)))!;
-		expect(order.status).toBe('paid');
+		expect(order.status).toBe('sent');
 		// Without the token the webhook cannot email the buyer's link (the return page does);
 		// the photographer is told either way.
 		expect(sent.map((m) => m.kind)).toEqual(['new_order']);
@@ -298,5 +298,168 @@ describe('order downloads', () => {
 	it('ignore tokens of the wrong shape', async () => {
 		expect(await orders.open('../etc')).toBeNull();
 		expect(await orders.open('a'.repeat(32))).toBeNull();
+	});
+});
+
+describe('the photographer’s actions (step 29)', () => {
+	async function offlineOrder(name: string) {
+		const a = await seller(name);
+		const placed = await orders.place(await a.gallery(), a.urlKey, {
+			photoIds: [a.photoIds[0]],
+			wholeAlbum: false,
+			...buyer
+		});
+		const order = (await env.data.clientOrders.byTokenHash(sha256(placed.token)))!;
+		sent = [];
+		return { a, placed, order };
+	}
+
+	async function paidOnline(name: string) {
+		const a = await seller(name, 'online');
+		const placed = await orders.place(await a.gallery(), a.urlKey, {
+			photoIds: [a.photoIds[0]],
+			wholeAlbum: false,
+			...buyer
+		});
+		const sessionId = placed.payUrl!.split('/').pop()!;
+		stripe.pay(sessionId);
+		const order = (await orders.open(placed.token))!;
+		sent = [];
+		return { a, placed, order, paymentIntentId: `pi_${sessionId}` };
+	}
+
+	it('Mark paid unlocks downloads, once, and tells the buyer without the link', async () => {
+		const { a, placed, order } = await offlineOrder('Actions mark paid');
+		const me = env.data.forPhotographer(a.id);
+		// The fixture's own order waits too.
+		expect(await me.orders.waitingCount()).toBe(2);
+		const paid = await orders.markPaid(a.id, order.id);
+		expect(paid.status).toBe('sent');
+		expect(paid.paidAt).toBeInstanceOf(Date);
+		expect(await orders.photosFor(paid)).toHaveLength(1);
+		expect(await me.orders.waitingCount()).toBe(1);
+		expect(sent.map((m) => [m.kind, m.to])).toEqual([['order_paid', 'bea@example.test']]);
+		expect(sent[0].subject).toBe(`Order #${placed.number} is paid: your photos are ready`);
+		expect(sent[0].text).not.toContain('/orders/');
+
+		// A second click changes nothing and emails nothing.
+		await expect(orders.markPaid(a.id, order.id)).rejects.toMatchObject({ code: 'wrong_status' });
+		await expect(orders.cancel(a.id, order.id)).rejects.toMatchObject({ code: 'wrong_status' });
+		expect(sent).toHaveLength(1);
+	});
+
+	it('Cancel only before payment', async () => {
+		const { a, order } = await offlineOrder('Actions cancel');
+		const cancelled = await orders.cancel(a.id, order.id);
+		expect(cancelled.status).toBe('cancelled');
+		expect(sent.map((m) => m.kind)).toEqual(['order_cancelled']);
+		await expect(orders.markPaid(a.id, order.id)).rejects.toMatchObject({ code: 'wrong_status' });
+		await expect(orders.refund(a.id, order.id)).rejects.toMatchObject({ code: 'wrong_status' });
+	});
+
+	it('Mark refunded (paid their own way) locks downloads, no Stripe', async () => {
+		const { a, order } = await offlineOrder('Actions mark refunded');
+		await expect(orders.refund(a.id, order.id)).rejects.toMatchObject({ code: 'wrong_status' });
+		await orders.markPaid(a.id, order.id);
+		const refunded = await orders.refund(a.id, order.id);
+		expect(refunded).toMatchObject({
+			status: 'refunded',
+			refundedPence: 300,
+			stripeRefundId: null
+		});
+		expect(await orders.photosFor(refunded)).toEqual([]);
+		expect(stripe.refunds).toEqual([]);
+		expect(sent.map((m) => m.kind)).toEqual(['order_paid', 'order_refunded']);
+		await expect(orders.refund(a.id, order.id)).rejects.toMatchObject({ code: 'wrong_status' });
+	});
+
+	it('Refund (paid online) refunds in full through Stripe on their account, once', async () => {
+		const { a, order, paymentIntentId } = await paidOnline('Actions refund online');
+		const refunded = await orders.refund(a.id, order.id);
+		expect(stripe.refunds).toEqual([
+			expect.objectContaining({ accountId: a.accountId, paymentIntentId, orderId: order.id })
+		]);
+		expect(refunded).toMatchObject({
+			status: 'refunded',
+			refundedPence: 300,
+			stripeRefundId: stripe.refunds[0].refundId
+		});
+		expect(sent.map((m) => m.kind)).toEqual(['order_refunded']);
+
+		// Stripe then reports the refund: nothing changes, no second email.
+		const event = {
+			eventId: 'evt_r',
+			type: 'charge.refunded',
+			accountId: a.accountId,
+			checkout: null,
+			chargeRefunded: { paymentIntentId, amountPence: 300, refundedPence: 300, full: true }
+		};
+		expect(await orders.handlePaymentEvent(event)).toBe('unchanged');
+		expect(sent).toHaveLength(1);
+	});
+
+	it('a refund Stripe refuses leaves the order paid', async () => {
+		const { a, order } = await paidOnline('Actions refund fails');
+		stripe.settings.failRefund = true;
+		await expect(orders.refund(a.id, order.id)).rejects.toMatchObject({ code: 'refund_failed' });
+		expect((await env.data.clientOrders.byId(order.id))!.status).toBe('sent');
+		wire(null);
+		await expect(orders.refund(a.id, order.id)).rejects.toMatchObject({
+			code: 'payment_unavailable'
+		});
+		expect(sent).toEqual([]);
+	});
+
+	it('refunds made in the Stripe Dashboard: in part recorded, in full refunded', async () => {
+		const { a, order, paymentIntentId } = await paidOnline('Actions dashboard refund');
+		const event = (refundedPence: number, full: boolean, accountId = a.accountId) => ({
+			eventId: `evt_${refundedPence}`,
+			type: 'charge.refunded',
+			accountId,
+			checkout: null,
+			chargeRefunded: { paymentIntentId, amountPence: 300, refundedPence, full }
+		});
+		// Another account's event never touches the order.
+		expect(await orders.handlePaymentEvent(event(300, true, 'acct_other'))).toBe('ignored');
+		expect(await orders.handlePaymentEvent(event(100, false))).toBe('partly_refunded');
+		let now = (await env.data.clientOrders.byId(order.id))!;
+		expect(now).toMatchObject({ status: 'sent', refundedPence: 100 });
+		expect(await orders.photosFor(now)).toHaveLength(1);
+
+		expect(await orders.handlePaymentEvent(event(300, true))).toBe('refunded');
+		now = (await env.data.clientOrders.byId(order.id))!;
+		expect(now).toMatchObject({ status: 'refunded', refundedPence: 300 });
+		expect(await orders.photosFor(now)).toEqual([]);
+		expect(sent.map((m) => m.kind)).toEqual(['order_refunded']);
+		expect(await orders.handlePaymentEvent(event(300, true))).toBe('unchanged');
+	});
+
+	it('a refund the bank sends back makes the order paid again and tells the photographer', async () => {
+		const { a, order, paymentIntentId } = await paidOnline('Actions refund bounced');
+		const refunded = await orders.refund(a.id, order.id);
+		sent = [];
+		const failed = (refundId: string) => ({
+			eventId: `evt_f_${refundId}`,
+			type: 'refund.failed',
+			accountId: a.accountId,
+			checkout: null,
+			refundFailed: { refundId, paymentIntentId }
+		});
+		expect(await orders.handlePaymentEvent(failed('re_someone_else'))).toBe('ignored');
+		expect(await orders.handlePaymentEvent(failed(refunded.stripeRefundId!))).toBe('refund_failed');
+		const now = (await env.data.clientOrders.byId(order.id))!;
+		expect(now).toMatchObject({ status: 'sent', refundedPence: 0, stripeRefundId: null });
+		expect(await orders.photosFor(now)).toHaveLength(1);
+		expect(sent.map((m) => [m.kind, m.to])).toEqual([['refund_failed', a.email]]);
+	});
+
+	it('Send a new link replaces the old one', async () => {
+		const { a, placed, order } = await offlineOrder('Actions new link');
+		await orders.sendNewLink(a.id, order.id);
+		expect(await orders.open(placed.token)).toBeNull();
+		expect(sent.map((m) => m.kind)).toEqual(['order_link']);
+		const link = sent[0].text.match(/\/orders\/([A-Za-z0-9_-]+)/)![1];
+		expect((await orders.open(link))?.id).toBe(order.id);
+		expect(sent[0].wipeAt).toBeInstanceOf(Date);
 	});
 });

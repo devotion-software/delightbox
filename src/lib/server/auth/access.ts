@@ -12,6 +12,11 @@ const PUBLIC_API = [
 ];
 
 const PRIVATE_PAGES = ['/dashboard', '/albums', '/account', '/welcome'];
+/**
+ * Private at this exact path only. The photographer's Orders page (step 29) is /orders, while
+ * /orders/{token} are buyers' private order pages, checked by their token.
+ */
+const PRIVATE_EXACT = ['/orders'];
 
 const under = (path: string, prefix: string) =>
 	prefix.endsWith('/') ? path.startsWith(prefix) : path === prefix || path.startsWith(`${prefix}/`);
@@ -22,6 +27,7 @@ export function accessFor(path: string): Access {
 	// Platform admin (step 24): a signed-in user whose email is in ADMIN_EMAILS.
 	if (under(path, '/admin')) return 'admin';
 	if (under(path, '/api/v1')) return PUBLIC_API.some((p) => under(path, p)) ? 'public' : 'api';
+	if (PRIVATE_EXACT.includes(path.replace(/\/$/, ''))) return 'page';
 	return PRIVATE_PAGES.some((p) => under(path, p)) ? 'page' : 'public';
 }
 

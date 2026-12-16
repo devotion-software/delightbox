@@ -360,3 +360,104 @@ test('order links are private: wrong tokens are refused and limited', async ({ r
 	const limited = await request.get(`/api/v1/orders/${'y'.repeat(32)}`);
 	expect(limited.status()).toBe(429);
 });
+
+test('the photographer marks an order paid, refunds it and sends a new link', async ({
+	page,
+	request
+}) => {
+	const a = await publishedAlbum(page, request, 'Board Light');
+	await sellOwnWay(a);
+	await a.api.patch(`/albums/${a.albumId}`, { downloadMode: 'paid', photoPricePence: 300 });
+	const photos = (await (await request.get(`/api/v1/galleries/${a.key}/photos`)).json()) as {
+		photos: { id: string }[];
+	};
+	const place = async (name: string) => {
+		const res = await request.post(`/api/v1/galleries/${a.key}/orders`, {
+			data: {
+				photoIds: [photos.photos[0].id, photos.photos[1].id],
+				email: `${name.toLowerCase()}-${Date.now()}@example.test`,
+				name
+			}
+		});
+		expect(res.status()).toBe(201);
+		return (await res.json()) as { token: string; number: number };
+	};
+	const first = await place('Priya');
+	const second = await place('Tom');
+
+	await signInWithCode(page, a.email);
+	await expect(page.getByText('Orders waiting')).toBeVisible();
+	await page.getByRole('link', { name: '2', exact: true }).click();
+	await expect(page).toHaveURL(/\/orders$/);
+	await expect(page.getByRole('link', { name: 'Orders' })).toHaveAttribute('aria-current', 'page');
+	const awaiting = page.getByRole('region', { name: 'Awaiting payment · 2' });
+	await expect(awaiting.getByText(`#${first.number} Priya`)).toBeVisible();
+	await expectAccessible(page);
+
+	// Mark paid from the card: the buyer's downloads unlock.
+	await awaiting.getByRole('button', { name: `Mark paid #${first.number}` }).click();
+	await expect(page.getByRole('status')).toContainText(`Order #${first.number} is paid`);
+	await expect(page.getByRole('region', { name: 'Sent · 1' })).toBeVisible();
+	const order = async (token: string) =>
+		(await (await request.get(`/api/v1/orders/${token}`)).json()) as {
+			order: { status: string; downloads: unknown };
+		};
+	expect((await order(first.token)).order).toMatchObject({ status: 'sent' });
+	expect((await order(first.token)).order.downloads).not.toBeNull();
+
+	// Refund it (paid their own way): confirm, then the downloads lock.
+	await page.getByRole('button', { name: new RegExp(`^#${first.number} Priya`) }).click();
+	const detail = page.getByRole('dialog', { name: `Order #${first.number}` });
+	await expect(detail.getByText('Your own way')).toBeVisible();
+	await expectAccessible(page);
+	await detail.getByRole('button', { name: 'Mark refunded' }).click();
+	await expect(detail.getByText(`Have you returned £6.00 to Priya?`)).toBeVisible();
+	await detail.getByRole('button', { name: 'Mark refunded' }).click();
+	await expect(detail.getByRole('status')).toContainText('is refunded');
+	expect((await order(first.token)).order).toMatchObject({ status: 'refunded', downloads: null });
+
+	// A new link for the other order: the old one stops working.
+	await detail.getByRole('button', { name: 'Close' }).click();
+	await page.getByRole('button', { name: new RegExp(`^#${second.number} Tom`) }).click();
+	const other = page.getByRole('dialog', { name: `Order #${second.number}` });
+	await other.getByRole('button', { name: 'Send a new link' }).click();
+	await expect(other.getByRole('status')).toContainText('A new link is on its way');
+	expect((await request.get(`/api/v1/orders/${second.token}`)).status()).toBe(404);
+	await other.getByRole('button', { name: 'Cancel order' }).click();
+	await expect(other.getByText('Cancelled', { exact: true })).toBeVisible();
+	await other.getByRole('button', { name: 'Close' }).click();
+	await expect(page.getByText('Refunded and cancelled · 2')).toBeVisible();
+
+	// The album page lists them; on a phone the board fits.
+	await page.goto(`/albums/${a.albumId}`);
+	await expect(
+		page
+			.getByRole('region', { name: 'Orders' })
+			.getByRole('link', { name: `#${first.number} Priya` })
+	).toBeVisible();
+	await page.setViewportSize({ width: 375, height: 812 });
+	await page.goto('/orders');
+	await checkOnPhone(page, 'test-results/orders-board-phone.png');
+});
+
+test('another photographer cannot see or change an order', async ({ page, request }) => {
+	const a = await publishedAlbum(page, request, 'Mine Light');
+	await sellOwnWay(a);
+	await a.api.patch(`/albums/${a.albumId}`, { downloadMode: 'paid', photoPricePence: 300 });
+	const photos = (await (await request.get(`/api/v1/galleries/${a.key}/photos`)).json()) as {
+		photos: { id: string }[];
+	};
+	await request.post(`/api/v1/galleries/${a.key}/orders`, {
+		data: { photoIds: [photos.photos[0].id], email: 'x@example.test', name: 'X' }
+	});
+	const [mine] = ((await (await a.api.get('/me/orders')).json()) as { orders: { id: string }[] })
+		.orders;
+	const other = await publishedAlbum(page, request, 'Other Light');
+	expect((await other.api.get(`/me/orders/${mine.id}`)).status()).toBe(404);
+	expect((await other.api.post(`/me/orders/${mine.id}/mark-paid`)).status()).toBe(404);
+	expect((await other.api.post(`/me/orders/${mine.id}/refund`)).status()).toBe(404);
+	expect((await other.api.post(`/me/orders/${mine.id}/link`)).status()).toBe(404);
+	expect(((await (await other.api.get('/me/orders')).json()) as { orders: [] }).orders).toEqual([]);
+	// Signed out, the board is not there.
+	expect((await request.get('/api/v1/me/orders', { headers: { cookie: '' } })).status()).toBe(401);
+});

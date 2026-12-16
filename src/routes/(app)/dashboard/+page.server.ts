@@ -8,11 +8,12 @@ import type { Actions, PageServerLoad } from './$types';
 
 export const load: PageServerLoad = async ({ locals }) => {
 	const data = forPhotographer(locals.photographerId!);
-	const [albums, deleted, billing, presets] = await Promise.all([
+	const [albums, deleted, billing, presets, ordersWaiting] = await Promise.all([
 		data.albums.list(),
 		data.albums.listDeleted(),
 		billingView(data, { history: false }),
-		data.presets.list()
+		data.presets.list(),
+		data.orders.waitingCount()
 	]);
 	const covers = await coverThumbs(
 		data,
@@ -26,7 +27,8 @@ export const load: PageServerLoad = async ({ locals }) => {
 		deleted: deleted.map(deletedAlbumView),
 		presets: presets.map((p) => ({ id: p.id, name: p.name })),
 		storedBytes: billing.current.storedBytes,
-		estimatePence: billing.current.estimatePence
+		estimatePence: billing.current.estimatePence,
+		ordersWaiting
 	};
 };
 

@@ -291,14 +291,15 @@ In Stripe (test mode first, then again in live mode):
    `STRIPE_ACCOUNT_EVENTS_SECRET`.
 3. Developers → Webhooks → Add destination: events from **Connected accounts**, **Payload
    style** **Snapshot**, API version as offered. Events: `checkout.session.completed`,
-   `checkout.session.expired`. Endpoint: `https://delightbox.app/api/stripe/connect-webhook`.
+   `checkout.session.expired`, `charge.refunded` and `refund.failed` (the last two from step
+   29: refunds made in the Stripe Dashboard, and refunds the bank sends back). Endpoint: `https://delightbox.app/api/stripe/connect-webhook`.
    Copy its signing secret into `STRIPE_CONNECT_WEBHOOK_SECRET` (step 28).
 
 Locally: with test keys in `.env`, set `CONNECT_ENABLED=1` and run
 `stripe listen --forward-thin-to localhost:5173/api/stripe/account-events --thin-events 'v2.core.account.*'`
 (check `stripe listen --help` for the current flag names); it prints the `whsec_...` secret
 to use. For payments, in a second terminal:
-`stripe listen --forward-connect-to localhost:5173/api/stripe/connect-webhook --events checkout.session.completed,checkout.session.expired`,
+`stripe listen --forward-connect-to localhost:5173/api/stripe/connect-webhook --events checkout.session.completed,checkout.session.expired,charge.refunded,refund.failed`,
 and put the secret it prints in `STRIPE_CONNECT_WEBHOOK_SECRET`. Test cards such as
 `4242 4242 4242 4242` pay on Stripe's page. Then Account → Selling → Connect Stripe, and in Stripe's test sign-up use its test
 values (for example the test phone code `000 000`, and the "use test document" options).

@@ -46,6 +46,10 @@
 			<dt>Stored</dt>
 			<dd>{formatBytes(data.storedBytes)}</dd>
 		</div>
+		<div>
+			<dt>Orders waiting</dt>
+			<dd><a class="stat" href={resolve('/(app)/orders')}>{data.ordersWaiting}</a></dd>
+		</div>
 	</dl>
 	<Button variant="primary" onclick={() => (createOpen = true)}>Upload new album</Button>
 </div>
@@ -306,6 +310,7 @@
 	.stat {
 		display: inline-flex;
 		align-items: center;
+		min-width: 44px;
 		min-height: 44px;
 		color: inherit;
 		text-decoration: none;

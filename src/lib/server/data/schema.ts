@@ -932,10 +932,17 @@ export const clientOrder = mysqlTable(
 		stripeSessionId: varchar('stripe_session_id', { length: 255 }).unique(),
 		stripePaymentIntentId: varchar('stripe_payment_intent_id', { length: 255 }),
 		paidAt: utc('paid_at'),
+		/** When the status last changed (step 29). */
+		statusChangedAt: utc('status_changed_at'),
+		refundedAt: utc('refunded_at'),
+		/** Refunded so far; a partial refund made in the Stripe Dashboard leaves the order paid. */
+		refundedPence: int('refunded_pence', { unsigned: true }).notNull().default(0),
+		stripeRefundId: varchar('stripe_refund_id', { length: 255 }),
 		...timestamps
 	},
 	(t) => [
 		uniqueIndex('client_order_number').on(t.photographerId, t.number),
+		index('client_order_payment_intent').on(t.stripePaymentIntentId),
 		index('client_order_album').on(t.albumId, t.status),
 		index('client_order_status').on(t.status, t.createdAt)
 	]

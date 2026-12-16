@@ -21,7 +21,13 @@ export function createFakeSeller() {
 	const links: { accountId: string; refreshUrl: string; returnUrl: string }[] = [];
 	const checkouts = new Map<string, OrderCheckout & CheckoutState>();
 	/** Set to make the next Checkout page fail to open. */
-	const settings = { failCheckout: false };
+	const settings = { failCheckout: false, failRefund: false };
+	const refunds: {
+		refundId: string;
+		accountId: string;
+		paymentIntentId: string;
+		orderId: string;
+	}[] = [];
 
 	const gateway: SellerGateway = {
 		async createAccount({ photographerId, email, idempotencyKey }) {
@@ -69,6 +75,15 @@ export function createFakeSeller() {
 		},
 		parsePaymentEvent() {
 			throw new Error('Use the real gateway to test signatures');
+		},
+		async refund(input) {
+			if (settings.failRefund) throw new Error('Stripe is unavailable');
+			// Like Stripe's idempotency key: the same order gets the same refund.
+			const earlier = refunds.find((r) => r.orderId === input.orderId);
+			if (earlier) return { refundId: earlier.refundId, status: 'pending' };
+			const refundId = `re_${run}${++n}`;
+			refunds.push({ refundId, ...input });
+			return { refundId, status: 'pending' };
 		}
 	};
 
@@ -86,6 +101,7 @@ export function createFakeSeller() {
 		links,
 		checkouts,
 		settings,
+		refunds,
 		/** The buyer pays on Stripe's page. */
 		pay(sessionId: string) {
 			const c = checkouts.get(sessionId)!;

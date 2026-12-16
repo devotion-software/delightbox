@@ -313,6 +313,90 @@ export function newOrderEmail(input: {
 	return { subject, html, text: [...lines, `Open the album: ${url}`, appName].join('\n\n') };
 }
 
+/**
+ * To the buyer when the photographer changes their order (step 29). Order links are stored
+ * hashed, so this cannot repeat it: it points to the email that has it.
+ */
+export function orderUpdateEmail(input: {
+	brand: Brand;
+	change: 'paid' | 'cancelled' | 'refunded';
+	number: number;
+	album: string;
+	total: string;
+	/** "16 December 2026": when the order email with the link was sent. */
+	placedOn: string;
+}): RenderedEmail {
+	const { brand, change, number, album, total, placedOn } = input;
+	const subject = {
+		paid: `Order #${number} is paid: your photos are ready`,
+		cancelled: `Order #${number} is cancelled`,
+		refunded: `Order #${number} is refunded`
+	}[change];
+	const lines = {
+		paid: [
+			`${brand.name} has received your payment of ${total} for order #${number} (${album}).`,
+			`Your full-size photos are ready to download. Open your order with the link in our email of ${placedOn}.`
+		],
+		cancelled: [
+			`${brand.name} has cancelled order #${number} (${album}). Nothing was paid, so there is nothing to refund.`
+		],
+		refunded: [
+			`${brand.name} has refunded order #${number} (${album}): ${total}.`,
+			'A card refund usually reaches your account within 5 to 10 working days. The downloads for this order are no longer available.'
+		]
+	}[change];
+	const footer = `Reply to this email to reach ${brand.name}.`;
+	const html = brandedLayout(
+		brand,
+		subject,
+		lines.map(para).join('\n') +
+			`<p style="margin:16px 0 0;color:#6b6b6b;font-size:14px">${escapeHtml(footer)}</p>`
+	);
+	return { subject, html, text: [...lines, footer].join('\n\n') };
+}
+
+/** A new private link to the buyer's order, sent by the photographer (step 29). */
+export function orderLinkEmail(input: {
+	brand: Brand;
+	number: number;
+	album: string;
+	url: string;
+}): RenderedEmail {
+	const { brand, number, album, url } = input;
+	const subject = `Your link to order #${number}`;
+	const lines = [
+		`Here is a new link to order #${number} (${album}) from ${brand.name}. Any earlier link no longer works.`,
+		'Keep this email: the link is private to you.'
+	];
+	const html = brandedLayout(
+		brand,
+		`Order #${number}`,
+		lines.map(para).join('\n') + brandButton(brand, url, 'Open your order')
+	);
+	return { subject, html, text: [...lines, `Open your order: ${url}`].join('\n\n') };
+}
+
+/** To the photographer: the bank sent a card refund back, so the order is paid again. */
+export function refundFailedEmail(input: {
+	appName: string;
+	number: number;
+	buyer: string;
+	url: string;
+}): RenderedEmail {
+	const { appName, number, buyer, url } = input;
+	const subject = `Refund for order #${number} failed`;
+	const lines = [
+		`The card refund for order #${number} (${buyer}) came back from their bank, so the money is still in your Stripe account.`,
+		'The order is marked paid again and their downloads are unlocked. Contact them to return the money another way, or try the refund again from your Stripe Dashboard.'
+	];
+	const html = layout(
+		subject,
+		lines.map(para).join('\n') +
+			`\n<p style="margin:24px 0 0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#161616;color:#ffffff;text-decoration:none;font-weight:600">Open your orders</a></p>`
+	);
+	return { subject, html, text: [...lines, `Open your orders: ${url}`, appName].join('\n\n') };
+}
+
 /** Used by the email tests. */
 export function testEmail(name: string): RenderedEmail {
 	return {

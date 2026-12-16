@@ -60,6 +60,18 @@ const cases = (): Case[] => [
 		call: (d) => d.orders.get(a.orderId),
 		error: NotFoundError
 	},
+	{
+		fn: 'orders.changeStatus',
+		does: "marks A's order paid",
+		call: (d) => d.orders.changeStatus(a.orderId, ['awaiting_payment'], 'sent'),
+		error: NotFoundError
+	},
+	{
+		fn: 'orders.replaceToken',
+		does: "replaces the link to A's order",
+		call: (d) => d.orders.replaceToken(a.orderId, 'f'.repeat(64)),
+		error: NotFoundError
+	},
 	// Albums
 	{
 		fn: 'albums.get',
@@ -554,7 +566,8 @@ const SCOPED_WITHOUT_IDS = [
 	'selling.saveAccount',
 	'selling.setStatus',
 	'selling.forgetAccount',
-	'orders.list'
+	'orders.list',
+	'orders.waitingCount'
 ];
 
 // Functions that take IDs but skip, rather than refuse, ones the caller does not own.

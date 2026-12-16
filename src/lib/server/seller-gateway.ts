@@ -32,13 +32,30 @@ export type CheckoutState = {
 	paymentIntentId: string | null;
 };
 
-/** A payment event from a photographer's account, verified (step 28). */
+/** A charge refunded, fully or partly, by us or in the photographer's Stripe Dashboard. */
+export type ChargeRefunded = {
+	paymentIntentId: string;
+	amountPence: number;
+	refundedPence: number;
+	/** True once the whole charge is refunded. */
+	full: boolean;
+};
+
+/** A refund the bank sent back (rare; can be weeks after it was made). */
+export type RefundFailed = { refundId: string; paymentIntentId: string | null };
+
+/** A payment event from a photographer's account, verified (steps 28 and 29). */
 export type PaymentEvent = {
 	eventId: string;
 	type: string;
 	accountId: string | null;
 	checkout: CheckoutState | null;
+	chargeRefunded?: ChargeRefunded | null;
+	refundFailed?: RefundFailed | null;
 };
+
+/** Stripe's answer to a refund request: pending and succeeded both count as made. */
+export type RefundResult = { refundId: string; status: string };
 
 export interface SellerGateway {
 	/** Makes a Stripe account for the photographer. The same key returns the same account. */
@@ -62,6 +79,25 @@ export interface SellerGateway {
 	readCheckout(accountId: string, sessionId: string): Promise<CheckoutState>;
 	/** Checks a payment event's signature (the connected-accounts destination); throws if bad. */
 	parsePaymentEvent(rawBody: string, signature: string): PaymentEvent;
+	/** Refunds an order's payment in full, on the photographer's account. */
+	refund(input: {
+		accountId: string;
+		paymentIntentId: string;
+		orderId: string;
+	}): Promise<RefundResult>;
+}
+
+const idOf = (v: string | { id: string } | null) => (typeof v === 'string' ? v : (v?.id ?? null));
+
+function chargeRefunded(c: Stripe.Charge): ChargeRefunded | null {
+	const paymentIntentId = idOf(c.payment_intent);
+	if (!paymentIntentId) return null;
+	return {
+		paymentIntentId,
+		amountPence: c.amount,
+		refundedPence: c.amount_refunded,
+		full: c.refunded
+	};
 }
 
 function checkoutState(s: Stripe.Checkout.Session): CheckoutState {
@@ -200,8 +236,30 @@ export function createSellerGateway(
 				checkout:
 					object.object === 'checkout.session'
 						? checkoutState(object as Stripe.Checkout.Session)
+						: null,
+				chargeRefunded:
+					event.type === 'charge.refunded' && object.object === 'charge'
+						? chargeRefunded(object as Stripe.Charge)
+						: null,
+				refundFailed:
+					event.type === 'refund.failed' && object.object === 'refund'
+						? {
+								refundId: (object as Stripe.Refund).id,
+								paymentIntentId: idOf((object as Stripe.Refund).payment_intent)
+							}
 						: null
 			};
+		},
+
+		async refund({ accountId, paymentIntentId, orderId }) {
+			// The whole amount (no amount given); we take no application fee to return.
+			const refund = await stripe.refunds.create(
+				{ payment_intent: paymentIntentId, metadata: { orderId } },
+				{ stripeContext: accountId, idempotencyKey: `order-refund-${orderId}` }
+			);
+			if (refund.status === 'failed' || refund.status === 'canceled')
+				throw new Error(`Stripe refund ${refund.id} ${refund.status}`);
+			return { refundId: refund.id, status: refund.status ?? 'pending' };
 		},
 
 		parseAccountEvent(rawBody, signature) {

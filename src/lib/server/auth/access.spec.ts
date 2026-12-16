@@ -22,7 +22,14 @@ describe('accessFor', () => {
 		['/api/v1/signup', 'public'],
 		['/api/v1/auth/get-session', 'public'],
 		['/api/v1/openapi.json', 'public'],
-		['/api/v1/debug/client-ip', 'public']
+		['/api/v1/debug/client-ip', 'public'],
+		['/orders', 'page'],
+		['/orders/', 'page'],
+		['/orders/AbCdEfGhIjKlMnOpQrStUvWxYz012345', 'public'],
+		['/ordersx', 'public'],
+		['/api/v1/me/orders', 'api'],
+		['/api/v1/me/orders/abc/refund', 'api'],
+		['/api/v1/orders/AbCdEfGhIjKlMnOpQrStUvWxYz012345', 'public']
 	])('%s → %s', (path, expected) => {
 		expect(accessFor(path)).toBe(expected);
 	});

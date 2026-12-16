@@ -1,6 +1,6 @@
 import { and, asc, desc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
 import { owned, type Context } from './context.ts';
-import { ER_DUP_ENTRY, NotFoundError, dbErrno } from './errors.ts';
+import { ConflictError, ER_DUP_ENTRY, NotFoundError, dbErrno } from './errors.ts';
 import { album, clientOrder, clientOrderItem, photographer } from './schema.ts';
 
 // Client orders (step 28): digital downloads bought from one album. Prices come from the
@@ -13,6 +13,19 @@ export type OrderWithItems = OrderRow & { items: OrderItemRow[] };
 
 /** Statuses whose downloads are unlocked. */
 export const PAID_STATUSES: OrderStatus[] = ['paid', 'in_progress', 'sent'];
+/** Statuses still needing the photographer: shown as "Orders waiting". */
+export const WAITING_STATUSES: OrderStatus[] = ['awaiting_payment', 'paid', 'in_progress'];
+/**
+ * The status a newly paid order takes. Digital downloads have nothing left to do, so they go
+ * straight to Sent; print orders (Phase 5) will stop at Paid.
+ */
+export const PAID_DIGITAL: OrderStatus = 'sent';
+
+export class OrderStatusError extends ConflictError {
+	constructor(message: string) {
+		super('wrong_status', message);
+	}
+}
 export const FIRST_ORDER_NUMBER = 1001;
 
 async function withItems(ctx: Context, orders: OrderRow[]): Promise<OrderWithItems[]> {
@@ -52,6 +65,54 @@ export function orderFunctions(ctx: Context, photographerId: string) {
 				.where(and(visible, eq(clientOrder.id, orderId)));
 			if (!row) throw new NotFoundError('Order');
 			return (await withItems(ctx, [row]))[0];
+		},
+
+		/** Orders still needing the photographer (the dashboard's "Orders waiting"). */
+		async waitingCount() {
+			const [row] = await db
+				.select({ n: sql<number>`count(*)` })
+				.from(clientOrder)
+				.where(and(visible, inArray(clientOrder.status, WAITING_STATUSES)));
+			return Number(row?.n ?? 0);
+		},
+
+		/**
+		 * Moves an order on, only from the statuses given: a double click or a late webhook
+		 * cannot apply a change twice. Throws wrong_status otherwise.
+		 */
+		async changeStatus(
+			orderId: string,
+			from: OrderStatus[],
+			to: OrderStatus,
+			extra: Partial<
+				Pick<OrderRow, 'paidAt' | 'refundedAt' | 'refundedPence' | 'stripeRefundId'>
+			> = {}
+		) {
+			const current = await this.get(orderId);
+			const [result] = await db
+				.update(clientOrder)
+				.set({ status: to, statusChangedAt: ctx.now(), ...extra })
+				.where(
+					and(
+						owned(clientOrder, photographerId),
+						eq(clientOrder.id, orderId),
+						inArray(clientOrder.status, from)
+					)
+				);
+			if (result.affectedRows !== 1)
+				throw new OrderStatusError(
+					`Order #${current.number} is ${current.status.replace('_', ' ')}, so this cannot be done.`
+				);
+			return this.get(orderId);
+		},
+
+		/** A new private link for the buyer; the old one stops working. */
+		async replaceToken(orderId: string, tokenHash: string) {
+			await this.get(orderId);
+			await db
+				.update(clientOrder)
+				.set({ tokenHash })
+				.where(and(owned(clientOrder, photographerId), eq(clientOrder.id, orderId)));
 		}
 	};
 }
@@ -150,8 +211,75 @@ export function clientOrderFunctions(ctx: Context) {
 		async markPaidOnline(orderId: string, paymentIntentId: string | null) {
 			const [result] = await db
 				.update(clientOrder)
-				.set({ status: 'paid', paidAt: ctx.now(), stripePaymentIntentId: paymentIntentId })
+				.set({
+					status: PAID_DIGITAL,
+					paidAt: ctx.now(),
+					statusChangedAt: ctx.now(),
+					stripePaymentIntentId: paymentIntentId
+				})
 				.where(and(eq(clientOrder.id, orderId), eq(clientOrder.status, 'checkout')));
+			return result.affectedRows === 1;
+		},
+
+		/** The order paid with this payment on this Stripe account, if any (refund events). */
+		async byPayment(accountId: string, paymentIntentId: string) {
+			const [row] = await db
+				.select()
+				.from(clientOrder)
+				.where(
+					and(
+						eq(clientOrder.stripeAccountId, accountId),
+						eq(clientOrder.stripePaymentIntentId, paymentIntentId)
+					)
+				);
+			return row ? (await withItems(ctx, [row]))[0] : null;
+		},
+
+		/**
+		 * Stripe reports a refund on the order's payment. In full: the order is refunded (true
+		 * the first time). In part (only possible in the Stripe Dashboard): recorded, still paid.
+		 */
+		async applyStripeRefund(orderId: string, refundedPence: number, full: boolean) {
+			if (!full) {
+				await db
+					.update(clientOrder)
+					.set({ refundedPence })
+					.where(and(eq(clientOrder.id, orderId), inArray(clientOrder.status, PAID_STATUSES)));
+				return false;
+			}
+			const [result] = await db
+				.update(clientOrder)
+				.set({
+					status: 'refunded',
+					refundedPence,
+					refundedAt: ctx.now(),
+					statusChangedAt: ctx.now()
+				})
+				.where(and(eq(clientOrder.id, orderId), inArray(clientOrder.status, PAID_STATUSES)));
+			return result.affectedRows === 1;
+		},
+
+		/**
+		 * The bank sent a refund back: the money stayed with the photographer, so the order is
+		 * paid again and its downloads unlock. True if it changed.
+		 */
+		async refundFailed(orderId: string, refundId: string) {
+			const [result] = await db
+				.update(clientOrder)
+				.set({
+					status: PAID_DIGITAL,
+					refundedPence: 0,
+					refundedAt: null,
+					stripeRefundId: null,
+					statusChangedAt: ctx.now()
+				})
+				.where(
+					and(
+						eq(clientOrder.id, orderId),
+						eq(clientOrder.status, 'refunded'),
+						eq(clientOrder.stripeRefundId, refundId)
+					)
+				);
 			return result.affectedRows === 1;
 		},
 

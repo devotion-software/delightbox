@@ -7,10 +7,10 @@
 
 	let { data, children }: LayoutProps = $props();
 
-	// Orders join the nav in Phase 3 (docs/DECISIONS.md).
 	const onAlbums = $derived(
 		page.url.pathname.startsWith('/dashboard') || page.url.pathname.startsWith('/albums')
 	);
+	const onOrders = $derived(page.url.pathname === '/orders');
 </script>
 
 <div class="admin" data-theme={data.theme}>
@@ -18,6 +18,7 @@
 		<a class="brand" href={resolve('dashboard')}>{data.businessName}</a>
 		<nav aria-label="Main">
 			<a href={resolve('dashboard')} aria-current={onAlbums ? 'page' : undefined}>Albums</a>
+			<a href={resolve('/(app)/orders')} aria-current={onOrders ? 'page' : undefined}>Orders</a>
 		</nav>
 		<div class="tools">
 			<ThemeSwitch />

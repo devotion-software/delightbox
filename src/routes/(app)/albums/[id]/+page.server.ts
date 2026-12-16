@@ -54,7 +54,15 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				album.status === 'published' ? galleryPath(me.slug, album.slug, album.urlKey) : null,
 			// Paid downloads (step 27): what stops clients buying, if anything.
 			sellingBlock:
-				album.downloadMode === 'paid' ? (await selling.view(locals.photographerId!)).block : null
+				album.downloadMode === 'paid' ? (await selling.view(locals.photographerId!)).block : null,
+			// Orders from this album (step 29), newest first.
+			orders: (await data.orders.list(album.id)).map((o) => ({
+				id: o.id,
+				number: o.number,
+				buyer: o.buyerName,
+				status: o.status,
+				totalPence: o.totalPence
+			}))
 		};
 	});
 };
