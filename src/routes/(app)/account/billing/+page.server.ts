@@ -13,7 +13,9 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		redirect(303, saved ? '/account/billing?card=saved' : '/account/billing');
 	}
 	return {
-		billing: await billingView(forPhotographer(locals.photographerId!)),
+		billing: await billingView(forPhotographer(locals.photographerId!), {
+			cardRequired: stripeBilling.enabled
+		}),
 		paymentsOn: stripeBilling.enabled,
 		cardSaved: url.searchParams.get('card') === 'saved'
 	};

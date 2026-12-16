@@ -535,6 +535,9 @@ const SCOPED_WITHOUT_IDS = [
 	'billing.saveCard',
 	'billing.invoices',
 	'billing.unpaid',
+	'billing.uploadBlock',
+	'billing.spendCap',
+	'billing.setSpendCap',
 	'purge.account'
 ];
 
@@ -608,6 +611,15 @@ describe('isolation between photographers', () => {
 		// B cannot take over A's Stripe customer.
 		await expect(bBilling.saveCustomer(`cus_iso_${a.id}`)).rejects.toThrow();
 		expect(await aBilling.unpaid()).toHaveLength(1);
+
+		// Limits and upload blocks are each photographer's own.
+		await aBilling.setSpendCap(100);
+		await bBilling.setSpendCap(5000);
+		expect(await aBilling.spendCap()).toBe(100);
+		expect(await bBilling.uploadBlock(1, { cardRequired: false })).toBeNull();
+		expect((await aBilling.uploadBlock(1, { cardRequired: false }))?.code).toBe('payment_overdue');
+		await aBilling.setSpendCap(null);
+		await bBilling.setSpendCap(null);
 	});
 
 	it("usage reads only the caller's own samples", async () => {

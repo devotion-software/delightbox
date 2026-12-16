@@ -52,7 +52,9 @@ type Pending = Awaited<ReturnType<PhotographerData['uploads']['get']>>;
 export function uploadService(
 	data: PhotographerData,
 	storage: Storage,
-	deleteSoon: () => void = () => undefined
+	deleteSoon: () => void = () => undefined,
+	/** Card payments are on: storing more than 1 GB needs a card (step 23). */
+	cardRequired = false
 ) {
 	/** Everything the client needs to send (or carry on sending) the files. */
 	async function instructions({ photo, upload }: Pending, resumed: boolean) {
@@ -161,7 +163,9 @@ export function uploadService(
 	return {
 		/** Starts an upload, or picks up the unfinished one for the same file. */
 		async start(albumId: string, input: StartUploadInput) {
-			const { photo, upload, resumed } = await data.uploads.start(albumId, input);
+			const { photo, upload, resumed } = await data.uploads.start(albumId, input, {
+				cardRequired
+			});
 			try {
 				return instructions(await ensureMultipart({ photo, upload }), resumed);
 			} catch (error) {

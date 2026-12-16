@@ -73,3 +73,52 @@ export function formatPence(pence: number) {
 	if (pence > 0 && pence < 100) return `${pence}p`;
 	return `£${(pence / 100).toFixed(2)}`;
 }
+
+/** Why new uploads are refused (step 23). Galleries always stay online. */
+export type UploadBlock =
+	| { code: 'payment_overdue'; message: string }
+	| { code: 'card_needed'; message: string }
+	| { code: 'spending_cap'; message: string; capPence: number; billPence: number };
+
+export const UPLOAD_BLOCK_CODES = ['payment_overdue', 'card_needed', 'spending_cap'] as const;
+
+/**
+ * Whether storing `addingBytes` more may start. `storedBytes` counts finished originals and
+ * uploads already in progress. The cap is compared with the monthly bill at the new level, so
+ * keeping under it keeps next month's bill under it too (owner, step 23).
+ */
+export function uploadBlock(input: {
+	storedBytes: number;
+	addingBytes: number;
+	capPence: number | null;
+	/** Card payments are on (BILLING_ENABLED): only then is a card asked for. */
+	cardRequired: boolean;
+	hasCard: boolean;
+	unpaidBills: number;
+}): UploadBlock | null {
+	if (input.unpaidBills > 0)
+		return {
+			code: 'payment_overdue',
+			message: 'New uploads are paused until your overdue bill is paid. Your galleries stay online.'
+		};
+	const after = input.storedBytes + input.addingBytes;
+	if (input.cardRequired && !input.hasCard && after > FREE_BYTES)
+		return {
+			code: 'card_needed',
+			message: 'Add a card to store more than your free 1 GB. Your galleries stay online.'
+		};
+	if (input.capPence !== null) {
+		const bill = billForAverage(after);
+		if (bill > input.capPence)
+			return {
+				code: 'spending_cap',
+				message: `This would take your monthly bill to ${formatPence(bill)}, over your ${formatPence(input.capPence)} limit. Raise the limit or remove photos to upload more.`,
+				capPence: input.capPence,
+				billPence: bill
+			};
+	}
+	return null;
+}
+
+/** Limits are whole pence, at least the bill minimum. */
+export const MIN_CAP_PENCE = MINIMUM_PENCE;

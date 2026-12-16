@@ -6,7 +6,8 @@ import {
 	costOfAdding,
 	estimatePence,
 	formatPence,
-	GB
+	GB,
+	uploadBlock
 } from './billing.ts';
 
 describe('monthly bill', () => {
@@ -71,5 +72,47 @@ describe('this month so far', () => {
 		expect(formatPence(34)).toBe('34p');
 		expect(formatPence(185)).toBe('£1.85');
 		expect(formatPence(2495)).toBe('£24.95');
+	});
+});
+
+describe('upload blocks', () => {
+	const base = {
+		storedBytes: 0,
+		addingBytes: 0,
+		capPence: null,
+		cardRequired: false,
+		hasCard: false,
+		unpaidBills: 0
+	};
+
+	it('lets uploads through with no reason to stop them', () => {
+		expect(uploadBlock({ ...base, storedBytes: 500 * GB, addingBytes: GB })).toBeNull();
+	});
+
+	it('stops uploads while a bill is unpaid, whatever the size', () => {
+		expect(uploadBlock({ ...base, unpaidBills: 1, addingBytes: 1 })?.code).toBe('payment_overdue');
+	});
+
+	it('asks for a card only past the free 1 GB, and only when payments are on', () => {
+		const card = { ...base, cardRequired: true };
+		expect(uploadBlock({ ...card, storedBytes: 0.5 * GB, addingBytes: 0.5 * GB })).toBeNull();
+		expect(uploadBlock({ ...card, storedBytes: 0.5 * GB, addingBytes: 0.6 * GB })?.code).toBe(
+			'card_needed'
+		);
+		expect(
+			uploadBlock({ ...card, hasCard: true, storedBytes: 5 * GB, addingBytes: GB })
+		).toBeNull();
+		expect(uploadBlock({ ...base, storedBytes: 5 * GB, addingBytes: GB })).toBeNull();
+	});
+
+	it('keeps the monthly bill at the new level within the cap', () => {
+		// £5 cap: 101 GB costs £5.00 exactly, which is allowed; a little more is not.
+		const capped = { ...base, capPence: 500, storedBytes: 100 * GB };
+		expect(uploadBlock({ ...capped, addingBytes: GB })).toBeNull();
+		const over = uploadBlock({ ...capped, addingBytes: 1.2 * GB });
+		expect(over).toMatchObject({ code: 'spending_cap', capPence: 500, billPence: 501 });
+		expect(over?.message).toContain('£5.01, over your £5.00 limit');
+		// Under 1 GB is free whatever the cap.
+		expect(uploadBlock({ ...base, capPence: 100, addingBytes: 0.9 * GB })).toBeNull();
 	});
 });

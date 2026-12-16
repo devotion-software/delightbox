@@ -5,6 +5,7 @@
 	import { ApiError, request } from '#lib/editor/request.ts';
 	import Button from '#lib/components/admin/Button.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
+	import Field from '#lib/components/admin/Field.svelte';
 	import type { PageProps } from './$types';
 
 	// Billing (steps 21-22): what is stored, this month's estimated bill, the card Stripe charges
@@ -20,7 +21,7 @@
 		busy = true;
 		problem = '';
 		try {
-			const { url } = await request<{ url: string }>('POST', '/api/v1/me/billing/card');
+			const { url } = await request<{ url: string }>('POST', '/me/billing/card');
 			window.location.assign(url);
 		} catch (e) {
 			problem =
@@ -37,13 +38,48 @@
 		busy = true;
 		problem = '';
 		try {
-			await request('DELETE', '/api/v1/me/billing/card');
+			await request('DELETE', '/me/billing/card');
 			await invalidateAll();
 		} catch {
 			problem = 'The card could not be removed. Please try again.';
 		} finally {
 			busy = false;
 		}
+	}
+
+	// Monthly limit (step 23), entered in pounds and stored in pence.
+	// Follows the saved limit; typing overrides it until the next save.
+	let capText = $derived(b.capPence === null ? '' : (b.capPence / 100).toFixed(2));
+	let capError = $state<string | null>(null);
+	let capSaved = $state(false);
+
+	async function saveCap(pence: number | null) {
+		capError = null;
+		capSaved = false;
+		busy = true;
+		try {
+			await request('PATCH', '/me/billing', { capPence: pence });
+			await invalidateAll();
+			capSaved = true;
+		} catch (e) {
+			capError =
+				e instanceof ApiError && e.issues.length
+					? e.issues[0].message
+					: 'The limit could not be saved. Please try again.';
+		} finally {
+			busy = false;
+		}
+	}
+
+	function submitCap(event: SubmitEvent) {
+		event.preventDefault();
+		const text = capText.trim().replace(/^£/, '');
+		if (text === '') return void saveCap(null);
+		if (!/^\d+(\.\d{1,2})?$/.test(text)) {
+			capError = 'Enter an amount in pounds, such as 5 or 7.50';
+			return;
+		}
+		void saveCap(Math.round(Number(text) * 100));
 	}
 
 	const STATUS: Record<string, string> = {
@@ -98,6 +134,15 @@
 		</Notice>
 	{/each}
 
+	{#if b.uploadBlock}
+		<Notice kind="error">
+			<p data-testid="uploads-paused">
+				<strong>New uploads are paused.</strong>
+				{b.uploadBlock.message}
+			</p>
+		</Notice>
+	{/if}
+
 	<section aria-labelledby="month-heading">
 		<h2 id="month-heading">{monthName(b.current.month)}</h2>
 		<dl class="summary">
@@ -146,6 +191,41 @@
 			</div>
 		{/if}
 		{#if problem}<Notice kind="error"><p>{problem}</p></Notice>{/if}
+	</section>
+
+	<section aria-labelledby="limit-heading">
+		<h2 id="limit-heading">Monthly limit</h2>
+		<p class="muted">
+			New uploads stop once storing more would take your monthly bill over this amount. Your
+			galleries stay online whatever happens. Leave it empty for no limit.
+		</p>
+		<form class="limit" onsubmit={submitCap} novalidate>
+			<Field
+				label="Monthly limit (£)"
+				inputmode="decimal"
+				autocomplete="off"
+				bind:value={capText}
+				error={capError}
+				oninput={() => (capSaved = false)}
+			/>
+			<div class="actions">
+				<Button type="submit" variant="primary" disabled={busy}>Save limit</Button>
+				{#if b.capPence !== null}
+					<Button variant="quiet" disabled={busy} onclick={() => void saveCap(null)}>
+						Remove limit
+					</Button>
+				{/if}
+			</div>
+		</form>
+		{#if capSaved}
+			<Notice kind="ok">
+				<p>
+					{b.capPence === null
+						? 'Limit removed.'
+						: `Limit set to ${formatPence(b.capPence)} a month.`}
+				</p>
+			</Notice>
+		{/if}
 	</section>
 
 	<section aria-labelledby="history-heading">
@@ -248,5 +328,10 @@
 		align-items: center;
 		min-height: 44px;
 		margin-left: 8px;
+	}
+	.limit {
+		display: grid;
+		gap: 12px;
+		max-width: 320px;
 	}
 </style>

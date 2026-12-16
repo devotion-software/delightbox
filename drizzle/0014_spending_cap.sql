@@ -1,0 +1,1 @@
+ALTER TABLE `photographer` ADD `spend_cap_pence` int unsigned;

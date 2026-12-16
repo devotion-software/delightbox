@@ -1,6 +1,21 @@
-import { and, asc, desc, eq, inArray, isNull, lt, lte, notExists, or, sql } from 'drizzle-orm';
-import type { Context } from './context.ts';
-import { billingCustomer, invoice, photographer, stripeEvent, user } from './schema.ts';
+import {
+	and,
+	asc,
+	count,
+	desc,
+	eq,
+	inArray,
+	isNull,
+	lt,
+	lte,
+	notExists,
+	or,
+	sql
+} from 'drizzle-orm';
+import { MIN_CAP_PENCE, uploadBlock } from '../../billing.ts';
+import type { Context, Executor } from './context.ts';
+import { InvalidInputError, NotFoundError } from './errors.ts';
+import { billingCustomer, invoice, photo, photographer, stripeEvent, user } from './schema.ts';
 
 // Stripe billing records (step 22): a photographer's Stripe customer and card, and their
 // monthly invoices. Amounts are pence (CLAUDE.md rule 7).
@@ -17,6 +32,65 @@ export type Card = {
 	expMonth: number;
 	expYear: number;
 };
+
+/** Largest limit accepted: £100,000 a month. */
+export const MAX_CAP_PENCE = 10_000_000;
+
+/**
+ * Holds the photographer's row until the transaction ends, so uploads started at the same
+ * moment are checked one after another (step 23). Must be the transaction's first read: in
+ * MariaDB's repeatable read the first plain read fixes the snapshot, and a snapshot taken
+ * before the lock would miss uploads committed while waiting for it.
+ */
+export async function lockPhotographer(tx: Executor, photographerId: string) {
+	const [row] = await tx
+		.select({ id: photographer.id })
+		.from(photographer)
+		.where(eq(photographer.id, photographerId))
+		.for('update');
+	if (!row) throw new NotFoundError('Photographer');
+}
+
+/**
+ * Whether this photographer may start storing `addingBytes` more (step 23). Counts finished
+ * originals and uploads in progress.
+ */
+export async function uploadBlockFor(
+	db: Executor,
+	photographerId: string,
+	addingBytes: number,
+	options: { cardRequired: boolean }
+) {
+	const [me] = await db
+		.select({ cap: photographer.spendCapPence })
+		.from(photographer)
+		.where(eq(photographer.id, photographerId));
+	if (!me) throw new NotFoundError('Photographer');
+	const [[stored], [customer], [unpaid]] = await Promise.all([
+		db
+			.select({ bytes: sql<number>`coalesce(sum(${photo.originalBytes}), 0)`.mapWith(Number) })
+			.from(photo)
+			.where(eq(photo.photographerId, photographerId)),
+		db
+			.select({ card: billingCustomer.paymentMethodId })
+			.from(billingCustomer)
+			.where(eq(billingCustomer.photographerId, photographerId)),
+		db
+			.select({ n: count() })
+			.from(invoice)
+			.where(
+				and(eq(invoice.photographerId, photographerId), inArray(invoice.status, UNPAID_STATUSES))
+			)
+	]);
+	return uploadBlock({
+		storedBytes: stored.bytes,
+		addingBytes,
+		capPence: me.cap,
+		cardRequired: options.cardRequired,
+		hasCard: Boolean(customer?.card),
+		unpaidBills: unpaid.n
+	});
+}
 
 /** Read and changed by one photographer (forPhotographer(id).billing). */
 export function billingFunctions(ctx: Context, photographerId: string) {
@@ -58,6 +132,33 @@ export function billingFunctions(ctx: Context, photographerId: string) {
 					cardExpYear: card?.expYear ?? null
 				})
 				.where(eq(billingCustomer.photographerId, photographerId));
+		},
+
+		/** What would stop `addingBytes` more from being uploaded now, if anything. */
+		uploadBlock: (addingBytes: number, options: { cardRequired: boolean }) =>
+			uploadBlockFor(db, photographerId, addingBytes, options),
+
+		async spendCap() {
+			const [row] = await db
+				.select({ cap: photographer.spendCapPence })
+				.from(photographer)
+				.where(eq(photographer.id, photographerId));
+			return row?.cap ?? null;
+		},
+
+		/** Sets the monthly limit in pence, or removes it (null). */
+		async setSpendCap(pence: number | null) {
+			if (
+				pence !== null &&
+				(!Number.isInteger(pence) || pence < MIN_CAP_PENCE || pence > MAX_CAP_PENCE)
+			)
+				throw new InvalidInputError('Invalid spending limit', [
+					{ path: ['capPence'], message: 'Set a limit of at least £1, in whole pence' }
+				]);
+			await db
+				.update(photographer)
+				.set({ spendCapPence: pence })
+				.where(eq(photographer.id, photographerId));
 		},
 
 		/** Newest first. */

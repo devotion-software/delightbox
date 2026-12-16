@@ -1,3 +1,4 @@
+import { lockPhotographer, uploadBlockFor } from './billing.ts';
 import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { newId } from '../ids.ts';
@@ -92,10 +93,17 @@ export function uploadFunctions(ctx: Context, photographerId: string) {
 		 * Starts an upload, or returns the unfinished one for the same file (same name,
 		 * size and modified time) so it can carry on. Refuses a photo already in the album.
 		 */
-		async start(albumId: string, input: StartUploadInput) {
+		async start(
+			albumId: string,
+			input: StartUploadInput,
+			/** Card payments are on: storing more than 1 GB needs a card (step 23). */
+			billing: { cardRequired: boolean } = { cardRequired: false }
+		) {
 			const values = parseInput(startInput, input);
 			const folderId = values.folderId ?? null;
 			return db.transaction(async (tx) => {
+				// First: uploads started together are then checked one at a time (step 23).
+				await lockPhotographer(tx, photographerId);
 				await requireAlbum(tx, photographerId, albumId);
 				if (folderId) {
 					const f = await requireFolder(tx, photographerId, folderId);
@@ -119,6 +127,10 @@ export function uploadFunctions(ctx: Context, photographerId: string) {
 				if (existing?.upload && existing.upload.fingerprint === values.fingerprint) {
 					return { photo: existing.photo, upload: existing.upload, resumed: true };
 				}
+
+				// Spending cap, card and unpaid bills (step 23). Resuming, above, is never stopped.
+				const block = await uploadBlockFor(tx, photographerId, values.originalBytes, billing);
+				if (block) throw new ConflictError(block.code, block.message);
 
 				const [{ n }] = await tx
 					.select({ n: count() })

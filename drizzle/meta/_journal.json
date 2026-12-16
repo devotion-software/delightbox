@@ -99,6 +99,13 @@
       "when": 1797381071659,
       "tag": "0013_stripe_billing",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "5",
+      "when": 1797447843729,
+      "tag": "0014_spending_cap",
+      "breakpoints": true
     }
   ]
 }

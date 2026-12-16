@@ -90,3 +90,74 @@ test('billing shows this month, past months and the cost of an upload', async ({
 	await expect(page.getByTestId('upload-cost')).toContainText('1 photo');
 	await expect(page.getByTestId('upload-cost')).toContainText('stays within your free storage.');
 });
+
+test('a spending limit pauses new uploads, and removing it lets them carry on', async ({
+	page,
+	request
+}) => {
+	const account = await createAccount('Limit Studio');
+	const api = client(request, await apiToken(account.email));
+	const { album } = (await (await api.post('/albums', { title: 'Limited' })).json()) as {
+		album: { id: string };
+	};
+	const [{ id: pid }] = await query<{ id: string }>(
+		'SELECT p.id FROM photographer p JOIN user u ON u.id = p.user_id WHERE u.email = ?',
+		[account.email]
+	);
+	await signInWithCode(page, account.email);
+
+	// One photo uploaded, then made to look like 30 GB (£1.45 a month).
+	await page.goto(`/albums/${album.id}`);
+	const choose = async (name: string) => {
+		const photo = await makePhoto(page, name, { gps: false });
+		await page.getByLabel('Photos to upload').setInputFiles({
+			name: photo.name,
+			mimeType: photo.mimeType,
+			buffer: photo.buffer
+		});
+	};
+	await choose('First.jpg');
+	await expect(page.getByText('Uploaded', { exact: true })).toBeVisible({ timeout: 30_000 });
+	await query('UPDATE photo SET original_bytes = ? WHERE photographer_id = ?', [30 * GB, pid]);
+
+	// A £1 limit: under what is stored, so new uploads pause at once.
+	await page.goto('/account/billing');
+	await page.getByLabel('Monthly limit (£)').fill('1');
+	await page.getByRole('button', { name: 'Save limit' }).click();
+	await expect(page.getByText('Limit set to £1.00 a month.')).toBeVisible();
+	await expect(page.getByTestId('uploads-paused')).toContainText('over your £1.00 limit');
+	await expectAccessible(page);
+	const refused = await api.post(`/albums/${album.id}/uploads`, {
+		filename: 'api.jpg',
+		originalBytes: 1000,
+		previewBytes: 100,
+		thumbBytes: 100,
+		width: 10,
+		height: 10,
+		fingerprint: 'api'
+	});
+	expect(refused.status()).toBe(409);
+	expect(await refused.json()).toMatchObject({ error: 'spending_cap' });
+
+	// The preview says so before sending (the uploader shows it unless the server's refusal
+	// arrives first); the server refuses and the queue pauses.
+	const preview = (await (await api.get('/me/billing/preview?bytes=1000')).json()) as {
+		block: { code: string; message: string } | null;
+	};
+	expect(preview.block).toMatchObject({ code: 'spending_cap' });
+	await page.goto(`/albums/${album.id}`);
+	await choose('Second.jpg');
+	const alert = page.getByRole('alert').filter({ hasText: 'over your £1.00 limit' });
+	await expect(alert).toBeVisible();
+	await expect(page.getByText('Paused: see billing')).toBeVisible();
+
+	// Remove the limit; Try again sends it.
+	await page.goto('/account/billing');
+	await page.getByRole('button', { name: 'Remove limit' }).click();
+	await expect(page.getByText('Limit removed.')).toBeVisible();
+	await expect(page.getByTestId('uploads-paused')).toHaveCount(0);
+	await page.goto(`/albums/${album.id}`);
+	await choose('Third.jpg');
+	await expect(page.getByTestId('upload-warning')).toHaveCount(0);
+	await expect(page.getByText('Uploaded', { exact: true })).toBeVisible({ timeout: 30_000 });
+});

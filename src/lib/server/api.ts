@@ -1,3 +1,4 @@
+import { stripeBilling } from './stripe.ts';
 import type { RequestEvent } from '@sveltejs/kit';
 import { z } from 'zod';
 import { ConflictError, InvalidInputError, NotFoundError, forPhotographer } from './data/index.ts';
@@ -14,7 +15,7 @@ export const dataFor = (event: Pick<RequestEvent, 'locals'>) =>
 
 /** Uploads and photo deletion for the signed-in photographer. */
 export const uploadsFor = (event: Pick<RequestEvent, 'locals'>) =>
-	uploadService(dataFor(event), storage, deleteSoon);
+	uploadService(dataFor(event), storage, deleteSoon, stripeBilling.enabled);
 
 class UnsupportedMediaType extends Error {}
 

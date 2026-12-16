@@ -87,7 +87,8 @@ step 20. Storage billing (`src/lib/billing.ts` for the arithmetic, `src/lib/serv
 `data/usage.ts`, the `sample-usage` task and the Account → Billing page) is step 21, the start
 of Phase 3. Stripe billing (`stripe-gateway.ts` is every call to Stripe, `stripe-billing.ts`
 the cards, monthly invoices and webhook events, `stripe-fake.ts` the fake used by tests,
-`data/billing.ts`, and `/api/stripe/webhook`) is step 22.
+`data/billing.ts`, and `/api/stripe/webhook`) is step 22. The spending limit and upload pauses
+(`uploadBlock` in `src/lib/billing.ts`, checked in `data/uploads.ts`) are step 23.
 
 ## Arranging
 

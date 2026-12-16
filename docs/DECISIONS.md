@@ -776,3 +776,31 @@ pay, due in 14 days; Stripe sends receipts and payment emails; the £1 minimum s
 - **Trying a month's invoice locally** (test mode): insert `usage_snapshot` rows for last month
   over 1 GB for your account, then set the task due:
   `UPDATE scheduled_task SET next_run_at = NOW() WHERE name = 'monthly-invoices';`
+
+## Spending limit and upload pauses (step 23)
+
+Owner, step 23 plan: the limit is compared with the monthly bill at the new storage level;
+files are checked one by one; no card is asked for while card payments are off; no emails.
+
+- **Limit:** `photographer.spend_cap_pence`, null for none, at least £1 (the bill minimum),
+  whole pence, at most £100,000. Set on the Billing page or `PATCH /api/v1/me/billing`. A limit
+  below what is already stored is allowed: uploads pause at once and the page says so.
+- **What pauses new uploads** (`uploadBlock` in `src/lib/billing.ts`, one rule for the server,
+  the preview and the tests), in this order: an unpaid bill (`payment_overdue`); with card
+  payments on, no card and storage passing 1 GB (`card_needed`); the monthly bill at the new
+  level passing the limit (`spending_cap`). Each is a 409 with a plain `message`.
+- **What counts:** finished originals (Recently deleted included, as on the bill) plus uploads
+  in progress plus the new file, so files sent together cannot pass the limit between them.
+- **Checked when an upload starts**, inside its transaction, which first locks the
+  photographer's row: starts are checked one at a time. The lock must come before any other
+  read, because in MariaDB's repeatable read the first plain read fixes the snapshot; a test
+  with three uploads at once found that. Resuming an upload is never refused, and nothing
+  else (galleries, downloads, sharing, design) is affected.
+- **Before uploading:** the preview API returns `block` for the chosen photos, and the uploader
+  shows the reason with a Billing link. When the server refuses a file, the uploader marks it
+  "Paused: see billing", pauses the files still waiting, and shows the reason with Try again.
+- **Fixed in passing:** step 22's Add, Replace and Remove card buttons called
+  `/api/v1/api/v1/...` (`request()` adds the prefix itself). The browser tests run with card
+  payments off, so they never pressed those buttons; the limit form found the mistake.
+- Overdue emailed invoices (no card, 14 days unpaid) do not pause uploads: Stripe sends no
+  status change for them that we record. Left for the admin screen (step 24).

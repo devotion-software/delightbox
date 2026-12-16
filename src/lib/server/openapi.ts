@@ -321,6 +321,16 @@ const SCHEMAS = {
 			}
 		}
 	},
+	UploadBlock: {
+		type: 'object',
+		description: 'Why new uploads are refused (step 23). Galleries stay online.',
+		properties: {
+			code: { type: 'string', enum: ['payment_overdue', 'card_needed', 'spending_cap'] },
+			message: { type: 'string' },
+			capPence: { type: 'integer', description: 'spending_cap only' },
+			billPence: { type: 'integer', description: 'spending_cap only: the bill it would reach' }
+		}
+	},
 	UploadInstructions: {
 		type: 'object',
 		description:
@@ -595,7 +605,11 @@ const UPLOAD_PATHS = {
 				}),
 				400: invalid,
 				404: notFound,
-				409: conflict
+				409: {
+					...conflict,
+					description:
+						'duplicate, too_many_uploads, or new uploads paused (step 23): spending_cap (the monthly bill at the new storage level would pass the limit), card_needed (card payments are on and storage would pass 1 GB with no card), payment_overdue (a bill failed or needs confirming). `message` says what to do. Resuming an upload is never refused for these.'
+				}
 			}
 		}
 	},
@@ -1213,6 +1227,33 @@ const BILLING_PATHS = {
 								}
 							}
 						},
+						capPence: { type: ['integer', 'null'], description: 'Monthly spending limit' },
+						uploadBlock: {
+							oneOf: [{ $ref: '#/components/schemas/UploadBlock' }, { type: 'null' }],
+							description: 'Why new uploads are paused now, if they are'
+						},
+						card: {
+							type: ['object', 'null'],
+							properties: {
+								brand: { type: 'string' },
+								last4: { type: 'string' },
+								expMonth: { type: 'integer' },
+								expYear: { type: 'integer' }
+							}
+						},
+						unpaid: {
+							type: 'array',
+							description: 'Bills Stripe could not take, oldest first',
+							items: {
+								type: 'object',
+								properties: {
+									month: { type: 'string' },
+									amountPence: { type: 'integer' },
+									status: { type: 'string', enum: ['failed', 'action_required'] },
+									hostedUrl: { type: ['string', 'null'] }
+								}
+							}
+						},
 						months: {
 							type: 'array',
 							items: {
@@ -1248,6 +1289,16 @@ const BILLING_PATHS = {
 					}
 				})
 			}
+		},
+		patch: {
+			tags: ['Account'],
+			summary: 'Set the monthly spending limit (pence, at least 100), or null for none',
+			requestBody: body({
+				type: 'object',
+				required: ['capPence'],
+				properties: { capPence: { type: ['integer', 'null'], minimum: 100 } }
+			}),
+			responses: { 200: { description: 'The billing view, as GET returns it' }, 400: invalid }
 		}
 	},
 	'/api/v1/me/billing/card': {
@@ -1289,6 +1340,10 @@ const BILLING_PATHS = {
 						thisMonthPence: {
 							type: 'integer',
 							description: "Added to this month's estimate (the rest of the month only)"
+						},
+						block: {
+							oneOf: [{ $ref: '#/components/schemas/UploadBlock' }, { type: 'null' }],
+							description: 'Would these bytes be refused, and why'
 						}
 					}
 				}),

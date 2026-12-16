@@ -35,14 +35,22 @@
 	});
 
 	// What the chosen photos add to the bill (step 21), from the API native apps use too.
-	let cost = $state<{ count: number; bytes: number; monthlyPence: number } | null>(null);
+	let cost = $state<{
+		count: number;
+		bytes: number;
+		monthlyPence: number;
+		block: { code: string; message: string } | null;
+	} | null>(null);
 	async function preview(list: File[]) {
 		const bytes = list.reduce((t, f) => t + f.size, 0);
 		try {
 			const res = await fetch(`/api/v1/me/billing/preview?bytes=${bytes}`);
 			if (!res.ok) return;
-			const body = (await res.json()) as { monthlyPence: number };
-			cost = { count: list.length, bytes, monthlyPence: body.monthlyPence };
+			const body = (await res.json()) as {
+				monthlyPence: number;
+				block: { code: string; message: string } | null;
+			};
+			cost = { count: list.length, bytes, monthlyPence: body.monthlyPence, block: body.block };
 		} catch {
 			// Only a preview: uploads go ahead without it.
 		}
@@ -165,6 +173,31 @@
 						? `${cost.count === 1 ? 'adds' : 'add'} about ${formatPence(cost.monthlyPence)} a month to your bill.`
 						: `${cost.count === 1 ? 'stays' : 'stay'} within your free storage.`}
 				</p>
+				{#if cost.block && !queue.blocked}
+					<p class="blocked" data-testid="upload-warning">
+						{cost.block.message}
+						{cost.block.code === 'spending_cap' && cost.count > 1
+							? 'Photos that fit within it are uploaded; the rest are paused.'
+							: ''}
+						<a href={resolve('/(app)/account/billing')}>Billing</a>
+					</p>
+				{/if}
+			{/if}
+			{#if queue.blocked}
+				<div class="blocked" role="alert">
+					<p>
+						{queue.blocked}
+						<a href={resolve('/(app)/account/billing')}>Billing</a>
+					</p>
+					<Button
+						onclick={() => {
+							queue.retryFailed();
+							queue.resumeAll();
+						}}
+					>
+						Try again
+					</Button>
+				</div>
 			{/if}
 			<div class="summary">
 				<p role="status">
@@ -356,5 +389,23 @@
 	}
 	.cost {
 		margin: 0 0 8px;
+	}
+	.blocked {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px 16px;
+		margin: 0 0 12px;
+		padding: 12px 16px;
+		border-radius: 12px;
+		background: var(--danger-soft);
+		color: var(--danger);
+	}
+	.blocked p {
+		margin: 0;
+	}
+	.blocked a {
+		color: inherit;
+		font-weight: 600;
 	}
 </style>

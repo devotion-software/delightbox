@@ -78,17 +78,29 @@ const HISTORY_MONTHS = 12;
 
 export async function billingView(
 	data: PhotographerData,
-	{ now = new Date(), history = true } = {}
+	{
+		now = new Date(),
+		history = true,
+		cardRequired = false
+	}: {
+		now?: Date;
+		history?: boolean;
+		/** Card payments are on (step 23): storing more than 1 GB needs a card. */
+		cardRequired?: boolean;
+	} = {}
 ) {
 	const today = ukToday(now);
 	const month = today.slice(0, 7);
 	const { first, days } = monthDays(month);
-	const [storedBytes, samples, since, customer, invoices] = await Promise.all([
+	const [storedBytes, samples, since, customer, invoices, capPence, block] = await Promise.all([
 		data.albums.storedBytes(),
 		data.usage.between(first, today),
 		data.usage.since(),
 		data.billing.customer(),
-		data.billing.invoices()
+		data.billing.invoices(),
+		data.billing.spendCap(),
+		// What would stop even one more byte: shown as "New uploads are paused".
+		data.billing.uploadBlock(1, { cardRequired })
 	]);
 	const invoiceFor = new Map(invoices.map((i) => [i.month, i]));
 	const daily = dailyValues(month, Number(today.slice(8)), samples);
@@ -137,6 +149,10 @@ export async function billingView(
 						expYear: customer.cardExpYear ?? 0
 					}
 				: null,
+		/** Monthly spending limit in pence, or null (step 23). */
+		capPence,
+		/** Why new uploads are paused right now, if they are (step 23). */
+		uploadBlock: block,
 		/** Bills Stripe could not take, oldest first: they need the photographer. */
 		unpaid: invoices
 			.filter((i) => i.status === 'failed' || i.status === 'action_required')

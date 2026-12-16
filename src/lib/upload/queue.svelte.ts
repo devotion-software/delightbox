@@ -1,3 +1,4 @@
+import { UPLOAD_BLOCK_CODES } from '../billing.ts';
 import { AbortedError, apiCall, HttpError, put, withRetries } from './http.ts';
 import { prepare, UnsupportedFileError, type Prepared } from './prepare.ts';
 
@@ -72,6 +73,8 @@ export type QueueOptions = {
 
 export class UploadQueue {
 	items = $state<UploadItem[]>([]);
+	/** Why the server refused new uploads (step 23), until the photographer retries. */
+	blocked = $state<string | null>(null);
 	private preparing = false;
 
 	constructor(private options: QueueOptions) {}
@@ -115,6 +118,7 @@ export class UploadQueue {
 	}
 
 	resume(item: UploadItem) {
+		this.blocked = null;
 		if (item.status === 'paused' || item.status === 'failed') {
 			item.status = 'waiting';
 			item.message = '';
@@ -318,6 +322,20 @@ export class UploadQueue {
 		item.upload = null;
 		if (error instanceof AbortedError || signal.aborted) {
 			// Paused (status already set) or cancelled (item removed).
+		} else if (
+			error instanceof HttpError &&
+			(UPLOAD_BLOCK_CODES as readonly string[]).includes(String(error.body.error))
+		) {
+			// Spending cap, no card, or an unpaid bill (step 23): the same answer for every file,
+			// so the rest wait rather than fail one by one. Retry once it is sorted out.
+			item.status = 'failed';
+			item.message = 'Paused: see billing';
+			this.blocked = error.body.message ?? 'New uploads are paused.';
+			for (const other of this.items)
+				if (other.status === 'waiting' || other.status === 'queued') {
+					other.status = 'paused';
+					other.upload = null;
+				}
 		} else if (error instanceof HttpError && error.body.error === 'duplicate') {
 			item.status = 'skipped';
 			item.message = 'Already in this album';

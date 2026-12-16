@@ -172,6 +172,9 @@ export const photographer = mysqlTable('photographer', {
 	// The photographer's wording for gallery emails; null means the default.
 	emailSubject: varchar('email_subject', { length: 200 }),
 	emailMessage: text('email_message'),
+	// Monthly spending limit in pence (step 23); null means none. New uploads stop once the
+	// monthly bill at the new storage level would go over it.
+	spendCapPence: int('spend_cap_pence', { unsigned: true }),
 	...timestamps
 });
 
