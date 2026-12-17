@@ -35,6 +35,10 @@ test('only admins can open the admin area', async ({ page }) => {
 	// Signing in from there goes back to /admin, which a non-admin cannot see.
 	const someone = await createAccount('Not An Admin');
 	await signInWithCode(page, someone.email, '/admin');
+	await page.goto('/dashboard');
+	await page.getByRole('button', { name: 'Account' }).click();
+	await expect(page.getByRole('link', { name: 'Security' })).toBeVisible();
+	await expect(page.getByRole('link', { name: 'Admin', exact: true })).toHaveCount(0);
 	for (const path of ['/admin', '/admin/reports', '/admin/invites']) {
 		const res = await page.goto(path);
 		expect(res?.status(), path).toBe(404);
@@ -69,6 +73,11 @@ test('a visitor reports a gallery; the admin looks, takes it down and resolves i
 	const admin = await adminAccount();
 	await page.context().clearCookies();
 	await signInWithCode(page, admin.email);
+	// Admins reach the admin area from the Account menu.
+	await page.goto('/dashboard');
+	await page.getByRole('button', { name: 'Account' }).click();
+	await page.getByRole('link', { name: 'Admin', exact: true }).click();
+	await page.waitForURL('/admin');
 	await page.goto('/admin/reports');
 	await expectAccessible(page);
 	await page

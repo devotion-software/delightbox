@@ -1,5 +1,6 @@
-// Checks a logo before it is stored (step 14). Only PNG, JPEG and WebP: SVG can carry scripts
-// (CLAUDE.md rule 5). The type and size come from the file's own bytes, not from what the
+// Checks a logo before it is stored (step 14). Only PNG, JPEG and WebP are stored: SVG can carry
+// scripts (CLAUDE.md rule 5), so an SVG upload is drawn into a PNG first (logo-svg.ts) and the
+// SVG itself is never kept. The type and size come from the file's own bytes, not from what the
 // browser claims.
 
 /** Under adapter-node's default 512 KB body limit. The web app resizes logos before sending. */
@@ -62,7 +63,7 @@ function webp(b: Uint8Array): [number, number] | null {
 	return null;
 }
 
-export type LogoProblem = 'too_large' | 'not_an_image' | 'wrong_dimensions';
+export type LogoProblem = 'too_large' | 'not_an_image' | 'wrong_dimensions' | 'svg_links';
 
 /** What the file really is, or why it is refused. */
 export function checkLogo(bytes: Uint8Array): LogoFile | { problem: LogoProblem } {
@@ -86,8 +87,10 @@ export function checkLogo(bytes: Uint8Array): LogoFile | { problem: LogoProblem 
 
 export const LOGO_MESSAGES: Record<LogoProblem, string> = {
 	too_large: 'The logo must be 500 KB or smaller.',
-	not_an_image: 'Use a PNG, JPEG or WebP image.',
-	wrong_dimensions: `The logo must be between ${LOGO_MIN_SIDE} and ${LOGO_MAX_SIDE} pixels on each side.`
+	not_an_image: 'Use an SVG, PNG, JPEG or WebP image.',
+	wrong_dimensions: `The logo must be between ${LOGO_MIN_SIDE} and ${LOGO_MAX_SIDE} pixels on each side.`,
+	svg_links:
+		'This SVG links to other files or uses features we cannot accept. Export it with everything embedded, or as a PNG.'
 };
 
 /** The logo's public address. Its name changes with every new logo, so it is cached for good. */

@@ -8,7 +8,7 @@ async function signedIn(page: Page, businessName = 'Harbour Light Studio') {
 }
 
 async function createAlbum(page: Page, title: string, shootDate?: string) {
-	await page.getByRole('button', { name: 'Upload new album' }).first().click();
+	await page.getByRole('button', { name: 'Create new album' }).first().click();
 	const dialog = page.getByRole('dialog', { name: 'New album' });
 	await dialog.getByLabel('Title', { exact: true }).fill(title);
 	if (shootDate) await dialog.getByLabel('Shoot date').fill(shootDate);
@@ -23,7 +23,7 @@ test('create an album, edit it, manage folders, delete and restore it', async ({
 	await expectAccessible(page);
 
 	// Create from the dialog; the starting point defaults to Editorial.
-	await page.getByRole('button', { name: 'Upload new album' }).first().click();
+	await page.getByRole('button', { name: 'Create new album' }).first().click();
 	const dialog = page.getByRole('dialog', { name: 'New album' });
 	await expect(dialog.getByRole('radio', { name: /Editorial/ })).toBeChecked();
 	await expectAccessible(page);
@@ -84,7 +84,7 @@ test('create an album, edit it, manage folders, delete and restore it', async ({
 	const card = page.getByRole('list', { name: 'Albums' }).getByRole('listitem');
 	await expect(card).toContainText('Amelia and Tom');
 	await expect(card).toContainText('No photos yet · Draft');
-	await card.getByRole('link', { name: 'Finish Amelia and Tom' }).click();
+	await card.getByRole('link', { name: 'Manage Amelia and Tom' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Amelia and Tom' })).toBeVisible();
 });
 
@@ -113,30 +113,37 @@ test("one photographer cannot open another's album page", async ({ page, browser
 	await other.close();
 });
 
-test('the theme switch remembers its choice across reloads', async ({ page }) => {
+test('the Appearance page sets the theme, remembered across reloads', async ({ page }) => {
 	await page.emulateMedia({ colorScheme: 'light' });
 	await signedIn(page);
 	const background = () =>
 		page.locator('.admin').evaluate((el) => getComputedStyle(el).backgroundColor);
 	expect(await background()).toBe('rgb(255, 255, 255)');
 
-	await page.getByRole('button', { name: 'Dark theme' }).click();
-	await expect(page.getByRole('button', { name: 'Light theme' })).toBeVisible();
-	expect(await background()).toBe('rgb(18, 18, 18)');
+	await page.getByRole('button', { name: 'Account' }).click();
+	await page.getByRole('link', { name: 'Appearance' }).click();
+	await page.waitForURL('/account/appearance');
+	await expect(page.getByRole('radio', { name: /Match this device/ })).toBeChecked();
+	await expectAccessible(page);
+
+	await page.getByRole('radio', { name: /^Dark/ }).check();
+	await expect(page.getByText('Saved.')).toBeVisible();
+	await expect.poll(background).toBe('rgb(18, 18, 18)');
 	await expectAccessible(page);
 
 	await page.reload();
 	expect(await background()).toBe('rgb(18, 18, 18)');
-	await page.getByRole('button', { name: 'Light theme' }).click();
-	await expect(page.getByRole('button', { name: 'Dark theme' })).toBeVisible();
-	expect(await background()).toBe('rgb(255, 255, 255)');
+	await expect(page.getByRole('radio', { name: /^Dark/ })).toBeChecked();
+	await page.getByRole('radio', { name: /^Light/ }).check();
+	await expect.poll(background).toBe('rgb(255, 255, 255)');
 
-	// Back to following the system: a dark system setting shows dark, offering "Light theme".
-	await page.context().clearCookies({ name: 'admin_theme' });
+	// Back to matching the device: a dark device setting shows dark.
 	await page.emulateMedia({ colorScheme: 'dark' });
+	await page.getByRole('radio', { name: /Match this device/ }).check();
+	await expect.poll(background).toBe('rgb(18, 18, 18)');
 	await page.reload();
 	expect(await background()).toBe('rgb(18, 18, 18)');
-	await expect(page.getByRole('button', { name: 'Light theme' })).toBeVisible();
+	await expect(page.getByRole('radio', { name: /Match this device/ })).toBeChecked();
 });
 
 test('fits a phone screen', async ({ page }) => {

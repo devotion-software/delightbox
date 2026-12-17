@@ -9,6 +9,8 @@ declare global {
 			 * forPhotographer(): never take one from the URL or request body.
 			 */
 			photographerId: string | null;
+			/** A platform admin (ADMIN_EMAILS), set in hooks.server.ts: only shows the Admin link. */
+			isAdmin: boolean;
 		}
 	}
 }

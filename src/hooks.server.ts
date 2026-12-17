@@ -1,4 +1,4 @@
-import { requireAdmin } from '#lib/server/admin.ts';
+import { isAdmin, requireAdmin } from '#lib/server/admin.ts';
 import { redirect } from '@sveltejs/kit';
 import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
@@ -34,6 +34,7 @@ export const init: ServerInit = () => {
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.user = null;
 	event.locals.photographerId = null;
+	event.locals.isAdmin = false;
 	if (building) return resolve(event);
 
 	if (crossSiteRefused(event.request, ORIGIN)) {
@@ -49,6 +50,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 	const found = await auth.api.getSession({ headers: event.request.headers });
 	if (found) {
 		event.locals.user = { id: found.user.id, email: found.user.email };
+		event.locals.isAdmin = isAdmin(found.user.email);
 		event.locals.photographerId = await signup.photographerForUser(found.user.id, found.user.email);
 	}
 

@@ -2,7 +2,6 @@
 	import '#lib/styles/admin.css';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import ThemeSwitch from '#lib/components/admin/ThemeSwitch.svelte';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -21,7 +20,6 @@
 			<a href={resolve('/(app)/orders')} aria-current={onOrders ? 'page' : undefined}>Orders</a>
 		</nav>
 		<div class="tools">
-			<ThemeSwitch />
 			<button class="menu-button" popovertarget="account-menu">Account</button>
 			<div id="account-menu" popover class="menu">
 				<p class="who">{data.email}</p>
@@ -29,7 +27,9 @@
 				<a href={resolve('/(app)/account/billing')}>Billing</a>
 				<a href={resolve('/(app)/account/selling')}>Selling</a>
 				<a href={resolve('/(app)/account/price-list')}>Price list</a>
+				<a href={resolve('/(app)/account/appearance')}>Appearance</a>
 				<a href={resolve('account/security')}>Security</a>
+				{#if data.isAdmin}<a href={resolve('/admin')}>Admin</a>{/if}
 				<form method="POST" action="/signout">
 					<button type="submit">Sign out</button>
 				</form>

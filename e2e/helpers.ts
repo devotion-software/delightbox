@@ -107,6 +107,18 @@ export async function emailedCode(email: string, after = 0): Promise<string> {
 }
 
 /** Signs in with an emailed code and declines the passkey offer. Ends on `expectedPath`. */
+/** Sets the photographer's theme as the Appearance page does (the /theme form), then reloads. */
+export async function setTheme(page: Page, theme: 'light' | 'dark' | 'system') {
+	const res = await page.request.post('/theme', {
+		form: { theme, back: '/dashboard' },
+		// As a browser's form post: SvelteKit answers */* with JSON instead of the redirect.
+		headers: { origin: new URL(page.url()).origin, accept: 'text/html' },
+		maxRedirects: 0
+	});
+	expect(res.status()).toBe(303);
+	await page.reload();
+}
+
 export async function signInWithCode(page: Page, email: string, expectedPath = '/dashboard') {
 	await resetRateLimits();
 	if (!page.url().includes('/signin')) await page.goto('/signin');

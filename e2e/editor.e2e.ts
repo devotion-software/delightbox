@@ -279,7 +279,7 @@ test('save a preset and start a new album from it', async ({ page, request }) =>
 	await expect(page.getByRole('button', { name: 'Garden in use' })).toBeDisabled();
 
 	await page.goto('/dashboard');
-	await page.getByRole('button', { name: 'Upload new album' }).click();
+	await page.getByRole('button', { name: 'Create new album' }).click();
 	await page.getByRole('textbox', { name: 'Title' }).fill('Second wedding');
 	await page.getByRole('radio', { name: /Garden/ }).check();
 	await page.getByRole('button', { name: 'Create album' }).click();

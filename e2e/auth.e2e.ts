@@ -28,7 +28,8 @@ test('sign up with an invite, then decline the passkey offer', async ({ page }) 
 	await page.getByRole('button', { name: 'Email me a code' }).click();
 
 	await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
-	await expect(page.getByText(email)).toBeVisible();
+	await expect(page.getByText(`We've sent a 6-digit code to ${email}`)).toBeVisible();
+	await expect(page.getByText("If there's an account")).toHaveCount(0);
 	await expect(page.getByRole('button', { name: /Send a new code in/ })).toBeDisabled();
 	await expectAccessible(page);
 

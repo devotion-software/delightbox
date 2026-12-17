@@ -1332,3 +1332,31 @@ print code, with real findings fixed.
 - Not yet checked: real Stripe (test or live), real phones and inboxes, large originals on
   the server, and the "Before the beta" review by a person who codes.
 - **Database:** no change.
+
+## Owner feedback after the first deploy (Duet tasks, 17 Dec 2026)
+
+Changes the owner asked for after trying the live site:
+
+- **Sign-up code message.** Signing up always emails a code (to a new address, or to one that
+  already has an account), so the code screen says "We've sent a 6-digit code to …". Signing in
+  keeps "If there's an account for …", which reveals nothing.
+- **Wording.** "Upload new album" is now "Create new album". Every album's button says "Manage",
+  drafts included (it said "Finish" for drafts).
+- **Admin link.** Platform admins (`ADMIN_EMAILS`) see Admin in the Account menu. Others don't,
+  and /admin still answers 404 to them.
+- **Appearance page.** The theme switch moved from the header to Account → Appearance: Match
+  this device, Light or Dark, saved as you choose. It still uses the `/theme` form and cookie,
+  so it applies to this browser only.
+- **Background.** Photographer screens have a faint grey dot grid behind them, fixed while the
+  page scrolls and fading lower down; in the dark theme it is faint white. Client galleries are
+  unchanged: their look comes only from the gallery design.
+- **SVG logos.** Allowed, without breaking rule 5: the server draws the SVG into a PNG (at most
+  800 × 400, as the web app does for other logos, with transparency kept) using sharp's librsvg,
+  and only the PNG is stored and served. The SVG itself is never kept. Before drawing, an SVG is
+  refused if it links to anything outside itself (other than embedded PNG, JPEG, GIF or WebP
+  data), or uses a DOCTYPE, entities, XInclude or CSS `@import`. An SVG with no size, or one that
+  would need a canvas over 16 million pixels, is refused too. The API takes `image/svg+xml`;
+  the 500 KB limit applies to the SVG as uploaded.
+- **The stuck upload** was the R2 bucket's CORS rule, not yet set at the time; it is set now
+  (DEPLOY 1.2). No code change.
+- **Database:** no change.

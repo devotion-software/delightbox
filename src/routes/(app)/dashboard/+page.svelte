@@ -51,7 +51,7 @@
 			<dd><a class="stat" href={resolve('/(app)/orders')}>{data.ordersWaiting}</a></dd>
 		</div>
 	</dl>
-	<Button variant="primary" onclick={() => (createOpen = true)}>Upload new album</Button>
+	<Button variant="primary" onclick={() => (createOpen = true)}>Create new album</Button>
 </div>
 
 {#if form?.restored}<Notice kind="ok"><p>Album restored.</p></Notice>{/if}
@@ -68,7 +68,7 @@
 							<p class="muted">{albumMeta(album)}</p>
 						</div>
 						<a class="pill" href={resolve('/(app)/albums/[id]', { id: album.id })}>
-							{album.status === 'draft' ? 'Finish' : 'Manage'}<span class="visually-hidden">
+							Manage<span class="visually-hidden">
 								{album.title}
 							</span>
 						</a>
@@ -81,7 +81,7 @@
 	<div class="empty">
 		<h2>No albums yet</h2>
 		<p class="muted">Create your first album, then add photos to it.</p>
-		<Button variant="primary" onclick={() => (createOpen = true)}>Upload new album</Button>
+		<Button variant="primary" onclick={() => (createOpen = true)}>Create new album</Button>
 	</div>
 {/if}
 

@@ -7,7 +7,8 @@ import {
 	createAccount,
 	query,
 	resetRateLimits,
-	signInWithCode
+	signInWithCode,
+	setTheme
 } from './helpers.ts';
 import { makePhoto } from './photos.ts';
 import { client, sendAll } from './upload-api.ts';
@@ -136,16 +137,17 @@ test('every Phase 4 photographer screen works on a phone', async ({ page, reques
 	await checkPhone(page, 'order-refund-question');
 	await detail.getByRole('button', { name: 'Keep it' }).click();
 	await detail.getByRole('button', { name: 'Close' }).click();
+	// Closing takes ?order= off the address; reloading before then would reopen the order.
+	await page.waitForURL('/orders');
 
 	// The dark theme.
-	await page.getByRole('button', { name: 'Dark theme' }).click();
-	await expect(page.getByRole('button', { name: 'Light theme' })).toBeVisible();
+	await setTheme(page, 'dark');
 	await checkPhone(page, 'orders-dark');
 	await page.getByRole('button', { name: new RegExp(`^#${first.number} `) }).click();
 	await checkPhone(page, 'order-detail-dark');
 	await page.goto('/dashboard');
 	await checkPhone(page, 'dashboard-dark');
-	await page.getByRole('button', { name: 'Light theme' }).click();
+	await setTheme(page, 'light');
 });
 
 test('every Phase 4 client screen works on a phone', async ({ page, request, browser }) => {

@@ -106,7 +106,7 @@ test('branding API: address change keeps old links; logos are checked, public an
 	expect(taken.status()).toBe(409);
 	expect((await other.api.patch('/me/branding', { slug: 'dashboard' })).status()).toBe(400);
 
-	// Not images: refused, whatever they claim to be.
+	// Not images: refused, whatever they claim to be. (An SVG with no size cannot be drawn.)
 	const svg = Buffer.from(
 		'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
 	);
@@ -138,6 +138,40 @@ test('branding API: address change keeps old links; logos are checked, public an
 	expect((await a.api.delete('/me/logo')).status()).toBe(204);
 	expect((await page.request.get(newUrl)).status()).toBe(404);
 	expect((await page.request.get('/brand/../../etc/passwd')).status()).toBe(404);
+
+	// An SVG is drawn into a PNG: only the PNG is stored and served, never the SVG.
+	const svgLogo = (body: string) =>
+		Buffer.from(
+			`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 50"><script>alert(1)</script>${body}</svg>`
+		);
+	const drawn = await putLogo(
+		request,
+		a.token,
+		svgLogo('<circle cx="25" cy="25" r="20"/>'),
+		'image/svg+xml'
+	);
+	expect(drawn.status()).toBe(200);
+	const drawnLogo = (
+		(await drawn.json()) as {
+			branding: { logo: { url: string; width: number; height: number } };
+		}
+	).branding.logo;
+	expect(drawnLogo).toMatchObject({
+		width: 800,
+		height: 200,
+		url: expect.stringMatching(/\.png$/)
+	});
+	const servedSvg = await page.request.get(drawnLogo.url);
+	expect(servedSvg.headers()['content-type']).toBe('image/png');
+	expect((await servedSvg.body()).subarray(1, 4).toString()).toBe('PNG');
+	const linked = await putLogo(
+		request,
+		a.token,
+		svgLogo('<image href="https://evil.example/x.png"/>'),
+		'image/svg+xml'
+	);
+	expect(linked.status()).toBe(422);
+	expect(await linked.json()).toMatchObject({ error: 'rejected_file', reason: 'svg_links' });
 });
 
 test('the branding page changes what clients see on galleries and locked pages', async ({

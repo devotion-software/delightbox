@@ -13,7 +13,7 @@ async function albumPage(page: Page, title = 'Wedding') {
 	const { email } = await createAccount();
 	await page.goto('/signin');
 	await signInWithCode(page, email);
-	await page.getByRole('button', { name: 'Upload new album' }).first().click();
+	await page.getByRole('button', { name: 'Create new album' }).first().click();
 	const dialog = page.getByRole('dialog', { name: 'New album' });
 	await dialog.getByLabel('Title', { exact: true }).fill(title);
 	await dialog.getByRole('button', { name: 'Create album' }).click();

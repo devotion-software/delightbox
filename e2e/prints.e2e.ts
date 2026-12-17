@@ -6,7 +6,8 @@ import {
 	createAccount,
 	expectAccessible,
 	resetRateLimits,
-	signInWithCode
+	signInWithCode,
+	setTheme
 } from './helpers.ts';
 import { makePhoto } from './photos.ts';
 import { client, sendAll } from './upload-api.ts';
@@ -133,10 +134,9 @@ test('a photographer sets up their price list and turns print orders on, on a ph
 	]);
 
 	// The dark theme.
-	await page.getByRole('button', { name: 'Dark theme' }).click();
-	await expect(page.getByRole('button', { name: 'Light theme' })).toBeVisible();
+	await setTheme(page, 'dark');
 	await checkPhone(page, 'price-list-dark');
-	await page.getByRole('button', { name: 'Light theme' }).click();
+	await setTheme(page, 'light');
 
 	// Now print orders can be turned on, and the gallery lists the priced sizes only.
 	await page.goto(`/albums/${a.albumId}/design?step=actions`);

@@ -127,6 +127,7 @@
 	<CodeStep
 		{email}
 		heading="Check your email"
+		signingUp
 		{resend}
 		onFailure={expired}
 		onSignedIn={() => goto(resolve('welcome/passkey?next=%2Fdashboard'), { invalidateAll: true })}

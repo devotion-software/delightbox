@@ -16,8 +16,21 @@
 		/** Called for a failure the page handles itself (e.g. an expired invite). */
 		onFailure?: (f: AuthFailure) => boolean;
 		onBack: () => void;
+		/**
+		 * Signing up: a code is always sent (to a new address, or to one that already has an
+		 * account), so say so plainly. Signing in keeps the wording that reveals nothing.
+		 */
+		signingUp?: boolean;
 	};
-	let { email, heading, resend, onSignedIn, onFailure, onBack }: Props = $props();
+	let {
+		email,
+		heading,
+		resend,
+		onSignedIn,
+		onFailure,
+		onBack,
+		signingUp = false
+	}: Props = $props();
 
 	const RESEND_SECONDS = 60;
 	let code = $state('');
@@ -83,8 +96,12 @@
 <form class="stack" onsubmit={submit} novalidate>
 	<h1>{heading}</h1>
 	<p class="muted">
-		If there's an account for <strong>{email}</strong>, we've sent a 6-digit code. It works for 10
-		minutes.
+		{#if signingUp}
+			We've sent a 6-digit code to <strong>{email}</strong>. It works for 10 minutes.
+		{:else}
+			If there's an account for <strong>{email}</strong>, we've sent a 6-digit code. It works for 10
+			minutes.
+		{/if}
 	</p>
 
 	{#if notice}<Notice kind="ok"><p>{notice}</p></Notice>{/if}

@@ -1659,10 +1659,11 @@ const BRANDING_PATHS = {
 		put: {
 			tags: ['Branding'],
 			summary:
-				'Upload a logo: the image itself as the body. PNG, JPEG or WebP (never SVG), up to 500 KB, 16 to 4000 pixels a side. The type and size are read from the file.',
+				'Upload a logo: the image itself as the body. SVG, PNG, JPEG or WebP, up to 500 KB, 16 to 4000 pixels a side. The type and size are read from the file. An SVG is drawn into a PNG of at most 800 × 400 and only the PNG is kept; an SVG that links to other files is refused.',
 			requestBody: {
 				required: true,
 				content: {
+					'image/svg+xml': { schema: { type: 'string', format: 'binary' } },
 					'image/png': { schema: { type: 'string', format: 'binary' } },
 					'image/jpeg': { schema: { type: 'string', format: 'binary' } },
 					'image/webp': { schema: { type: 'string', format: 'binary' } }
@@ -1672,7 +1673,7 @@ const BRANDING_PATHS = {
 				200: brandingBody,
 				413: error('rejected_file with reason too_large'),
 				415: error('unsupported_media_type: the body is not an image type'),
-				422: error('rejected_file, with reason not_an_image or wrong_dimensions')
+				422: error('rejected_file, with reason not_an_image, wrong_dimensions or svg_links')
 			}
 		},
 		delete: {

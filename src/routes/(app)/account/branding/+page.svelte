@@ -203,8 +203,8 @@
 	<section aria-labelledby="logo-heading">
 		<h2 id="logo-heading">Logo</h2>
 		<p class="muted">
-			PNG, JPEG or WebP. A logo on a transparent background works on light and dark galleries. It
-			replaces your business name at the top of galleries and emails.
+			SVG, PNG, JPEG or WebP. A logo on a transparent background works on light and dark galleries.
+			It replaces your business name at the top of galleries and emails.
 		</p>
 		{#if logoError}<Notice kind="error"><p>{logoError}</p></Notice>{/if}
 		{#if branding.logo}
@@ -221,7 +221,7 @@
 			<label class="file">
 				<input
 					type="file"
-					accept="image/png,image/jpeg,image/webp"
+					accept="image/svg+xml,.svg,image/png,image/jpeg,image/webp"
 					onchange={uploadLogo}
 					disabled={busy === 'logo'}
 				/>
