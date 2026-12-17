@@ -90,12 +90,21 @@ export function createAccountDeletion(deps: {
 		/** What would go, the bill still to come, and why it cannot be deleted now (if so). */
 		async preview(photographerId: string) {
 			const mine = data.forPhotographer(photographerId);
-			const summary = await mine.deletion.summary();
+			const [summary, orders, ordersWaiting, selling] = await Promise.all([
+				mine.deletion.summary(),
+				mine.orders.count(),
+				mine.orders.waitingCount(),
+				mine.selling.settings()
+			]);
 			const refusal = refusalOf(summary);
 			return {
 				albums: summary.albums,
 				photos: summary.photos,
 				storedBytes: summary.storedBytes,
+				// Step 30: orders go too, and buyers' links stop working.
+				orders,
+				ordersWaiting,
+				stripeConnected: selling.account !== null,
 				refusal: refusal ? { code: refusal, message: REFUSALS[refusal] } : null,
 				codeMinutes: DELETION_CODE_MINUTES
 			};

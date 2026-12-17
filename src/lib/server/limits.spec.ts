@@ -18,6 +18,7 @@ describe('limits', () => {
 			'orderLinkSend',
 			'orderPlace',
 			'orderTokenGuess',
+			'orderView',
 			'photoDownload',
 			'sellerConnect',
 			'signinCodeGuess',

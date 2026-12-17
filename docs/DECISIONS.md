@@ -991,7 +991,8 @@ order emails; entitlement read from paid orders.
   (`/api/stripe/connect-webhook`, its own signing secret, events applied once) does the same
   if they never come back. Only the account the order was placed on can pay or expire it. An
   order still on Stripe's page has status `checkout`: the photographer never sees it, and it
-  is removed when the page expires (or by housekeeping after two hours). If Stripe cannot open
+  is removed when the page expires. Housekeeping asks Stripe about any still unconfirmed two
+  hours on, and removes only those Stripe says expired (step 30). If Stripe cannot open
   the page, no order is left behind. Stripe's own receipt also goes to the buyer when the
   photographer has receipts on in their Stripe settings.
 - **Online payment off:** the order is placed as Awaiting payment; the order page and the
@@ -1059,3 +1060,52 @@ without the order link, plus "Send a new link".
 - **Not here:** disputes and chargebacks, which Stripe handles with the photographer.
 - **Database** (added in this release; nothing removed): `client_order.status_changed_at`,
   `refunded_at`, `refunded_pence`, `stripe_refund_id`, and an index on the payment.
+
+## Phase 4 checks (step 30)
+
+Owner, step 30 plan (recommendations accepted): phone checks of every Phase 4 screen; orders
+shown on account deletion (warn, don't refuse); a Stripe run-through for the owner; an
+independent review of the payment code, with real findings fixed.
+
+- `e2e/phase4.e2e.ts` opens every screen Phase 4 added at 360 × 740: Selling (paying their own
+  way, and each Stripe account state), the editor's Paid option, the album page when selling
+  stops and with orders, the Orders page (empty, with orders, an order's details, the refund
+  question, and in the dark theme), the paid gallery, the viewer (in basket, bought), the
+  basket (photos, whole album, "Your orders"), checkout with errors, and the buyer's order
+  page (awaiting payment, paid, refunded, files gone). Each has no sideways scrolling, no
+  accessibility failures and no control under 24 × 24 pixels. Screenshots go to
+  `test-results/phase4/`.
+- **Account deletion** lists the orders that go ("buyers' order links and downloads stop
+  working at once") and, when Stripe is connected, says the Stripe account stays theirs and
+  later refunds are made in their Stripe Dashboard. Orders, their items and the Stripe
+  connection go with the account (tested). Deletion is not refused for orders: deleting an
+  album already ends its buyers' downloads.
+- **Independent review** (a fresh agent reading the code, not these notes). It found no way
+  to download clean originals without a paid order, to pay less than the server's price, or
+  to reach another photographer's orders. Fixed from its findings:
+  - The buyer's email with their link was skipped when Stripe's webhook confirmed payment
+    before they came back. It now goes once per order (`buyer_emailed_at`), when a caller
+    holding the link first sees the order paid.
+  - Housekeeping deleted unconfirmed checkouts after two hours without asking Stripe, so a
+    payment whose webhook failed could be lost. Now each is checked with Stripe: paid ones
+    are recorded (and the photographer told), expired ones removed, and any Stripe cannot
+    answer for are kept.
+  - A refund Stripe's event recorded before our own click finished answered 409; it now
+    succeeds and keeps the refund's ID. A bounced refund now reopens orders refunded in the
+    Stripe Dashboard too (no refund ID is stored for those).
+  - Refunding again after a bounced refund could replay the first refund (same idempotency
+    key). The key now includes when the order last changed status.
+  - Order totals are capped at £999,999.99 (Stripe's largest card payment; the column fits).
+  - Every order request now counts against a per-IP limit (600 per 10 minutes), as gallery
+    requests do, since an unconfirmed order asks Stripe.
+  - Stripe account readings are timed before asking Stripe, so of two overlapping readings
+    the later one wins.
+  - Reviewed and left: an IP over the token-guess limit still gets valid orders (the same as
+    gallery keys; tokens are 32 random characters). Emails are queued in the database right
+    after each status change; only a database failure between the two writes could lose one.
+- **Owner run-through:** `docs/DEPLOY.md` 3.5.4 covers Stripe test mode step by step (it
+  confirms refunds by payment on a connected account, and that Dashboard refunds reach us),
+  then the live £1 sale and refund.
+- Not yet checked: real Stripe (test or live), real phones, and the "Before the beta" review
+  by a person who codes.
+- **Database** (added in this release; nothing removed): `client_order.buyer_emailed_at`.

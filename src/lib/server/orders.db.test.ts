@@ -175,8 +175,8 @@ describe('online orders', () => {
 		const paid = (await orders.open(placed.token))!;
 		expect(paid).toMatchObject({ status: 'sent', stripePaymentIntentId: `pi_${sessionId}` });
 		expect((await orders.photosFor(paid)).map((p) => p.id)).toEqual([a.photoIds[1]]);
-		expect(sent.map((m) => m.kind)).toEqual(['order', 'new_order']);
-		expect(sent[0].subject).toBe('Your photos from Orders online wedding are ready');
+		expect(sent.map((m) => m.kind)).toEqual(['new_order', 'order']);
+		expect(sent[1].subject).toBe('Your photos from Orders online wedding are ready');
 
 		// The webhook arriving afterwards changes nothing and emails nothing.
 		const event = {
@@ -267,16 +267,30 @@ describe('online orders', () => {
 		).rejects.toBeInstanceOf(ConflictError);
 	});
 
-	it('abandoned checkouts are cleared after two hours', async () => {
+	it('old checkouts are settled with Stripe: expired removed, paid kept, unknown kept', async () => {
 		const a = await seller('Orders abandoned', 'online');
-		const placed = await orders.place(await a.gallery(), a.urlKey, {
-			photoIds: [a.photoIds[0]],
-			wholeAlbum: false,
-			...buyer
-		});
+		const g = await a.gallery();
+		const one = () =>
+			orders.place(g, a.urlKey, { photoIds: [a.photoIds[0]], wholeAlbum: false, ...buyer });
+		const expired = await one();
+		const paidLate = await one();
+		const unknown = await one();
+		const sessionOf = (p: { payUrl: string | null }) => p.payUrl!.split('/').pop()!;
+		stripe.expire(sessionOf(expired));
+		// Paid, but the webhook never arrived and the buyer never came back.
+		stripe.pay(sessionOf(paidLate));
+		// Stripe cannot find this one (or cannot be reached).
+		stripe.checkouts.delete(sessionOf(unknown));
+		sent = [];
+
 		env.clock.now = new Date(Date.now() + 3 * 3600_000);
-		expect(await orders.removeAbandoned()).toBeGreaterThanOrEqual(1);
-		expect(await env.data.clientOrders.byTokenHash(sha256(placed.token))).toBeNull();
+		expect(await orders.settleAbandoned()).toBeGreaterThanOrEqual(2);
+		const find = (p: { token: string }) => env.data.clientOrders.byTokenHash(sha256(p.token));
+		expect(await find(expired)).toBeNull();
+		expect((await find(paidLate))?.status).toBe('sent');
+		expect((await find(unknown))?.status).toBe('checkout');
+		// The photographer is told; the buyer's link email waits for their return.
+		expect(sent.map((m) => m.kind)).toEqual(['new_order']);
 	});
 });
 
@@ -451,6 +465,88 @@ describe('the photographer’s actions (step 29)', () => {
 		expect(now).toMatchObject({ status: 'sent', refundedPence: 0, stripeRefundId: null });
 		expect(await orders.photosFor(now)).toHaveLength(1);
 		expect(sent.map((m) => [m.kind, m.to])).toEqual([['refund_failed', a.email]]);
+	});
+
+	it('when the webhook confirms payment first, the buyer still gets their link on return', async () => {
+		const a = await seller('Review webhook first', 'online');
+		const placed = await orders.place(await a.gallery(), a.urlKey, {
+			photoIds: [a.photoIds[0]],
+			wholeAlbum: false,
+			...buyer
+		});
+		const state = stripe.pay(placed.payUrl!.split('/').pop()!);
+		const event = { eventId: 'e1', type: 'checkout.session.completed', checkout: state };
+		expect(await orders.handlePaymentEvent({ ...event, accountId: a.accountId })).toBe('paid');
+		expect(sent.map((m) => m.kind)).toEqual(['new_order']);
+		await orders.open(placed.token);
+		expect(sent.map((m) => m.kind)).toEqual(['new_order', 'order']);
+		expect(sent[1].text).toContain(`/orders/${placed.token}`);
+		// Once only.
+		await orders.open(placed.token);
+		expect(sent).toHaveLength(2);
+	});
+
+	it('a refund Stripe’s event records first still succeeds, with its ID kept', async () => {
+		const { a, order, paymentIntentId } = await paidOnline('Review refund race');
+		const service = orders;
+		wire({
+			...stripe.gateway,
+			async refund(input) {
+				const result = await stripe.gateway.refund(input);
+				await service.handlePaymentEvent({
+					eventId: 'evt_race',
+					type: 'charge.refunded',
+					accountId: a.accountId,
+					checkout: null,
+					chargeRefunded: { paymentIntentId, amountPence: 300, refundedPence: 300, full: true }
+				});
+				return result;
+			}
+		});
+		const refunded = await orders.refund(a.id, order.id);
+		expect(refunded).toMatchObject({
+			status: 'refunded',
+			stripeRefundId: stripe.refunds[0].refundId
+		});
+		// The event told the buyer; the photographer's click did not tell them twice.
+		expect(sent.map((m) => m.kind)).toEqual(['order_refunded']);
+	});
+
+	it('after a refund bounces, refunding again makes a new refund', async () => {
+		const { a, order, paymentIntentId } = await paidOnline('Review refund again');
+		const first = await orders.refund(a.id, order.id);
+		env.clock.now = new Date(env.clock.now.getTime() + 86_400_000);
+		await orders.handlePaymentEvent({
+			eventId: 'evt_bounce',
+			type: 'refund.failed',
+			accountId: a.accountId,
+			checkout: null,
+			refundFailed: { refundId: first.stripeRefundId!, paymentIntentId }
+		});
+		const second = await orders.refund(a.id, order.id);
+		expect(stripe.refunds).toHaveLength(2);
+		expect(second.stripeRefundId).not.toBe(first.stripeRefundId);
+	});
+
+	it('a Dashboard refund that bounces reopens the order too', async () => {
+		const { a, order, paymentIntentId } = await paidOnline('Review dashboard bounce');
+		await orders.handlePaymentEvent({
+			eventId: 'evt_dash',
+			type: 'charge.refunded',
+			accountId: a.accountId,
+			checkout: null,
+			chargeRefunded: { paymentIntentId, amountPence: 300, refundedPence: 300, full: true }
+		});
+		expect(
+			await orders.handlePaymentEvent({
+				eventId: 'evt_dash_bounce',
+				type: 'refund.failed',
+				accountId: a.accountId,
+				checkout: null,
+				refundFailed: { refundId: 're_made_in_dashboard', paymentIntentId }
+			})
+		).toBe('refund_failed');
+		expect((await env.data.clientOrders.byId(order.id))!.status).toBe('sent');
 	});
 
 	it('Send a new link replaces the old one', async () => {

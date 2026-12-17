@@ -164,6 +164,8 @@ export function createSelling(deps: {
 			if (!event.accountId) return 'ignored';
 			const photographerId = await data.sellerAccounts.photographerFor(event.accountId);
 			if (!photographerId) return 'ignored';
+			// Timed before asking Stripe: of two overlapping readings, the one asked later wins.
+			const askedAt = now();
 			const reading = await gateway().readAccount(event.accountId);
 			if (reading.closed) {
 				await data.sellerAccounts.forget(event.accountId);
@@ -172,7 +174,7 @@ export function createSelling(deps: {
 			await data.sellerAccounts.applyStatus(
 				event.accountId,
 				{ status: reading.status, detailsDue: reading.detailsDue },
-				now()
+				askedAt
 			);
 			return 'updated';
 		}

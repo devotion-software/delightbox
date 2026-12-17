@@ -48,6 +48,8 @@ export const LIMITS = {
 	zipDownload: [{ dimension: 'ip', limit: 30, windowMs: HOUR }],
 	/** Client places an order (step 28): each sends emails or opens a Stripe page. */
 	orderPlace: [{ dimension: 'ip', limit: 20, windowMs: HOUR }],
+	/** Someone opens an order page or its downloads. Generous: stops scraping, not buying. */
+	orderView: [{ dimension: 'ip', limit: 600, windowMs: 10 * MINUTE }],
 	/** Photographer emails a buyer a new order link (step 29). */
 	orderLinkSend: [{ dimension: 'account', limit: 20, windowMs: HOUR }],
 	/** Someone opens an order link that does not exist: a guess at an order token. */

@@ -8,10 +8,13 @@ import { newId } from './ids.ts';
 import {
 	adminAction,
 	album,
+	clientOrder,
+	clientOrderItem,
 	contentReport,
 	invoice,
 	photo,
 	photographer,
+	sellerAccount,
 	session,
 	usageSnapshot,
 	user
@@ -113,7 +116,18 @@ describe('deleting your own account', () => {
 		expect(await env.data.findGalleryByKey(urlKey)).not.toBeNull();
 
 		const preview = await deletion.preview(a.id);
-		expect(preview).toMatchObject({ albums: 3, photos: 4, storedBytes: 80_000_000, refusal: null });
+		// The fixture's account has one order awaiting payment.
+		expect(preview).toMatchObject({
+			albums: 3,
+			photos: 4,
+			storedBytes: 80_000_000,
+			orders: 1,
+			ordersWaiting: 1,
+			stripeConnected: false,
+			refusal: null
+		});
+		await env.data.forPhotographer(a.id).selling.saveAccount(`acct_leaving_${a.id}`);
+		expect((await deletion.preview(a.id)).stripeConnected).toBe(true);
 
 		await deletion.requestCode(a.id);
 		const codeEmail = sent.at(-1)!;
@@ -136,6 +150,17 @@ describe('deleting your own account', () => {
 		expect(await env.db.select().from(session).where(eq(session.userId, a.userId))).toEqual([]);
 		expect(await env.db.select().from(photo).where(eq(photo.photographerId, a.id))).toEqual([]);
 		expect(await env.data.findGalleryByKey(urlKey)).toBeNull();
+		// Orders, their items and the Stripe connection go with the account (step 30).
+		expect(
+			await env.db.select().from(clientOrder).where(eq(clientOrder.photographerId, a.id))
+		).toEqual([]);
+		expect(
+			await env.db.select().from(clientOrderItem).where(eq(clientOrderItem.photographerId, a.id))
+		).toEqual([]);
+		expect(
+			await env.db.select().from(sellerAccount).where(eq(sellerAccount.photographerId, a.id))
+		).toEqual([]);
+		expect(await env.data.forPhotographer(other.id).orders.count()).toBe(1);
 
 		const goodbye = sent.at(-1)!;
 		expect(goodbye).toMatchObject({ kind: 'account_deleted', to: a.email });

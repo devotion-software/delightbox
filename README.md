@@ -101,7 +101,8 @@ the Account → Selling page and `/api/stripe/account-events`. Prices and the ba
 `src/lib/server/orders.ts` (placing, paying and what an order unlocks), the order API under
 `/api/v1/orders/{token}`, the order page `/orders/{token}`, and the payments webhook
 `/api/stripe/connect-webhook`. The photographer's Orders page (`/orders`), Mark paid, cancel
-and refunds (`/api/v1/me/orders`) are step 29.
+and refunds (`/api/v1/me/orders`) are step 29. Step 30 checks Phase 4: `e2e/phase4.e2e.ts`
+and the Stripe run-through in `docs/DEPLOY.md` 3.5.4.
 
 ## Arranging
 

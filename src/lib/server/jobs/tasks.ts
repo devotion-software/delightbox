@@ -10,13 +10,7 @@ import type { Storage } from '../storage/create.ts';
 type Deps = {
 	data: Pick<
 		DataLayer,
-		| 'housekeeping'
-		| 'forPhotographer'
-		| 'rateLimits'
-		| 'signup'
-		| 'clientAccess'
-		| 'stripeEvents'
-		| 'clientOrders'
+		'housekeeping' | 'forPhotographer' | 'rateLimits' | 'signup' | 'clientAccess' | 'stripeEvents'
 	>;
 	storage: Pick<Storage, 'abortMultipart' | 'remove' | 'backUp' | 'readFrom' | 'read' | 'put'>;
 	/**
@@ -30,6 +24,11 @@ type Deps = {
 	) => Promise<{ version: string; preview: Uint8Array; thumb: Uint8Array }>;
 	/** Queues the photographer's expiry warning (expiry-warnings.ts). */
 	sendExpiryWarning?: (warning: ExpiryWarning) => Promise<void>;
+	/**
+	 * Settles online checkouts left unconfirmed with Stripe (orders.ts): records paid ones,
+	 * removes expired ones. Returns how many it settled.
+	 */
+	settleCheckouts?: () => Promise<number>;
 	log?: (message: string) => void;
 };
 
@@ -84,6 +83,7 @@ export function createTasks({
 	storage,
 	makeWatermarkCopies,
 	sendExpiryWarning,
+	settleCheckouts,
 	log = console.log
 }: Deps) {
 	const { housekeeping } = data;
@@ -278,11 +278,11 @@ export function createTasks({
 		const claims = await data.signup.purgeExpired();
 		const client = await data.clientAccess.purgeExpired();
 		const deletionCodes = await housekeeping.removeSpentDeletionCodes();
-		// Online checkouts never paid (Stripe's page lasts an hour; step 28).
-		const checkouts = await data.clientOrders.removeAbandoned(new Date(Date.now() - 2 * 3600_000));
+		// Online checkouts left unconfirmed, settled with Stripe (steps 28 and 30).
+		const checkouts = settleCheckouts ? await settleCheckouts() : 0;
 		// Stripe resends for up to 3 days; a month of records is plenty to catch duplicates.
 		await data.stripeEvents.removeBefore(new Date(Date.now() - 30 * 24 * 3600_000));
-		return `removed ${limits} rate-limit windows, ${claims} sign-up claims, ${client.sessions} client sessions, ${client.codes} client codes, ${deletionCodes} deletion codes, ${checkouts} unpaid checkouts`;
+		return `removed ${limits} rate-limit windows, ${claims} sign-up claims, ${client.sessions} client sessions, ${client.codes} client codes, ${deletionCodes} deletion codes, ${checkouts} checkouts settled`;
 	}
 
 	return {

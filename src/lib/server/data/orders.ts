@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, inArray, isNull, lt, ne, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { owned, type Context } from './context.ts';
 import { ConflictError, ER_DUP_ENTRY, NotFoundError, dbErrno } from './errors.ts';
 import { album, clientOrder, clientOrderItem, photographer } from './schema.ts';
@@ -65,6 +65,15 @@ export function orderFunctions(ctx: Context, photographerId: string) {
 				.where(and(visible, eq(clientOrder.id, orderId)));
 			if (!row) throw new NotFoundError('Order');
 			return (await withItems(ctx, [row]))[0];
+		},
+
+		/** How many orders there are (unpaid online checkouts aside). */
+		async count() {
+			const [row] = await db
+				.select({ n: sql<number>`count(*)` })
+				.from(clientOrder)
+				.where(visible);
+			return Number(row?.n ?? 0);
 		},
 
 		/** Orders still needing the photographer (the dashboard's "Orders waiting"). */
@@ -277,7 +286,9 @@ export function clientOrderFunctions(ctx: Context) {
 					and(
 						eq(clientOrder.id, orderId),
 						eq(clientOrder.status, 'refunded'),
-						eq(clientOrder.stripeRefundId, refundId)
+						eq(clientOrder.payment, 'online'),
+						// A Dashboard refund leaves no ID with us; ours must match.
+						or(isNull(clientOrder.stripeRefundId), eq(clientOrder.stripeRefundId, refundId))
 					)
 				);
 			return result.affectedRows === 1;
@@ -290,12 +301,49 @@ export function clientOrderFunctions(ctx: Context) {
 				.where(and(eq(clientOrder.id, orderId), eq(clientOrder.status, 'checkout')));
 		},
 
-		/** Unpaid checkouts older than `before` (Stripe's page lasts an hour). */
-		async removeAbandoned(before: Date) {
+		/**
+		 * Checkouts older than `before` whose Stripe page never opened (no session): nothing can
+		 * have been paid. Ones with a session are settled with Stripe first (orders.ts).
+		 */
+		async removeNeverOpened(before: Date) {
 			const [result] = await db
 				.delete(clientOrder)
-				.where(and(eq(clientOrder.status, 'checkout'), lt(clientOrder.createdAt, before)));
+				.where(
+					and(
+						eq(clientOrder.status, 'checkout'),
+						isNull(clientOrder.stripeSessionId),
+						lt(clientOrder.createdAt, before)
+					)
+				);
 			return result.affectedRows;
+		},
+
+		/** Checkouts older than `before` with a Stripe page, still unconfirmed (oldest 100). */
+		async unconfirmed(before: Date) {
+			const rows = await db
+				.select()
+				.from(clientOrder)
+				.where(and(eq(clientOrder.status, 'checkout'), lt(clientOrder.createdAt, before)))
+				.orderBy(asc(clientOrder.createdAt))
+				.limit(100);
+			return withItems(ctx, rows);
+		},
+
+		/** Claims the buyer's email with their link: true once per order. */
+		async claimBuyerEmail(orderId: string) {
+			const [result] = await db
+				.update(clientOrder)
+				.set({ buyerEmailedAt: ctx.now() })
+				.where(and(eq(clientOrder.id, orderId), isNull(clientOrder.buyerEmailedAt)));
+			return result.affectedRows === 1;
+		},
+
+		/** Records our refund's ID when Stripe's event marked the order refunded first. */
+		async setRefundId(orderId: string, refundId: string) {
+			await db
+				.update(clientOrder)
+				.set({ stripeRefundId: refundId })
+				.where(and(eq(clientOrder.id, orderId), isNull(clientOrder.stripeRefundId)));
 		},
 
 		/**

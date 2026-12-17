@@ -1,0 +1,1 @@
+ALTER TABLE `client_order` ADD `buyer_emailed_at` datetime(3);

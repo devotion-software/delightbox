@@ -938,6 +938,8 @@ export const clientOrder = mysqlTable(
 		/** Refunded so far; a partial refund made in the Stripe Dashboard leaves the order paid. */
 		refundedPence: int('refunded_pence', { unsigned: true }).notNull().default(0),
 		stripeRefundId: varchar('stripe_refund_id', { length: 255 }),
+		/** When the buyer's email with their link went (once per order; step 30). */
+		buyerEmailedAt: utc('buyer_emailed_at'),
 		...timestamps
 	},
 	(t) => [

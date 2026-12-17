@@ -45,9 +45,14 @@ beta photographers.
 
 ## 4. Digital sales (weeks 13-14)
 
-- [ ] Stripe Connect, online payment on/off, paid downloads, refunds
+- [x] Stripe Connect, online payment on/off, paid downloads, refunds
 
 **Done when:** a real £1 sale is made and refunded.
+
+Built in steps 26-30 and checked in tests against a fake Stripe, with every Phase 4 screen on
+a phone and an independent review of the payment code (step 30, `docs/DECISIONS.md` "Phase 4
+checks"). Still to do by the owner: the Stripe test-mode run-through and the real £1 sale and
+refund (`docs/DEPLOY.md` 3.5.4).
 
 ## 5. Print orders (weeks 15-16)
 

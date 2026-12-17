@@ -3,7 +3,7 @@ import { storage } from '../storage/index.ts';
 import { createScheduler } from './scheduler.ts';
 import { sendExpiryWarning } from '../expiry-warnings.ts';
 import { makeCopies } from '../watermarks.ts';
-import { stripeBilling } from '../stripe.ts';
+import { orders, stripeBilling } from '../stripe.ts';
 import { createTasks } from './tasks.ts';
 
 // The app's background tasks (step 8b), started from hooks.server.ts.
@@ -12,7 +12,8 @@ const tasks = createTasks({
 	data,
 	storage,
 	makeWatermarkCopies: makeCopies,
-	sendExpiryWarning
+	sendExpiryWarning,
+	settleCheckouts: () => orders.settleAbandoned()
 });
 
 const scheduler = createScheduler({

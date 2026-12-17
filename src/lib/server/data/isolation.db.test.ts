@@ -567,7 +567,8 @@ const SCOPED_WITHOUT_IDS = [
 	'selling.setStatus',
 	'selling.forgetAccount',
 	'orders.list',
-	'orders.waitingCount'
+	'orders.waitingCount',
+	'orders.count'
 ];
 
 // Functions that take IDs but skip, rather than refuse, ones the caller does not own.

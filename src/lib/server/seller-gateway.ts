@@ -84,6 +84,8 @@ export interface SellerGateway {
 		accountId: string;
 		paymentIntentId: string;
 		orderId: string;
+		/** Same key, same refund: per order and per paid spell (a bounced refund reopens it). */
+		idempotencyKey: string;
 	}): Promise<RefundResult>;
 }
 
@@ -251,11 +253,11 @@ export function createSellerGateway(
 			};
 		},
 
-		async refund({ accountId, paymentIntentId, orderId }) {
+		async refund({ accountId, paymentIntentId, orderId, idempotencyKey }) {
 			// The whole amount (no amount given); we take no application fee to return.
 			const refund = await stripe.refunds.create(
 				{ payment_intent: paymentIntentId, metadata: { orderId } },
-				{ stripeContext: accountId, idempotencyKey: `order-refund-${orderId}` }
+				{ stripeContext: accountId, idempotencyKey }
 			);
 			if (refund.status === 'failed' || refund.status === 'canceled')
 				throw new Error(`Stripe refund ${refund.id} ${refund.status}`);

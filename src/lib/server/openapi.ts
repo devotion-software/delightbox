@@ -2125,6 +2125,15 @@ const OWN_PATHS = {
 						albums: { type: 'integer' },
 						photos: { type: 'integer' },
 						storedBytes: { type: 'integer' },
+						orders: {
+							type: 'integer',
+							description: "Orders that go too; buyers' links stop working"
+						},
+						ordersWaiting: { type: 'integer' },
+						stripeConnected: {
+							type: 'boolean',
+							description: 'The Stripe account stays the photographer’s; only the connection goes'
+						},
 						codeMinutes: { type: 'integer' },
 						refusal: {
 							type: ['object', 'null'],

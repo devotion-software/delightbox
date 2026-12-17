@@ -27,6 +27,7 @@ export function createFakeSeller() {
 		accountId: string;
 		paymentIntentId: string;
 		orderId: string;
+		idempotencyKey: string;
 	}[] = [];
 
 	const gateway: SellerGateway = {
@@ -79,7 +80,7 @@ export function createFakeSeller() {
 		async refund(input) {
 			if (settings.failRefund) throw new Error('Stripe is unavailable');
 			// Like Stripe's idempotency key: the same order gets the same refund.
-			const earlier = refunds.find((r) => r.orderId === input.orderId);
+			const earlier = refunds.find((r) => r.idempotencyKey === input.idempotencyKey);
 			if (earlier) return { refundId: earlier.refundId, status: 'pending' };
 			const refundId = `re_${run}${++n}`;
 			refunds.push({ refundId, ...input });

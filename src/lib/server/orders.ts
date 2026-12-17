@@ -4,7 +4,12 @@ import { formatPrice, priceBasket, type Basket } from '../prices.ts';
 import { brandFor } from './branding.ts';
 import { ConflictError, InvalidInputError, parseInput } from './data/errors.ts';
 import type { createDataLayer } from './data/layer.ts';
-import { PAID_DIGITAL, PAID_STATUSES, type OrderWithItems } from './data/orders.ts';
+import {
+	OrderStatusError,
+	PAID_DIGITAL,
+	PAID_STATUSES,
+	type OrderWithItems
+} from './data/orders.ts';
 import type { OutboxMessage } from './data/email-outbox.ts';
 import {
 	newOrderEmail,
@@ -29,6 +34,9 @@ type Data = Pick<
 	ReturnType<typeof createDataLayer>,
 	'forPhotographer' | 'clientOrders' | 'stripeRecords'
 >;
+
+/** The most one order can come to: Stripe's largest card payment in pounds, £999,999.99. */
+export const MAX_ORDER_PENCE = 99_999_999;
 
 /** Stripe's page lasts an hour (its minimum is 30 minutes). */
 export const CHECKOUT_MINUTES = 60;
@@ -66,34 +74,41 @@ export function createOrders(deps: {
 		);
 	}
 
-	/** The buyer's and the photographer's emails for a placed or newly paid order. */
-	async function sendOrderEmails(order: OrderWithItems, token: string | null) {
+	/**
+	 * The buyer's email with their private link, sent once per order: only a caller holding the
+	 * token can send it (the buyer's return, or placing the order), whichever comes first after
+	 * payment. Order links are stored hashed, so no later email can carry it.
+	 */
+	async function emailBuyerLink(order: OrderWithItems, token: string) {
+		if (!(await data.clientOrders.claimBuyerEmail(order.id))) return;
 		const me = await data.forPhotographer(order.photographerId).photographer.get();
 		const settings = await data.forPhotographer(order.photographerId).selling.settings();
 		const contact = await data.stripeRecords.contactOf(order.photographerId);
 		const paid = PAID_STATUSES.includes(order.status);
-		const total = formatPrice(order.totalPence);
-		// Only the buyer holds the link: without it (the webhook), only the photographer is told.
-		if (token)
-			await deps.sendEmail({
-				kind: 'order',
-				priority: 1,
-				to: order.buyerEmail,
-				...orderEmail({
-					brand: brandFor(me, origin),
-					number: order.number,
-					album: order.albumTitle,
-					total,
-					itemCount: itemCount(order),
-					url: orderUrl(token),
-					instructions: paid ? null : settings.paymentInstructions
-				}),
-				photographerId: order.photographerId,
-				fromName: me.businessName,
-				replyTo: contact.email,
-				// The link is a secret: the email body is wiped once sent.
-				wipeAt: new Date(now().getTime() + 7 * 86_400_000)
-			});
+		await deps.sendEmail({
+			kind: 'order',
+			priority: 1,
+			to: order.buyerEmail,
+			...orderEmail({
+				brand: brandFor(me, origin),
+				number: order.number,
+				album: order.albumTitle,
+				total: formatPrice(order.totalPence),
+				itemCount: itemCount(order),
+				url: orderUrl(token),
+				instructions: paid ? null : settings.paymentInstructions
+			}),
+			photographerId: order.photographerId,
+			fromName: me.businessName,
+			replyTo: contact.email,
+			// The link is a secret: the email body is wiped once sent.
+			wipeAt: new Date(now().getTime() + 7 * 86_400_000)
+		});
+	}
+
+	/** The photographer's "New order" email, when an order is placed or paid online. */
+	async function emailPhotographerNewOrder(order: OrderWithItems) {
+		const contact = await data.stripeRecords.contactOf(order.photographerId);
 		await deps.sendEmail({
 			kind: 'new_order',
 			priority: 1,
@@ -103,9 +118,9 @@ export function createOrders(deps: {
 				number: order.number,
 				album: order.albumTitle,
 				buyer: `${order.buyerName} (${order.buyerEmail})`,
-				total,
+				total: formatPrice(order.totalPence),
 				itemCount: itemCount(order),
-				paid,
+				paid: PAID_STATUSES.includes(order.status),
 				url: `${origin}/albums/${order.albumId}`
 			}),
 			photographerId: order.photographerId
@@ -149,7 +164,8 @@ export function createOrders(deps: {
 			if (!(await data.clientOrders.markPaidOnline(order.id, state.paymentIntentId)))
 				return 'unchanged';
 			const paid = (await data.clientOrders.byId(order.id))!;
-			await sendOrderEmails(paid, token);
+			await emailPhotographerNewOrder(paid);
+			if (token) await emailBuyerLink(paid, token);
 			return 'paid';
 		}
 		if (state.expired) {
@@ -179,6 +195,10 @@ export function createOrders(deps: {
 			if (quote.lines.length === 0)
 				throw new InvalidInputError('Your basket is empty', [
 					{ path: ['photoIds'], message: 'Your basket is empty' }
+				]);
+			if (quote.totalPence > MAX_ORDER_PENCE)
+				throw new InvalidInputError('This order is too large to pay in one go', [
+					{ path: ['photoIds'], message: 'This order is too large to pay in one go' }
 				]);
 			const names = new Map(photos.map((p) => [p.id, p.filename]));
 			const online = gallery.onlinePayment;
@@ -211,7 +231,9 @@ export function createOrders(deps: {
 			});
 
 			if (!online) {
-				await sendOrderEmails((await data.clientOrders.byId(placed.id))!, token);
+				const order = (await data.clientOrders.byId(placed.id))!;
+				await emailBuyerLink(order, token);
+				await emailPhotographerNewOrder(order);
 				return { token, number: placed.number, payUrl: null };
 			}
 
@@ -271,6 +293,10 @@ export function createOrders(deps: {
 					order = (await data.clientOrders.byId(order.id))!;
 				}
 			}
+			// Paid online before the buyer came back (the webhook got there first): their email
+			// with the link goes now. Sent once per order, whichever way it was paid.
+			if (order.payment === 'online' && PAID_STATUSES.includes(order.status))
+				await emailBuyerLink(order, token);
 			return order;
 		},
 
@@ -360,7 +386,10 @@ export function createOrders(deps: {
 						await deps.gateway.refund({
 							accountId: order.stripeAccountId,
 							paymentIntentId: order.stripePaymentIntentId,
-							orderId: order.id
+							orderId: order.id,
+							// Repeated clicks make one refund; after a bounced refund the order was
+							// reopened (a new status time), so a new refund is made.
+							idempotencyKey: `order-refund-${order.id}-${(order.statusChangedAt ?? order.createdAt).getTime()}`
 						})
 					).refundId;
 				} catch (e) {
@@ -371,13 +400,21 @@ export function createOrders(deps: {
 					);
 				}
 			}
-			const refunded = await orders.changeStatus(orderId, PAID_STATUSES, 'refunded', {
-				refundedAt: now(),
-				refundedPence: order.totalPence,
-				stripeRefundId
-			});
-			await emailUpdate(refunded, 'refunded');
-			return refunded;
+			try {
+				const refunded = await orders.changeStatus(orderId, PAID_STATUSES, 'refunded', {
+					refundedAt: now(),
+					refundedPence: order.totalPence,
+					stripeRefundId
+				});
+				await emailUpdate(refunded, 'refunded');
+				return refunded;
+			} catch (e) {
+				// Stripe's refund event got here first: it is refunded (and the buyer told).
+				if (!(e instanceof OrderStatusError) || !stripeRefundId) throw e;
+				if ((await orders.get(orderId)).status !== 'refunded') throw e;
+				await data.clientOrders.setRefundId(orderId, stripeRefundId);
+				return orders.get(orderId);
+			}
 		},
 
 		/** Emails the buyer a new private link; the old one stops working. */
@@ -418,9 +455,23 @@ export function createOrders(deps: {
 			return photos.filter((p) => bought.has(p.id));
 		},
 
-		/** Unpaid online checkouts left behind (their page has expired). */
-		removeAbandoned: () =>
-			data.clientOrders.removeAbandoned(new Date(now().getTime() - 2 * CHECKOUT_MINUTES * 60_000))
+		/**
+		 * Online checkouts still unconfirmed two hours on (Stripe's page lasts one). Each is asked
+		 * of Stripe first: paid ones are recorded (their webhook may have failed), expired ones
+		 * removed. While Stripe cannot be asked, they are kept: never remove a paid order.
+		 */
+		async settleAbandoned() {
+			const before = new Date(now().getTime() - 2 * CHECKOUT_MINUTES * 60_000);
+			let settled = await data.clientOrders.removeNeverOpened(before);
+			for (const order of await data.clientOrders.unconfirmed(before)) {
+				if (!deps.gateway || !order.stripeAccountId || !order.stripeSessionId) continue;
+				const state = await deps.gateway
+					.readCheckout(order.stripeAccountId, order.stripeSessionId)
+					.catch(() => null);
+				if (state && (await applyCheckout(order, state, null)) !== 'unchanged') settled++;
+			}
+			return settled;
+		}
 	};
 }
 

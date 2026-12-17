@@ -328,6 +328,41 @@ not edited. If a backup is ever restored, delete again any account deleted since
 the admin record (`admin_action`, `delete_account`) lists those deleted by an admin; for
 self-deletions, compare the restored `photographer` table with the live one before the restore.
 
+### 3.5.4 Selling: the Stripe run-through (step 30)
+
+Do this in **test mode** first (test keys, `CONNECT_ENABLED=1`, both webhook destinations from
+3.5.1 in test mode, or `stripe listen` locally), then the last part in live mode.
+
+1. **Connect.** A test photographer account: Account → Selling → Connect Stripe. Use Stripe's
+   test values on its sign-up pages. Back on the Selling page it should say Stripe is ready.
+2. **Sell.** Online payment on, default prices set. On an album: design → "What can clients
+   do?" → Paid; publish.
+3. **Buy, coming back.** In a private window, open the gallery, add two photos, Check out,
+   pay with `4242 4242 4242 4242` (any future date, any CVC). You land on the order page:
+   Paid, with downloads. Check the buyer's email ("Your photos … are ready", with the link)
+   and the photographer's ("New order #1001"). Download one photo and the zip.
+4. **Buy, not coming back.** Another order; on Stripe's page pay, then close the tab before
+   it returns. The order still shows as Sent on the Orders page within a minute (the
+   webhook). Open the link from the browser's "Your orders": the buyer's email goes then.
+5. **Abandon.** Another order; leave Stripe's page unpaid. It never shows on the Orders page,
+   and it is gone about an hour later (Stripe's `checkout.session.expired`).
+6. **Refund from the app.** Orders → the first order → Refund → confirm. Check: the order is
+   Refunded, the downloads stop, the buyer is emailed, and Stripe's Dashboard (as the
+   connected account) shows the refund. _This confirms refunding by payment works on a
+   connected account._
+7. **Refund from Stripe.** In the connected account's Dashboard, refund the second order in
+   full. Within a minute it shows Refunded here and the buyer is emailed. _This confirms a
+   Dashboard refund sends `charge.refunded` to our endpoint._ Try a partial refund on
+   another order too: it stays Sent, with "£X refunded in Stripe".
+8. **Online payment off.** Turn it off, add payment instructions, order again: Awaiting
+   payment, instructions on the page and in the email. Mark paid → downloads unlock.
+9. **Webhook deliveries.** Developers → Webhooks → each destination: no failed deliveries.
+
+**Live mode, Phase 4's "done when":** with live keys and live webhook destinations, connect
+your own business as a photographer, set a £1 price on a test album, buy one photo with your
+own card, download it, then refund it from the Orders page. Check the refund arrives on your
+card statement.
+
 ### 3.6 Check the visitor IP (once, and after any proxy change)
 
 Rate limits depend on the app seeing each visitor's real IP.

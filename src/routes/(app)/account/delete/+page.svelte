@@ -36,10 +36,23 @@
 				including Recently deleted
 			</li>
 			<li>Every gallery: links you have shared stop working at once</li>
+			{#if d.orders > 0}
+				<li>
+					{plural(d.orders, 'order')}{d.ordersWaiting > 0
+						? `, ${d.ordersWaiting} still waiting`
+						: ''}: buyers' order links and downloads stop working at once
+				</li>
+			{/if}
 			<li>Your branding, fonts, watermarks, presets and favourites lists</li>
 			<li>Your sign-in, passkeys and this account's emails</li>
 		</ul>
 		<p>This cannot be undone. Backups that still hold your photos are deleted within 30 days.</p>
+		{#if d.stripeConnected}
+			<p class="muted">
+				Your Stripe account stays yours: we only forget the connection. Refunds after you delete
+				your account are made in your Stripe Dashboard.
+			</p>
+		{/if}
 		<p class="muted">
 			Storage up to today is billed now: the rest of this month counts as nothing stored, and last
 			month if it hasn't been billed yet. Bills below the £1 minimum are free. Stripe keeps your
