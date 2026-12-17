@@ -112,6 +112,11 @@ export async function allClientPhotos(gallery: Gallery) {
 
 /** A client gallery's photo IDs in album order (pricing a basket, step 27). */
 export async function clientPhotoIds(gallery: Gallery) {
+	return (await clientPhotoShapes(gallery)).map((p) => p.id);
+}
+
+/** The gallery's photos in album order with their sizes, for checking print crops (step 32). */
+export async function clientPhotoShapes(gallery: Gallery) {
 	const data = forPhotographer(gallery.photographerId);
 	const [folders, photos] = await Promise.all([
 		data.folders.list(gallery.albumId),
@@ -120,5 +125,12 @@ export async function clientPhotoIds(gallery: Gallery) {
 	return inAlbumOrder(
 		photos,
 		folders.map((f) => f.id)
-	).map((p) => p.id);
+	).map((p) => ({ id: p.id, width: p.width, height: p.height }));
+}
+
+/** The gallery's prints for clients (step 32): sizes on sale and postage; null when off. */
+export async function clientPrintSale(gallery: Gallery) {
+	if (!gallery.printOrdersEnabled) return null;
+	const list = await forPhotographer(gallery.photographerId).priceList.get();
+	return printSaleOf(gallery, list, sellerGateway !== null);
 }

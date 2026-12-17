@@ -1149,3 +1149,51 @@ photographer; whole-order refunds only.
   screenshots in `test-results/prints/`). The price list goes with the account on deletion.
 - **Database** (added in this release; nothing removed): tables `print_product` and
   `print_size`, and `photographer.postage_pence`.
+
+## Choosing prints (step 32)
+
+Owner, step 32 plan (recommendations accepted): "Order a print" in the viewer and "Order
+prints" in the gallery; a print panel with product, size, crop and quantity; our own crop
+frame (touch, mouse and keyboard); crops stored as fractions of the photo; a soft-print
+warning below 150 pixels per inch that never blocks; prints and downloads in one basket;
+the server prices prints and postage; checkout of prints waits for step 33.
+
+- **Where clients start.** The viewer has "Order a print" on every photo. The gallery's
+  buttons have "Order prints": the basket if it already has prints, otherwise the viewer on
+  the first photo with its print panel open. Both show only while buying is open.
+- **The print panel** (`PrintPanel.svelte`, full screen on phones): product (when there is
+  more than one), size with its price, the crop, quantity 1 to 20, and "Add to basket · £X".
+  Postage is stated. A print in the basket opens the same panel from the basket ("Change").
+  After adding, the viewer says what was added (a status message).
+- **The crop** (`CropFrame.svelte`) is always the size's shape. It starts as the biggest
+  centred crop that fits, turned to match the photo; "Make portrait" / "Make landscape" turns
+  it. Drag moves it; pinch, the mouse wheel and Zoom in / Zoom out zoom it, down to a tenth of
+  the biggest. Arrow keys move it (Shift for bigger steps) and + and − zoom: the frame is a
+  focusable `role="application"` so screen readers pass the keys on. It never leaves the
+  photo. Changing size or turning starts the crop again.
+- **Stored** as fractions of the photo as shown, turned the right way up (x, y, w, h from 0
+  to 1): the same on the preview and on the original. The server accepts a crop only inside
+  the photo, within 1% of the size's shape either way round, and no smaller than a tenth of
+  the biggest. On watermarked albums clients crop the watermarked preview; the photographer
+  gets the clean original (step 34).
+- **Soft prints:** below 150 pixels per inch on the long side the panel says "This photo may
+  look soft at this size". It never stops the order: the photographer decides.
+- **The basket** keeps print lines (photo, size, quantity, crop, and an ID made in the browser)
+  next to downloads, in the same saved basket; baskets saved before this step still load.
+  At most 50 print lines; a photo may have several. It shows Downloads and Prints (headings
+  when both), each print with a preview of its crop, postage once, and the total. The basket
+  now exists for albums with prints, paid downloads, or both.
+- **Prices** come from one function (`pricePrints`) used by the browser for instant totals
+  and by `POST /galleries/{key}/basket/quote`, which now takes `prints`. Lines whose photo is
+  gone, whose size is no longer priced, or whose crop does not fit are left out and listed
+  (`prints.dropped`); the basket removes them and says so. Postage is added once when there
+  are prints. `totalPence` stays the downloads only; `grandTotalPence` is everything. The
+  quote answers 409 `not_for_sale` only when the album sells neither downloads nor prints.
+- **Until step 33** a basket with prints shows "Ordering prints opens soon" and no checkout;
+  without prints, downloads check out as before.
+- **Tests:** crop maths and pricing (unit), the basket's print lines, saving and dropped
+  lines (unit), the quote (prices, postage, dropped lines, limits, a locked gallery), and a
+  client on a phone: the panel, keyboard and touch-pinch cropping, the soft warning, portrait,
+  the mixed basket, changing a print, keeping the basket after a reload
+  (`e2e/prints.e2e.ts`).
+- **Database:** no change.

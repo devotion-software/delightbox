@@ -36,7 +36,7 @@ async function album(page: Page, request: APIRequestContext, studio: string) {
 		onlinePayment: false,
 		paymentInstructions: 'Bank transfer to 12-34-56 12345678, with your order number.'
 	});
-	return { ...account, api, albumId, key: galleryPath.slice(-8) };
+	return { ...account, api, albumId, key: galleryPath.slice(-8), path: galleryPath };
 }
 
 test('a photographer sets up their price list and turns print orders on, on a phone', async ({
@@ -201,4 +201,220 @@ test("the price list API refuses another photographer's sizes", async ({ page, r
 		priceList: { products: { name: string; sizes: { pricePence: number }[] }[] };
 	};
 	expect(still.priceList.products).toMatchObject([{ name: 'Print', sizes: [{ pricePence: 500 }] }]);
+});
+
+// Step 32: choosing prints in the gallery.
+
+/** An album selling prints (two products) with postage, paid their own way. */
+async function printingAlbum(page: Page, request: APIRequestContext, studio: string) {
+	const a = await album(page, request, studio);
+	const size = (w: number, h: number, pricePence: number) => ({
+		label: '',
+		unit: 'in',
+		widthTenths: w,
+		heightTenths: h,
+		pricePence
+	});
+	const res = await a.api.put('/me/price-list', {
+		postagePence: 350,
+		products: [
+			{ name: 'Lustre', sizes: [size(60, 40, 500), size(100, 80, 1800)] },
+			{ name: 'Canvas', sizes: [size(200, 160, 9500)] }
+		]
+	});
+	const { priceList } = (await res.json()) as {
+		priceList: { products: { sizes: { id: string }[] }[] };
+	};
+	expect((await a.api.patch(`/albums/${a.albumId}`, { printOrdersEnabled: true })).status()).toBe(
+		200
+	);
+	const photos = (await (await request.get(`/api/v1/galleries/${a.key}/photos`)).json()) as {
+		photos: { id: string }[];
+	};
+	return {
+		...a,
+		photoId: photos.photos[0].id,
+		sixByFour: priceList.products[0].sizes[0].id,
+		tenByEight: priceList.products[0].sizes[1].id
+	};
+}
+
+test('the basket quote prices prints with postage, and drops what no longer fits', async ({
+	page,
+	request
+}) => {
+	const a = await printingAlbum(page, request, 'Print Quote');
+	const quote = (prints: object[]) =>
+		request.post(`/api/v1/galleries/${a.key}/basket/quote`, { data: { prints } });
+	// The photo is 3:2, so the whole photo is exactly a 6 × 4 crop.
+	const whole = { x: 0, y: 0, w: 1, h: 1 };
+	const ok = await quote([
+		{ id: 'l1', photoId: a.photoId, sizeId: a.sixByFour, quantity: 2, crop: whole }
+	]);
+	expect(ok.status()).toBe(200);
+	expect(await ok.json()).toMatchObject({
+		lines: [],
+		totalPence: 0,
+		open: true,
+		prints: {
+			lines: [{ id: 'l1', productName: 'Lustre', unitPence: 500, pence: 1000 }],
+			postagePence: 350,
+			totalPence: 1350,
+			dropped: []
+		},
+		grandTotalPence: 1350
+	});
+
+	const dropped = await quote([
+		{ id: 'shape', photoId: a.photoId, sizeId: a.tenByEight, quantity: 1, crop: whole },
+		{ id: 'size', photoId: a.photoId, sizeId: 'z'.repeat(25), quantity: 1, crop: whole },
+		{ id: 'photo', photoId: 'y'.repeat(25), sizeId: a.sixByFour, quantity: 1, crop: whole }
+	]);
+	expect(await dropped.json()).toMatchObject({
+		prints: {
+			lines: [],
+			postagePence: 0,
+			dropped: [
+				{ id: 'shape', reason: 'crop' },
+				{ id: 'size', reason: 'size' },
+				{ id: 'photo', reason: 'photo' }
+			]
+		},
+		grandTotalPence: 0
+	});
+	const tooMany = await quote([
+		{ id: 'l1', photoId: a.photoId, sizeId: a.sixByFour, quantity: 21, crop: whole }
+	]);
+	expect(tooMany.status()).toBe(400);
+
+	// A locked gallery prices nothing for a visitor who has not unlocked it.
+	await a.api.put(`/albums/${a.albumId}/access`, { mode: 'pin' });
+	expect((await quote([])).status()).toBe(401);
+	await a.api.put(`/albums/${a.albumId}/access`, { mode: 'share_link' });
+
+	// Prints off, downloads free: nothing for sale.
+	await a.api.patch(`/albums/${a.albumId}`, { printOrdersEnabled: false });
+	const off = await quote([]);
+	expect(off.status()).toBe(409);
+	expect(await off.json()).toMatchObject({ error: 'not_for_sale' });
+});
+
+test('a client chooses prints and crops on a phone, and the basket keeps them', async ({
+	page,
+	request,
+	browser
+}) => {
+	const a = await printingAlbum(page, request, 'Phone Print Client');
+	// Paid downloads as well, to see both in one basket.
+	await a.api.patch(`/albums/${a.albumId}`, { downloadMode: 'paid', photoPricePence: 300 });
+	const context = await browser.newContext({ viewport: PHONE });
+	const c = await context.newPage();
+	await c.goto(a.path);
+	await expect(c.getByRole('button', { name: 'Basket (0)' })).toBeVisible();
+
+	// "Order prints" opens the first photo's print panel.
+	await c.getByRole('button', { name: 'Order prints' }).click();
+	const panel = c.getByRole('dialog', { name: 'Order a print' });
+	await expect(panel).toBeVisible();
+	await expect(panel.getByRole('radio', { name: 'Canvas' })).toBeVisible();
+	await expect(panel.getByRole('radio', { name: '6 × 4 in · £5.00' })).toBeChecked();
+	await checkPhone(c, 'print-panel');
+
+	// Keyboard: zoom in and move. The frame shrinks and moves right.
+	const stage = panel.getByRole('application', { name: /Crop of/ });
+	const frame = stage.locator('.frame');
+	const widthOf = async () => Number.parseFloat(await frame.evaluate((el) => el.style.width));
+	const leftOf = async () => Number.parseFloat(await frame.evaluate((el) => el.style.left));
+	expect(await widthOf()).toBeCloseTo(100);
+	await stage.focus();
+	await c.keyboard.press('+');
+	await c.keyboard.press('+');
+	const zoomedWidth = await widthOf();
+	expect(zoomedWidth).toBeLessThan(90);
+	const left = await leftOf();
+	await c.keyboard.press('ArrowRight');
+	expect(await leftOf()).toBeGreaterThan(left);
+
+	// Touch: a two-finger pinch outwards zooms in further.
+	await stage.evaluate((el) => {
+		const r = el.getBoundingClientRect();
+		const y = r.top + r.height / 2;
+		const fire = (type: string, id: number, x: number) =>
+			el.dispatchEvent(
+				new PointerEvent(type, {
+					pointerId: id,
+					pointerType: 'touch',
+					clientX: x,
+					clientY: y,
+					bubbles: true
+				})
+			);
+		fire('pointerdown', 11, r.left + r.width * 0.4);
+		fire('pointerdown', 12, r.left + r.width * 0.6);
+		fire('pointermove', 12, r.left + r.width * 0.8);
+		fire('pointerup', 11, 0);
+		fire('pointerup', 12, 0);
+	});
+	expect(await widthOf()).toBeLessThan(zoomedWidth * 0.75);
+
+	// Zoomed this far, the 1200-pixel photo warns it may print soft.
+	await expect(panel.getByText('This photo may look soft at this size.')).toBeVisible();
+	await checkPhone(c, 'print-soft');
+	await panel.getByRole('button', { name: 'Zoom out' }).click();
+	await panel.getByRole('button', { name: 'Zoom out' }).click();
+	await panel.getByRole('button', { name: 'Zoom out' }).click();
+
+	// Turned to portrait, two copies.
+	await panel.getByRole('button', { name: 'Make portrait' }).click();
+	await expect(panel.getByRole('button', { name: 'Make landscape' })).toBeVisible();
+	await panel.getByRole('button', { name: 'One more' }).click();
+	await expect(panel.getByLabel('Quantity')).toHaveValue('2');
+	await checkPhone(c, 'print-portrait');
+	await panel.getByRole('button', { name: 'Add to basket · £10.00' }).click();
+	await expect(panel).toBeHidden();
+	const viewer = c.getByRole('dialog', { name: 'PR_1.jpg' });
+	await expect(viewer.getByText('Added to your basket: 2 × 6 × 4 in.')).toBeVisible();
+
+	// The download too, then the basket.
+	await viewer.getByRole('button', { name: /Add to basket · £3.00/ }).click();
+	await viewer.getByRole('button', { name: 'Close' }).click();
+	await c.getByRole('button', { name: 'Basket (2)' }).click();
+	const basket = c.getByRole('dialog', { name: 'Your basket' });
+	await expect(basket.getByRole('heading', { name: 'Downloads' })).toBeVisible();
+	await expect(basket.getByRole('heading', { name: 'Prints' })).toBeVisible();
+	await expect(basket.getByText('Lustre, 6 × 4 in')).toBeVisible();
+	await expect(basket.getByText('£3.50')).toBeVisible();
+	// £3 download, 2 × £5 prints, £3.50 postage.
+	await expect(basket.getByText('£16.50')).toBeVisible();
+	await expect(basket.getByText('Ordering prints opens soon.')).toBeVisible();
+	await expect(basket.getByRole('button', { name: 'Check out' })).toBeHidden();
+	await checkPhone(c, 'basket-mixed');
+
+	// Changing the print: a bigger size.
+	await basket.getByRole('button', { name: /^Change/ }).click();
+	const change = c.getByRole('dialog', { name: 'Change print' });
+	await expect(change.getByLabel('Quantity')).toHaveValue('2');
+	await change.getByRole('radio', { name: '10 × 8 in · £18.00' }).check();
+	await change.getByRole('button', { name: 'Save · £36.00' }).click();
+	await expect(basket.getByText('Lustre, 10 × 8 in')).toBeVisible();
+	await expect(basket.getByText('£42.50')).toBeVisible();
+
+	// Kept in this browser.
+	await c.reload();
+	await expect(c.getByRole('button', { name: 'Basket (2)' })).toBeVisible();
+	await c.getByRole('button', { name: 'Basket (2)' }).click();
+	await expect(basket.getByText('Lustre, 10 × 8 in')).toBeVisible();
+
+	// Without the prints, the downloads can be bought now.
+	await basket.getByRole('button', { name: /^Remove 10 × 8 in print/ }).click();
+	await expect(basket.getByRole('heading', { name: 'Prints' })).toBeHidden();
+	await expect(basket.getByRole('button', { name: 'Check out' })).toBeVisible();
+	await basket.getByRole('button', { name: /^Remove PR_1/ }).click();
+
+	// Prints only: the basket says how to start.
+	await expect(
+		basket.getByText('Open a photo and choose Add to basket or Order a print.')
+	).toBeVisible();
+	await checkPhone(c, 'basket-empty');
+	await context.close();
 });

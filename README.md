@@ -106,7 +106,10 @@ and the Stripe run-through in `docs/DEPLOY.md` 3.5.4.
 
 Print orders (Phase 5): the price list is step 31: `src/lib/price-list.ts` (its rules, shared
 with the browser), `src/lib/server/data/price-list.ts`, Account → Price list, and
-`/api/v1/me/price-list`. Browser tests are in `e2e/prints.e2e.ts`.
+`/api/v1/me/price-list`. Choosing prints is step 32: crops and print pricing in
+`src/lib/price-list.ts`, `CropFrame.svelte` and `PrintPanel.svelte`, print lines in the basket
+(`src/lib/gallery/basket.svelte.ts`), and prints in `/api/v1/galleries/{key}/basket/quote`.
+Browser tests are in `e2e/prints.e2e.ts`.
 
 ## Arranging
 

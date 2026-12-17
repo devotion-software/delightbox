@@ -3,14 +3,16 @@
 	import { fontFaces, fontPreloads, type UploadedFonts } from '#lib/design/fonts.ts';
 	import type { BlockType, GalleryDesign } from '#lib/design/schema.ts';
 	import { formatBytes, plural } from '#lib/format.ts';
-	import type { Basket } from '#lib/gallery/basket.svelte.ts';
+	import type { Basket, PrintPrices } from '#lib/gallery/basket.svelte.ts';
 	import type { Favourites } from '#lib/gallery/favourites.svelte.ts';
 	import type { Purchases } from '#lib/gallery/purchases.svelte.ts';
 	import { formatPrice } from '#lib/prices.ts';
 	import BasketDialog from './BasketDialog.svelte';
 	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
+	import type { PrintLine } from '#lib/price-list.ts';
 	import DownloadDialog from './DownloadDialog.svelte';
 	import NameDialog from './NameDialog.svelte';
+	import PrintPanel from './PrintPanel.svelte';
 	import PhotoSection from './PhotoSection.svelte';
 	import Viewer from './Viewer.svelte';
 
@@ -48,7 +50,9 @@
 			open: boolean;
 			online: boolean;
 		} | null;
-		/** The visitor's basket; null when the album is not for sale. */
+		/** Print orders (step 32): sizes on sale, postage, and whether buying is open now. */
+		prints?: (PrintPrices & { open: boolean; online: boolean }) | null;
+		/** The visitor's basket; null when the album sells nothing. */
 		basket?: Basket | null;
 		/** What this browser has bought here (step 28). */
 		purchases?: Purchases | null;
@@ -66,13 +70,31 @@
 		zipHref = null,
 		reportHref = null,
 		sale = null,
+		prints = null,
 		basket = null,
 		purchases = null,
 		galleryKey = null
 	}: Props = $props();
 
 	let basketDialog = $state<{ open: () => void }>();
-	const buying = $derived(sale?.open && basket && galleryKey ? basket : null);
+	const buying = $derived((sale?.open || prints?.open) && basket && galleryKey ? basket : null);
+	const printing = $derived(prints?.open && buying ? prints : null);
+
+	// Prints (step 32): the panel opens over the viewer, or over the basket to change a print.
+	let printPanel = $state<{ open: (photo: ClientPhoto, line?: PrintLine | null) => void }>();
+	let printNotice = $state('');
+	function orderPrint(photo: ClientPhoto) {
+		printNotice = '';
+		printPanel?.open(photo);
+	}
+	/** "Order prints": the basket when it has prints, otherwise the first photo's print panel. */
+	function orderPrints() {
+		if (buying?.prints.length) basketDialog?.open();
+		else if (allPhotos[0]) {
+			viewer?.open(allPhotos[0]);
+			orderPrint(allPhotos[0]);
+		}
+	}
 	function wholeAlbum() {
 		buying?.setWholeAlbum(true);
 		basketDialog?.open();
@@ -279,8 +301,7 @@
 				</section>
 			{/each}
 		</div>
-	{:else if type === 'buttons' && (favourites || zips.length || sale)}
-		<!-- Prints (Phase 5) join these when they ship. -->
+	{:else if type === 'buttons' && (favourites || zips.length || sale || prints)}
 		<div class="buttons">
 			{#if zips.length === 1}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- built with resolve() by the page -->
@@ -290,17 +311,22 @@
 					Download
 				</button>
 			{/if}
-			{#if buying && sale}
+			{#if buying}
 				<button type="button" class="action" onclick={() => basketDialog?.open()}>
 					Basket ({buying.count})
 				</button>
-				{#if sale.albumPricePence !== null && !buying.wholeAlbum}
+				{#if printing}
+					<button type="button" class="action" onclick={orderPrints}>Order prints</button>
+				{/if}
+				{#if sale && sale.albumPricePence !== null && !buying.wholeAlbum}
 					<button type="button" class="action" onclick={wholeAlbum}>
 						Whole album · {formatPrice(sale.albumPricePence)}
 					</button>
 				{/if}
-			{:else if sale}
-				<p class="closed">Photos can't be bought right now.</p>
+			{:else if sale || prints}
+				<p class="closed">
+					{sale ? "Photos can't be bought right now." : "Prints can't be ordered right now."}
+				</p>
 			{/if}
 			{#if favourites}
 				<button
@@ -364,22 +390,37 @@
 	{favourites}
 	onfavourite={favourite}
 	{downloadHref}
-	basket={buying}
+	basket={sale?.open ? buying : null}
 	photoPricePence={sale?.photoPricePence ?? null}
 	{purchases}
+	onprint={printing ? orderPrint : null}
+	{printNotice}
 />
 
-{#if buying && sale && galleryKey}
+{#if buying && galleryKey}
 	<BasketDialog
 		bind:this={basketDialog}
 		style={vars}
 		basket={buying}
 		photos={allPhotos}
-		albumPricePence={sale.albumPricePence}
+		albumPricePence={sale?.albumPricePence ?? null}
 		{favourites}
 		{galleryKey}
-		online={sale.online}
+		online={(sale ?? prints)?.online ?? true}
 		{purchases}
+		printPrices={printing}
+		sellsDownloads={!!sale?.open}
+		onchangeprint={(line: PrintLine, photo: ClientPhoto) => printPanel?.open(photo, line)}
+	/>
+{/if}
+
+{#if printing && buying}
+	<PrintPanel
+		bind:this={printPanel}
+		style={vars}
+		prices={printing}
+		basket={buying}
+		ondone={(message: string) => (printNotice = message)}
 	/>
 {/if}
 

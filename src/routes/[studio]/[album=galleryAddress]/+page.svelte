@@ -43,11 +43,16 @@
 	// Anyone with the address may report the gallery, locked or not (step 24).
 	const reportHref = resolve('/report/[key]', { key: page.params.album!.slice(-8) });
 
-	// Paid downloads (step 27): the basket is kept in this browser, read once mounted.
-	const basket = gallery?.sale ? new Basket(gallery.key, gallery.sale) : null;
+	// Paid downloads (step 27) and prints (step 32): the basket is kept in this browser, read
+	// once mounted.
+	const selling = !!(gallery?.sale || gallery?.prints);
+	const basket =
+		gallery && selling
+			? new Basket(gallery.key, gallery.sale, { printPrices: gallery.prints })
+			: null;
 	$effect(() => basket?.load());
 	// What this browser bought here (step 28), read from its remembered order links.
-	const purchases = gallery?.sale ? new Purchases(gallery.key) : null;
+	const purchases = gallery && selling ? new Purchases(gallery.key) : null;
 	$effect(() => void purchases?.load());
 
 	$effect(() => store?.start());
@@ -188,6 +193,7 @@
 		{zipHref}
 		{reportHref}
 		sale={gallery.sale}
+		prints={gallery.prints}
 		{basket}
 		{purchases}
 		galleryKey={gallery.key}

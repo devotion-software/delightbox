@@ -20,6 +20,10 @@
 		photoPricePence?: number | null;
 		/** What this browser has bought (step 28): bought photos offer their download. */
 		purchases?: Purchases | null;
+		/** Prints (step 32): opens the print panel for a photo; null when prints are off. */
+		onprint?: ((photo: ClientPhoto) => void) | null;
+		/** Said after a print is added to the basket. */
+		printNotice?: string;
 	};
 	let {
 		photos,
@@ -29,7 +33,9 @@
 		downloadHref = null,
 		basket = null,
 		photoPricePence = null,
-		purchases = null
+		purchases = null,
+		onprint = null,
+		printNotice = ''
 	}: Props = $props();
 
 	let index = $state<number | null>(null);
@@ -102,6 +108,11 @@
 					</button>
 				{/if}
 			{/if}
+			{#if onprint}
+				<button type="button" class="buy" onclick={() => onprint(current)}>
+					Order a print<span class="visually-hidden"> of {current.filename}</span>
+				</button>
+			{/if}
 			{#if favourites}
 				<HeartButton
 					variant="plain"
@@ -111,6 +122,7 @@
 				/>
 			{/if}
 			<button type="button" onclick={() => dialog?.close()}>Close</button>
+			{#if onprint}<p class="notice" role="status">{printNotice}</p>{/if}
 		</div>
 	{/if}
 </dialog>
@@ -168,6 +180,14 @@
 	}
 	.in-basket {
 		color: var(--g-muted);
+	}
+	.notice {
+		flex-basis: 100%;
+		margin: 0;
+		text-align: center;
+	}
+	.notice:empty {
+		display: none;
 	}
 	.visually-hidden {
 		position: absolute;

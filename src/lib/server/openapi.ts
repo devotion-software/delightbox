@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { galleryDesignSchema } from '../design/schema.ts';
-import { priceListInput } from '../price-list.ts';
+import { priceListInput, printLinesInput } from '../price-list.ts';
 import type { Auth } from './auth/create.ts';
 import { AUTH_BASE_PATH, HTTP_PATHS } from './auth/create.ts';
 
@@ -43,6 +43,10 @@ const priceListJsonSchema: Record<string, unknown> = z.toJSONSchema(priceListInp
 	io: 'input'
 });
 delete priceListJsonSchema.$schema;
+const printLinesJsonSchema: Record<string, unknown> = z.toJSONSchema(printLinesInput, {
+	io: 'input'
+});
+delete printLinesJsonSchema.$schema;
 
 const SCHEMAS = {
 	GalleryDesign: {
@@ -1981,16 +1985,17 @@ const CLIENT_FAVOURITE_PATHS = {
 		parameters: [keyParam],
 		post: {
 			tags: ['Client galleries'],
-			summary: "Price a client's basket with the album's current prices",
+			summary: "Price a client's basket with the album's current prices and price list",
 			description:
-				"The basket lives in the client's browser. Photos no longer in the album are left out and listed in missing; a whole album with no album price is left out (albumUnavailable). albumCheaper says the whole album would cost no more. open is false while the photographer cannot sell.",
+				"The basket lives in the client's browser. Photos no longer in the album are left out and listed in missing; a whole album with no album price is left out (albumUnavailable). albumCheaper says the whole album would cost no more. totalPence is the downloads only. Prints (step 32) are priced from the price list with postage once per order; lines whose photo or size has gone, or whose crop does not fit, are left out and listed in prints.dropped. A crop is fractions of the photo as shown (x, y, w, h from 0 to 1) in the size's shape either way round. grandTotalPence is downloads, prints and postage. open is false while the photographer cannot sell.",
 			security: [],
 			requestBody: body({
 				type: 'object',
 				additionalProperties: false,
 				properties: {
 					photoIds: { type: 'array', items: { type: 'string' }, maxItems: 10000 },
-					wholeAlbum: { type: 'boolean' }
+					wholeAlbum: { type: 'boolean' },
+					prints: printLinesJsonSchema
 				}
 			}),
 			responses: {
@@ -2012,13 +2017,40 @@ const CLIENT_FAVOURITE_PATHS = {
 						missing: { type: 'array', items: { type: 'string' } },
 						albumUnavailable: { type: 'boolean' },
 						albumCheaper: { type: 'boolean' },
-						open: { type: 'boolean' }
+						open: { type: 'boolean' },
+						prints: {
+							type: ['object', 'null'],
+							description: 'Null when the album has no prints and none were asked for',
+							properties: {
+								lines: {
+									type: 'array',
+									items: {
+										type: 'object',
+										description:
+											'The line as sent, with the product name, the size, unitPence and pence (unit × quantity)'
+									}
+								},
+								postagePence: { type: 'integer' },
+								totalPence: { type: 'integer' },
+								dropped: {
+									type: 'array',
+									items: {
+										type: 'object',
+										properties: {
+											id: { type: 'string' },
+											reason: { enum: ['photo', 'size', 'crop'] }
+										}
+									}
+								}
+							}
+						},
+						grandTotalPence: { type: 'integer' }
 					}
 				}),
 				400: invalid,
 				401: error('locked: the gallery needs unlocking first'),
 				404: notFound,
-				409: error('not_for_sale: downloads are not paid on this album')
+				409: error('not_for_sale: the album sells neither downloads nor prints')
 			}
 		}
 	},

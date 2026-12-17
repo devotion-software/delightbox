@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
-	import type { Basket } from '#lib/gallery/basket.svelte.ts';
+	import type { Basket, PrintPrices } from '#lib/gallery/basket.svelte.ts';
+	import { sizeText, type PrintLine } from '#lib/price-list.ts';
 	import { rememberOrder } from '#lib/gallery/orders.ts';
 	import type { Purchases } from '#lib/gallery/purchases.svelte.ts';
 	import type { Favourites } from '#lib/gallery/favourites.svelte.ts';
@@ -8,9 +9,9 @@
 	import { formatPrice } from '#lib/prices.ts';
 	import { plural } from '#lib/format.ts';
 
-	// The client's basket (step 27): the photos chosen, or the whole album, with prices and the
-	// total, then checkout (step 28): email and name, and Stripe's page or the order page.
-	// In the gallery's own colours.
+	// The client's basket (step 27): the photos chosen, or the whole album, and prints with
+	// their crops and postage (step 32), with prices and the total, then checkout (step 28):
+	// email and name, and Stripe's page or the order page. In the gallery's own colours.
 
 	type Props = {
 		/** The gallery's colour and font variables. */
@@ -25,6 +26,12 @@
 		online: boolean;
 		/** Orders this browser placed here. */
 		purchases?: Purchases | null;
+		/** Prints (step 32): sizes on sale and postage; null when prints are off. */
+		printPrices?: PrintPrices | null;
+		/** Whether downloads are for sale here (not only prints). */
+		sellsDownloads?: boolean;
+		/** Opens the print panel to change a print. */
+		onchangeprint?: (line: PrintLine, photo: ClientPhoto) => void;
 	};
 	let {
 		style,
@@ -34,7 +41,10 @@
 		favourites = null,
 		galleryKey,
 		online,
-		purchases = null
+		purchases = null,
+		printPrices = null,
+		sellsDownloads = true,
+		onchangeprint = () => {}
 	}: Props = $props();
 
 	let checkingOut = $state(false);
@@ -96,6 +106,12 @@
 
 	const byId = $derived(new Map(photos.map((p) => [p.id, p])));
 	const quote = $derived(basket.quote(photos.map((p) => p.id)));
+	const printQuote = $derived(printPrices ? basket.printQuote(photos) : null);
+	const total = $derived(quote.totalPence + (printQuote?.totalPence ?? 0));
+	const hasDownloads = $derived(basket.wholeAlbum || quote.lines.length > 0);
+	const hasPrints = $derived((printQuote?.lines.length ?? 0) > 0);
+	// Paying for prints arrives in step 33; until then a basket with prints cannot check out.
+	const printsWait = $derived(hasPrints);
 	const favouritesToAdd = $derived(
 		favourites && !basket.wholeAlbum
 			? photos.filter((p) => favourites.has(p.id) && !basket.photoIds.has(p.id))
@@ -106,6 +122,7 @@
 <dialog bind:this={dialog} {style} aria-labelledby="basket-title" closedby="any">
 	<h2 id="basket-title">Your basket</h2>
 
+	{#if hasDownloads && hasPrints}<h3>Downloads</h3>{/if}
 	{#if basket.wholeAlbum && albumPricePence !== null}
 		<div class="line whole">
 			<span class="name">
@@ -117,7 +134,15 @@
 			Choose single photos instead
 		</button>
 	{:else if quote.lines.length === 0}
-		<p class="muted">Your basket is empty. Open a photo and choose Add to basket.</p>
+		{#if !hasPrints}
+			<p class="muted">
+				Your basket is empty. Open a photo and choose {sellsDownloads && printPrices
+					? 'Add to basket or Order a print'
+					: printPrices
+						? 'Order a print'
+						: 'Add to basket'}.
+			</p>
+		{/if}
 	{:else}
 		<ul>
 			{#each quote.lines as line (line.kind === 'photo' ? line.photoId : 'album')}
@@ -134,6 +159,60 @@
 				{/if}
 			{/each}
 		</ul>
+	{/if}
+
+	{#if printQuote && hasPrints}
+		{#if hasDownloads}<h3>Prints</h3>{/if}
+		<ul>
+			{#each printQuote.lines as line (line.id)}
+				{@const photo = byId.get(line.photoId)}
+				<li class="line print">
+					{#if photo}
+						<span
+							class="crop-thumb"
+							style:aspect-ratio="{line.crop.w * photo.width} / {line.crop.h * photo.height}"
+						>
+							<img
+								src={photo.thumbUrl}
+								alt=""
+								style:width="{100 / line.crop.w}%"
+								style:left="{(-line.crop.x / line.crop.w) * 100}%"
+								style:top="{(-line.crop.y / line.crop.h) * 100}%"
+							/>
+						</span>
+					{/if}
+					<span class="name">
+						{line.productName}, {sizeText(line.size)}
+						<span class="muted">
+							{line.quantity > 1
+								? `${line.quantity} × ${formatPrice(line.unitPence)} · `
+								: ''}{photo?.filename ?? 'Photo'}
+						</span>
+					</span>
+					<span class="price">{formatPrice(line.pence)}</span>
+					<span class="line-tools">
+						{#if photo}
+							<button type="button" class="remove" onclick={() => onchangeprint(line, photo)}>
+								Change<span class="visually-hidden">
+									{sizeText(line.size)} print of {photo.filename}
+								</span>
+							</button>
+						{/if}
+						<button type="button" class="remove" onclick={() => basket.removePrint(line.id)}>
+							Remove<span class="visually-hidden">
+								{sizeText(line.size)} print of {photo?.filename ?? 'photo'}
+							</span>
+						</button>
+					</span>
+				</li>
+			{/each}
+		</ul>
+		<div class="line postage">
+			<span class="name">Postage <span class="muted">(UK)</span></span>
+			<span class="price">
+				{printQuote.postagePence ? formatPrice(printQuote.postagePence) : 'Free'}
+			</span>
+		</div>
 	{/if}
 
 	{#if quote.albumCheaper && albumPricePence !== null}
@@ -162,9 +241,16 @@
 
 	<div class="total">
 		<span>Total</span>
-		<strong>{formatPrice(quote.totalPence)}</strong>
+		<strong>{formatPrice(total)}</strong>
 	</div>
-	{#if checkingOut && quote.totalPence > 0}
+	{#if printsWait}
+		<p class="muted">
+			Ordering prints opens soon.{hasDownloads
+				? ' To buy the downloads now, remove the prints.'
+				: ''}
+		</p>
+	{/if}
+	{#if checkingOut && quote.totalPence > 0 && !printsWait}
 		<form class="checkout" onsubmit={placeOrder} novalidate>
 			<label>
 				<span>Email</span>
@@ -199,7 +285,7 @@
 	{/if}
 
 	<div class="actions">
-		{#if !checkingOut && quote.totalPence > 0}
+		{#if !checkingOut && quote.totalPence > 0 && !printsWait}
 			<button type="button" class="primary" onclick={() => (checkingOut = true)}>Check out</button>
 		{/if}
 		<button type="button" onclick={() => dialog?.close()}>Close</button>
@@ -251,6 +337,38 @@
 		min-height: 56px;
 	}
 	.whole {
+		margin-bottom: 8px;
+	}
+	h3 {
+		margin: 0 0 8px;
+		font-size: 15px;
+	}
+	.print {
+		flex-wrap: wrap;
+	}
+	.crop-thumb {
+		position: relative;
+		flex: none;
+		width: 56px;
+		max-height: 84px;
+		overflow: hidden;
+		border-radius: min(var(--g-radius), 6px);
+	}
+	.line .crop-thumb img {
+		position: absolute;
+		width: auto;
+		height: auto;
+		max-width: none;
+		border-radius: 0;
+		object-fit: fill;
+	}
+	.line-tools {
+		display: flex;
+		gap: 8px;
+		margin-left: auto;
+	}
+	.postage {
+		min-height: 44px;
 		margin-bottom: 8px;
 	}
 	.line img {
