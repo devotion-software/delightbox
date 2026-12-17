@@ -151,4 +151,4 @@ See `docs/DECISIONS.md` for everything else decided so far.
 ## Open decisions
 
 - Product name: decided, **Delightbox** (docs/DECISIONS.md).
-- Print orders at launch, or after the first paying users? (Does not affect phases 1-4.)
+- Print orders at launch, or after the first paying users? Decided: at launch (owner planned Phase 5 after Phase 4, 2026-12-17).

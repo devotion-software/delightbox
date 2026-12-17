@@ -2,7 +2,7 @@ import { fontMap } from './branding.ts';
 import { forPhotographer, type PhotographerData } from './data/index.ts';
 import type { Gallery } from './gallery-access.ts';
 import { createPhotoLinks, inAlbumOrder, type Viewer } from './photo-links.ts';
-import { saleOf } from './selling.ts';
+import { printSaleOf, saleOf } from './selling.ts';
 import { storage } from './storage/index.ts';
 import { sellerGateway } from './stripe.ts';
 import { clientPhotoView, galleryView, photoView } from './views.ts';
@@ -43,10 +43,11 @@ export async function coverThumbs(data: PhotographerData, coverIds: string[]) {
 /** Everything a client gallery needs except the photos: album, studio, folders, cover. */
 export async function clientGallery(gallery: Gallery, urlKey: string) {
 	const data = forPhotographer(gallery.photographerId);
-	const [folders, photos, fonts] = await Promise.all([
+	const [folders, photos, fonts, priceList] = await Promise.all([
 		data.folders.list(gallery.albumId),
 		data.photos.list(gallery.albumId),
-		data.fonts.forRefs([gallery.design.fonts.heading, gallery.design.fonts.body])
+		data.fonts.forRefs([gallery.design.fonts.heading, gallery.design.fonts.body]),
+		gallery.printOrdersEnabled ? data.priceList.get() : null
 	]);
 	const coverRow = photos.find((p) => p.id === gallery.coverPhotoId);
 	const cover = coverRow
@@ -57,7 +58,8 @@ export async function clientGallery(gallery: Gallery, urlKey: string) {
 		photoCount: photos.length,
 		cover: cover && { thumbUrl: cover.thumbUrl, previewUrl: cover.previewUrl },
 		fonts: fontMap(fonts),
-		sale: saleOf(gallery, sellerGateway !== null)
+		sale: saleOf(gallery, sellerGateway !== null),
+		prints: printSaleOf(gallery, priceList, sellerGateway !== null)
 	});
 }
 

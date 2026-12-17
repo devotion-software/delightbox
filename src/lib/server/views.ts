@@ -5,6 +5,7 @@ import { galleryPath, type Gallery } from './gallery-access.ts';
 import { RESTORE_WINDOW_DAYS } from './data/context.ts';
 import type { PhotographerData } from './data/layer.ts';
 import type { OrderWithItems } from './data/orders.ts';
+import type { printSaleOf } from './selling.ts';
 
 // What the API and pages may show of an album or folder. Picked field by field, so secrets
 // added to the table (PIN and password hashes, invite tokens) can never leak by accident.
@@ -131,6 +132,8 @@ export function clientPhotoView(
 	};
 }
 
+type PrintSale = ReturnType<typeof printSaleOf>;
+
 /** A client gallery: never access secrets, IDs of the photographer or internal settings. */
 export function galleryView(
 	g: Gallery,
@@ -147,6 +150,8 @@ export function galleryView(
 			open: boolean;
 			online: boolean;
 		} | null;
+		/** Print orders (step 31): sizes on sale and postage; null when off or nothing priced. */
+		prints?: PrintSale | null;
 	}
 ) {
 	return {
@@ -176,7 +181,8 @@ export function galleryView(
 			downloads: g.downloadMode,
 			printOrders: g.printOrdersEnabled
 		},
-		sale: extra.sale ?? null
+		sale: extra.sale ?? null,
+		prints: extra.prints ?? null
 	};
 }
 

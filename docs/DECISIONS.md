@@ -1109,3 +1109,43 @@ independent review of the payment code, with real findings fixed.
 - Not yet checked: real Stripe (test or live), real phones, and the "Before the beta" review
   by a person who codes.
 - **Database** (added in this release; nothing removed): `client_order.buyer_emailed_at`.
+
+## Price list (step 31)
+
+Owner, Phase 5 plan (recommendations accepted, 2026-12-17): print orders ship at launch; one
+price list per photographer for every album with prints on; products with sizes and prices;
+one flat UK postage price per order; turning prints on needs a priced size and nothing
+stopping selling; crops chosen by the client at the size's shape; prints and downloads in
+one basket and one order; addresses by Stripe Checkout (online) or our form (offline);
+Paid → In progress → Sent with optional tracking; a zip of cropped print files for the
+photographer; whole-order refunds only.
+
+- **Price list** (Account → Price list, `GET`/`PUT /api/v1/me/price-list`): products (such as
+  "Lustre print") in order, each with sizes in order. A size has an optional name ("A4"), a
+  width and height in inches or centimetres to one decimal place (stored as whole tenths, so
+  A4 is 210 × 297 in cm), and a price from 30p to £10,000. A size without a price is not for
+  sale. Up to 20 products of up to 30 sizes; sizes 0.5 to 300. Rules in `src/lib/price-list.ts`,
+  shared by the server and the page.
+- **Saved whole.** The page edits the list and sends it all at once; items with an ID are
+  changed, new ones added, anything left out deleted, in one transaction that locks the
+  photographer's row (two saves at once take turns). An ID that is not the photographer's, sent
+  twice, or a size sent under another product, answers 404 and changes nothing. Orders will
+  keep their own copy of the size and price (step 33), so changing the list never changes an
+  order.
+- **Postage** is one price per order (£0 to £1,000, default £0 = free), UK addresses only.
+- **"Start with common sizes"** fills an empty list with a Print product of 6 × 4, 7 × 5,
+  10 × 8 in and A4, unpriced, for the photographer to price before saving.
+- **Turning print orders on** (editor step 8, or `PATCH /albums/{id}`) needs a priced size
+  (409 `no_print_sizes`) and nothing stopping selling (409 `cannot_sell`). As with paid
+  downloads, an album that already has them keeps them if either changes later; the gallery
+  then simply offers no prints while nothing is priced. Albums that had the switch on before
+  this step keep it.
+- **Clients** get `prints` with the gallery: priced sizes only, products without any left out,
+  the postage, and whether buying is open now (as for downloads); null when print orders are
+  off or nothing is priced. The gallery's own ordering arrives in step 32.
+- **Tests:** the rules (unit), saving, refusals and tenancy (database, including isolation
+  cases with another photographer's product and size IDs), turning prints on, what the
+  gallery is told, and the page on a phone in light and dark (`e2e/prints.e2e.ts`,
+  screenshots in `test-results/prints/`). The price list goes with the account on deletion.
+- **Database** (added in this release; nothing removed): tables `print_product` and
+  `print_size`, and `photographer.postage_pence`.

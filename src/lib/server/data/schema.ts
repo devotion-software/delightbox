@@ -186,6 +186,8 @@ export const photographer = mysqlTable('photographer', {
 	// Prices a new paid album starts with (step 27), in pence. Null: none set.
 	defaultPhotoPricePence: int('default_photo_price_pence', { unsigned: true }),
 	defaultAlbumPricePence: int('default_album_price_pence', { unsigned: true }),
+	// Print price list (step 31): postage per order, in pence; 0 is free.
+	postagePence: int('postage_pence', { unsigned: true }).notNull().default(0),
 	...timestamps
 });
 
@@ -895,6 +897,53 @@ export const sellerAccount = mysqlTable('seller_account', {
 	statusAt: utc('status_at'),
 	...timestamps
 });
+
+/**
+ * The print price list (step 31): one per photographer, used by every album with print orders
+ * on. Products (such as "Lustre print") hold sizes; see src/lib/price-list.ts.
+ */
+export const printProduct = mysqlTable(
+	'print_product',
+	{
+		id: id(),
+		photographerId: ref('photographer_id')
+			.notNull()
+			.references(() => photographer.id, { onDelete: 'cascade' }),
+		name: varchar('name', { length: 80 }).notNull(),
+		position: int('position', { unsigned: true }).notNull(),
+		...timestamps
+	},
+	(t) => [index('print_product_photographer').on(t.photographerId, t.position)]
+);
+
+/**
+ * A print size and its price. Measurements are whole tenths of the unit (A4 is 210 × 297 in
+ * cm). A size without a price is not on sale. Orders keep their own copy of the label and
+ * price, so changing or deleting a size never changes an order.
+ */
+export const printSize = mysqlTable(
+	'print_size',
+	{
+		id: id(),
+		photographerId: ref('photographer_id')
+			.notNull()
+			.references(() => photographer.id, { onDelete: 'cascade' }),
+		productId: ref('product_id')
+			.notNull()
+			.references(() => printProduct.id, { onDelete: 'cascade' }),
+		label: varchar('label', { length: 40 }).notNull().default(''),
+		unit: mysqlEnum('unit', ['in', 'cm']).notNull(),
+		widthTenths: smallint('width_tenths', { unsigned: true }).notNull(),
+		heightTenths: smallint('height_tenths', { unsigned: true }).notNull(),
+		pricePence: int('price_pence', { unsigned: true }),
+		position: int('position', { unsigned: true }).notNull(),
+		...timestamps
+	},
+	(t) => [
+		index('print_size_product').on(t.productId, t.position),
+		index('print_size_photographer').on(t.photographerId)
+	]
+);
 
 /**
  * A client's order (step 28): digital downloads from one album. Clients have no account; the

@@ -104,6 +104,10 @@ the Account → Selling page and `/api/stripe/account-events`. Prices and the ba
 and refunds (`/api/v1/me/orders`) are step 29. Step 30 checks Phase 4: `e2e/phase4.e2e.ts`
 and the Stripe run-through in `docs/DEPLOY.md` 3.5.4.
 
+Print orders (Phase 5): the price list is step 31: `src/lib/price-list.ts` (its rules, shared
+with the browser), `src/lib/server/data/price-list.ts`, Account → Price list, and
+`/api/v1/me/price-list`. Browser tests are in `e2e/prints.e2e.ts`.
+
 ## Arranging
 
 Photos and folders are dragged with `svelte-dnd-action` (mouse, touch, keyboard).

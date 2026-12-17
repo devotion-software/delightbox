@@ -67,15 +67,18 @@ test('the design API checks every value and keeps albums apart', async ({ page, 
 	expect((await put(changed, other)).status()).toBe(404);
 	expect((await other.post(`/albums/${a.albumId}/publish`)).status()).toBe(404);
 
-	// Client actions: saved now; paid downloads wait for online sales.
+	// Client actions are saved now.
 	const patch = await a.api.patch(`/albums/${a.albumId}`, {
 		favouritesEnabled: false,
-		downloadMode: 'off',
-		printOrdersEnabled: true
+		downloadMode: 'off'
 	});
 	expect(await patch.json()).toMatchObject({
-		album: { favouritesEnabled: false, downloadMode: 'off', printOrdersEnabled: true }
+		album: { favouritesEnabled: false, downloadMode: 'off', printOrdersEnabled: false }
 	});
+	// Print orders need a priced size in the price list first (step 31).
+	const prints = await a.api.patch(`/albums/${a.albumId}`, { printOrdersEnabled: true });
+	expect(prints.status()).toBe(409);
+	expect(await prints.json()).toMatchObject({ error: 'no_print_sizes' });
 	// Paid needs selling set up first (step 27).
 	const paid = await a.api.patch(`/albums/${a.albumId}`, { downloadMode: 'paid' });
 	expect(paid.status()).toBe(409);

@@ -17,6 +17,8 @@ let a: Awaited<ReturnType<typeof makeAccount>>;
 let b: Awaited<ReturnType<typeof makeAccount>>;
 
 let aFont: string;
+let aProductId: string;
+let aSizeId: string;
 let bFont: string;
 const fontKey = (id: string, c: string) => `${id}/brand/font-${c.repeat(16)}.woff2`;
 
@@ -36,6 +38,18 @@ beforeAll(async () => {
 		format: 'woff2',
 		size: 1000
 	});
+	// A's price list (step 31), for B to try to change.
+	const list = await a.me.priceList.replace({
+		postagePence: 300,
+		products: [
+			{
+				name: 'Alpha print',
+				sizes: [{ label: '', unit: 'in', widthTenths: 100, heightTenths: 80, pricePence: 1500 }]
+			}
+		]
+	});
+	aProductId = list.products[0].id;
+	aSizeId = list.products[0].sizes[0].id;
 	const design = startingDesign('studio');
 	await a.me.albums.setDesign(a.albumId, {
 		...design,
@@ -53,6 +67,71 @@ type Case = {
 
 // Built lazily: a and b exist only after beforeAll.
 const cases = (): Case[] => [
+	// Price list (step 31)
+	{
+		fn: 'priceList.replace',
+		does: "renames A's print product",
+		call: (d) =>
+			d.priceList.replace({
+				postagePence: 0,
+				products: [
+					{
+						id: aProductId,
+						name: 'Taken',
+						sizes: [{ label: '', unit: 'in', widthTenths: 60, heightTenths: 40, pricePence: 100 }]
+					}
+				]
+			}),
+		error: NotFoundError
+	},
+	{
+		fn: 'priceList.replace',
+		does: "moves A's print size into B's own product",
+		call: (d) =>
+			d.priceList.replace({
+				postagePence: 0,
+				products: [
+					{
+						name: 'Beta print',
+						sizes: [
+							{
+								id: aSizeId,
+								label: '',
+								unit: 'in',
+								widthTenths: 60,
+								heightTenths: 40,
+								pricePence: 1
+							}
+						]
+					}
+				]
+			}),
+		error: InvalidInputError
+	},
+	{
+		fn: 'priceList.replace',
+		does: "reprices A's print size under B's own product",
+		call: (d) =>
+			d.priceList.replace({
+				postagePence: 0,
+				products: [
+					{
+						name: 'Beta print',
+						sizes: [
+							{
+								id: aSizeId,
+								label: '',
+								unit: 'in',
+								widthTenths: 60,
+								heightTenths: 40,
+								pricePence: 100
+							}
+						]
+					}
+				]
+			}),
+		error: NotFoundError
+	},
 	// Orders (step 28)
 	{
 		fn: 'orders.get',
@@ -568,7 +647,8 @@ const SCOPED_WITHOUT_IDS = [
 	'selling.forgetAccount',
 	'orders.list',
 	'orders.waitingCount',
-	'orders.count'
+	'orders.count',
+	'priceList.get'
 ];
 
 // Functions that take IDs but skip, rather than refuse, ones the caller does not own.

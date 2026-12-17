@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { galleryDesignSchema } from '../design/schema.ts';
+import { priceListInput } from '../price-list.ts';
 import type { Auth } from './auth/create.ts';
 import { AUTH_BASE_PATH, HTTP_PATHS } from './auth/create.ts';
 
@@ -37,6 +38,11 @@ const designJsonSchema: Record<string, unknown> = z.toJSONSchema(galleryDesignSc
 	io: 'input'
 });
 delete designJsonSchema.$schema;
+
+const priceListJsonSchema: Record<string, unknown> = z.toJSONSchema(priceListInput, {
+	io: 'input'
+});
+delete priceListJsonSchema.$schema;
 
 const SCHEMAS = {
 	GalleryDesign: {
@@ -354,6 +360,58 @@ const SCHEMAS = {
 							"Paid by card on Stripe's page; otherwise the buyer pays the photographer their way"
 					}
 				}
+			},
+			prints: {
+				type: ['object', 'null'],
+				description:
+					'Print orders (step 31), or null when off or nothing is priced: the priced sizes, postage per order, and whether buying is open now.',
+				properties: {
+					products: {
+						type: 'array',
+						items: {
+							type: 'object',
+							properties: {
+								id: { type: 'string' },
+								name: { type: 'string' },
+								sizes: { type: 'array', items: ref('PrintSize') }
+							}
+						}
+					},
+					postagePence: { type: 'integer' },
+					open: { type: 'boolean' },
+					online: { type: 'boolean' }
+				}
+			}
+		}
+	},
+	PrintSize: {
+		type: 'object',
+		description:
+			'A print size (step 31). Measurements are whole tenths of the unit: A4 is 210 × 297 in cm. A null price is not for sale.',
+		properties: {
+			id: { type: 'string' },
+			label: { type: 'string', description: 'Optional name such as A4' },
+			unit: { enum: ['in', 'cm'] },
+			widthTenths: { type: 'integer' },
+			heightTenths: { type: 'integer' },
+			pricePence: { type: ['integer', 'null'] }
+		}
+	},
+	PriceList: {
+		type: 'object',
+		description: 'The print price list (step 31): products in order, and postage per order.',
+		properties: {
+			postagePence: { type: 'integer', description: 'UK postage per order; 0 is free' },
+			products: {
+				type: 'array',
+				items: {
+					type: 'object',
+					properties: {
+						id: { type: 'string' },
+						name: { type: 'string' },
+						sizes: { type: 'array', items: ref('PrintSize') }
+					}
+				}
 			}
 		}
 	},
@@ -529,7 +587,8 @@ const ALBUM_PATHS = {
 				'Client actions are saved now; clients see them as each feature ships. Paid downloads ' +
 				'need a price per photo (30p to £10,000; a whole-album price must be higher) and, when ' +
 				'turned on, nothing stopping you selling (409 cannot_sell, see /me/selling). Turned on ' +
-				'without prices, the album takes your default prices.',
+				'without prices, the album takes your default prices. Turning print orders on needs a ' +
+				'priced size in /me/price-list (409 no_print_sizes) and nothing stopping you selling.',
 			requestBody: body({
 				type: 'object',
 				properties: {
@@ -559,7 +618,7 @@ const ALBUM_PATHS = {
 				400: invalid,
 				404: notFound,
 				409: error(
-					'cannot_sell (with message): turning paid downloads on while selling is not ready'
+					'cannot_sell (with message): turning paid downloads or print orders on while selling is not ready; no_print_sizes: turning print orders on with nothing priced'
 				)
 			}
 		},
@@ -1429,6 +1488,29 @@ const BILLING_PATHS = {
 			responses: {
 				200: okWith('Selling', { $ref: '#/components/schemas/Selling' }),
 				400: invalid
+			}
+		}
+	},
+	'/api/v1/me/price-list': {
+		get: {
+			tags: ['Selling'],
+			summary: 'The print price list: products, sizes, prices and postage',
+			responses: {
+				200: okWith('Price list', { type: 'object', properties: { priceList: ref('PriceList') } })
+			}
+		},
+		put: {
+			tags: ['Selling'],
+			summary: 'Save the whole print price list',
+			description:
+				'Send every product and size in order. Items with an ID are changed, items without one are added, and anything left out is deleted. Orders keep their own copy of what was bought. Up to 20 products of up to 30 sizes; sizes 0.5 to 300 of the unit; prices 30p to £10,000 or null (not for sale); postage £0 to £1,000.',
+			requestBody: body(priceListJsonSchema),
+			responses: {
+				200: okWith('Saved', { type: 'object', properties: { priceList: ref('PriceList') } }),
+				400: invalid,
+				404: error(
+					'not_found: an ID that is not one of yours, or a size sent under another product'
+				)
 			}
 		}
 	},

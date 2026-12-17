@@ -28,6 +28,7 @@
 				<a href={resolve('/(app)/account/branding')}>Branding</a>
 				<a href={resolve('/(app)/account/billing')}>Billing</a>
 				<a href={resolve('/(app)/account/selling')}>Selling</a>
+				<a href={resolve('/(app)/account/price-list')}>Price list</a>
 				<a href={resolve('account/security')}>Security</a>
 				<form method="POST" action="/signout">
 					<button type="submit">Sign out</button>

@@ -35,6 +35,8 @@
 		sellingBlock: SellingBlock | null;
 		/** Prices from Account → Selling, for an album that has none yet. */
 		defaultPrices: { photoPricePence: number | null; albumPricePence: number | null };
+		/** The price list has a size with a price (step 31). */
+		hasPrintSizes: boolean;
 		/** After a save, so the preview shows the change (hearts on or off). */
 		onsaved?: () => void;
 	};
@@ -46,6 +48,7 @@
 		watermarks,
 		sellingBlock,
 		defaultPrices,
+		hasPrintSizes,
 		onsaved = () => {}
 	}: Props = $props();
 	let sendOpen = $state(false);
@@ -93,6 +96,12 @@
 		prices = { photoPricePence: photo, albumPricePence: album };
 	}
 	const pricesReady = $derived(prices.photoPricePence !== null);
+
+	// Print orders (step 31) need a priced size in the price list and nothing stopping selling.
+	// An album that already has them keeps them if either changes later.
+	// svelte-ignore state_referenced_locally
+	const hadPrints = settings.printOrdersEnabled;
+	const printsBlocked = $derived(!hadPrints && (!hasPrintSizes || !!sellingBlock));
 
 	let first = true;
 	$effect(() => {
@@ -196,11 +205,28 @@
 <Choice
 	legend="Print orders"
 	options={[
-		{ value: 'on', label: 'On' },
+		{ value: 'on', label: 'On', disabled: printsBlocked },
 		{ value: 'off', label: 'Off' }
 	]}
 	bind:value={prints}
 />
+{#if printsBlocked && !hasPrintSizes}
+	<p class="muted">
+		To take print orders, add your sizes and prices:
+		<a href={resolve('/(app)/account/price-list')}>Price list</a>
+	</p>
+{:else if printsBlocked && sellingBlock}
+	<p class="muted">
+		To take print orders: {SELLING_BLOCK_MESSAGES[sellingBlock]}
+		<a href={resolve('/(app)/account/selling')}>Selling settings</a>
+	</p>
+{:else if prints === 'on'}
+	<p class="muted">
+		Clients choose sizes from your
+		<a href={resolve('/(app)/account/price-list')}>price list</a>. Ordering in the gallery arrives
+		in the next update.
+	</p>
+{/if}
 <div class="field">
 	<label for="watermark">Watermark</label>
 	<select id="watermark" bind:value={watermark} aria-describedby="watermark-hint">
@@ -226,7 +252,6 @@
 	deletesAt={settings.deletesAt}
 	onsaved={() => onsaved()}
 />
-<p class="muted">Clients will see print orders when that feature arrives.</p>
 <p class="status" role="status">{status}</p>
 
 {#if address}

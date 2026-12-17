@@ -13,6 +13,7 @@ import { presetFunctions } from './presets.ts';
 import { purgeFunctions } from './purge.ts';
 import { deletionFunctions } from './deletion.ts';
 import { sellerAccountFunctions, sellingFunctions } from './selling.ts';
+import { priceListFunctions } from './price-list.ts';
 import { clientOrderFunctions, orderFunctions } from './orders.ts';
 import { emailOutboxFunctions } from './email-outbox.ts';
 import { rateLimitFunctions } from './rate-limit.ts';
@@ -52,6 +53,7 @@ export function createDataLayer(ctx: Context) {
 				purge: purgeFunctions(ctx, photographerId),
 				deletion: deletionFunctions(ctx, photographerId),
 				selling: sellingFunctions(ctx, photographerId),
+				priceList: priceListFunctions(ctx, photographerId),
 				orders: orderFunctions(ctx, photographerId)
 			};
 		},

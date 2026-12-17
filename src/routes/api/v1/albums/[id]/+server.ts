@@ -19,9 +19,13 @@ export const PATCH: RequestHandler = api(async (event) => {
 	const data = dataFor(event);
 	// Turning paid downloads on needs selling to be ready (step 27). An album already paid
 	// keeps saving its other settings if selling stops later.
-	if (input.downloadMode === 'paid') {
+	// Print orders likewise, and need a priced size in the price list (step 31).
+	if (input.downloadMode === 'paid' || input.printOrdersEnabled === true) {
 		const current = await data.albums.get(event.params.id);
-		if (current.downloadMode !== 'paid') await selling.assertCanSell(event.locals.photographerId!);
+		if (input.downloadMode === 'paid' && current.downloadMode !== 'paid')
+			await selling.assertCanSell(event.locals.photographerId!);
+		if (input.printOrdersEnabled === true && !current.printOrdersEnabled)
+			await selling.assertCanSellPrints(event.locals.photographerId!);
 	}
 	const updated = await data.albums.update(event.params.id, input);
 	return ok({ album: albumView(updated) });

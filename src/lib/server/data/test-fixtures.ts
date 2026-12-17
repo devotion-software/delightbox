@@ -25,6 +25,8 @@ import {
 	deletionCode,
 	sellerAccount,
 	clientOrder,
+	printProduct,
+	printSize,
 	clientOrderItem
 } from './schema.ts';
 import type { StartUploadInput } from './uploads.ts';
@@ -229,6 +231,12 @@ export async function snapshot(db: Db, photographerId: string) {
 				.select()
 				.from(clientOrderItem)
 				.where(eq(clientOrderItem.photographerId, photographerId))
+		),
+		printProducts: byId(
+			await db.select().from(printProduct).where(eq(printProduct.photographerId, photographerId))
+		),
+		printSizes: byId(
+			await db.select().from(printSize).where(eq(printSize.photographerId, photographerId))
 		)
 	};
 }

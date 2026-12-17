@@ -208,6 +208,7 @@
 					sending={data.sending}
 					watermarks={data.watermarks}
 					sellingBlock={data.sellingBlock}
+					hasPrintSizes={data.hasPrintSizes}
 					defaultPrices={data.defaultPrices}
 					onsaved={changed}
 				/>

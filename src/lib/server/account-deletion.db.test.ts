@@ -14,6 +14,8 @@ import {
 	invoice,
 	photo,
 	photographer,
+	printProduct,
+	printSize,
 	sellerAccount,
 	session,
 	usageSnapshot,
@@ -127,6 +129,15 @@ describe('deleting your own account', () => {
 			refusal: null
 		});
 		await env.data.forPhotographer(a.id).selling.saveAccount(`acct_leaving_${a.id}`);
+		await env.data.forPhotographer(a.id).priceList.replace({
+			postagePence: 250,
+			products: [
+				{
+					name: 'Print',
+					sizes: [{ label: '', unit: 'in', widthTenths: 70, heightTenths: 50, pricePence: 800 }]
+				}
+			]
+		});
 		expect((await deletion.preview(a.id)).stripeConnected).toBe(true);
 
 		await deletion.requestCode(a.id);
@@ -160,6 +171,13 @@ describe('deleting your own account', () => {
 		expect(
 			await env.db.select().from(sellerAccount).where(eq(sellerAccount.photographerId, a.id))
 		).toEqual([]);
+		// And the price list (step 31).
+		expect(
+			await env.db.select().from(printProduct).where(eq(printProduct.photographerId, a.id))
+		).toEqual([]);
+		expect(await env.db.select().from(printSize).where(eq(printSize.photographerId, a.id))).toEqual(
+			[]
+		);
 		expect(await env.data.forPhotographer(other.id).orders.count()).toBe(1);
 
 		const goodbye = sent.at(-1)!;
