@@ -35,6 +35,25 @@ export function photoFunctions(ctx: Context, photographerId: string) {
 		},
 
 		/**
+		 * The photos of an order's prints (step 35), even in a deleted album still in its restore
+		 * window: print files are owed for paid orders. Only this photographer's, in that album.
+		 */
+		async forPrints(albumId: string, photoIds: string[]) {
+			if (photoIds.length === 0) return [];
+			return db
+				.select()
+				.from(photo)
+				.where(
+					and(
+						owned(photo, photographerId),
+						eq(photo.albumId, albumId),
+						inArray(photo.id, photoIds),
+						ready
+					)
+				);
+		},
+
+		/**
 		 * Puts photos, in the order given, into a folder (or no folder when null): just before
 		 * `beforePhotoId`, or at the end when that is null. One call covers reordering within a
 		 * group, moving between groups and moving several photos at once.

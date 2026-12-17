@@ -658,7 +658,7 @@ const SCOPED_WITHOUT_IDS = [
 ];
 
 // Functions that take IDs but skip, rather than refuse, ones the caller does not own.
-const FILTERS_IDS = ['photos.thumbKeys', 'fonts.forRefs'];
+const FILTERS_IDS = ['photos.thumbKeys', 'photos.forPrints', 'fonts.forRefs'];
 
 describe('isolation between photographers', () => {
 	it('every data-layer function is covered by an isolation test', () => {
@@ -772,6 +772,15 @@ describe('isolation between photographers', () => {
 		expect(await bData.photos.thumbKeys([...a.photoIds, a.pendingPhotoId])).toEqual([]);
 		const mixed = await bData.photos.thumbKeys([a.photoIds[0], b.photoIds[0]]);
 		expect(mixed.map((r) => r.id)).toEqual([b.photoIds[0]]);
+	});
+
+	it("photos.forPrints returns nothing for another photographer's photos", async () => {
+		const bData = env.data.forPhotographer(b.id);
+		expect(await bData.photos.forPrints(a.albumId, a.photoIds)).toEqual([]);
+		// Even naming B's own album with A's photos.
+		expect(await bData.photos.forPrints(b.albumId, [a.photoIds[0], b.photoIds[0]])).toEqual([
+			expect.objectContaining({ id: b.photoIds[0] })
+		]);
 	});
 
 	it("albums.storedBytes counts only the caller's photos", async () => {

@@ -25,6 +25,7 @@
 	let renaming = $state<string | null>(null);
 	let deleteFolderOpen = $state(false);
 	let deleteAlbumOpen = $state(false);
+	const unposted = $derived(data.orders.filter((o) => o.printsToPost));
 	let unpublishOpen = $state(false);
 	let sendOpen = $state(false);
 	let sentNotice = $state('');
@@ -480,6 +481,15 @@
 			Clients will no longer be able to open it. You can restore it from the Albums page for 30
 			days; after that it and its photos are removed for good.
 		</p>
+		{#if unposted.length}
+			<p class="warning">
+				{plural(unposted.length, 'print order')} from this album
+				{unposted.length === 1 ? 'is' : 'are'} not sent yet ({unposted
+					.map((o) => `#${o.number}`)
+					.join(', ')}). Their print files still download from the Orders page, and the photos are
+				kept until each order is sent, refunded or cancelled.
+			</p>
+		{/if}
 		<form method="POST" action="?/deleteAlbum" class="dialog-actions" use:enhance>
 			<Button onclick={close}>Cancel</Button>
 			<Button type="submit" variant="primary">Delete album</Button>
@@ -488,6 +498,9 @@
 </Dialog>
 
 <style>
+	.warning {
+		font-weight: 600;
+	}
 	.orders {
 		display: flex;
 		flex-direction: column;

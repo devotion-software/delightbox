@@ -10,6 +10,7 @@ import {
 	lt,
 	lte,
 	ne,
+	notExists,
 	notInArray,
 	or,
 	sql
@@ -19,6 +20,7 @@ import { restoreCutoff, type Context, type Executor } from './context.ts';
 import { EXPIRY_GRACE_DAYS, EXPIRY_WARNING_DAYS, ukToday } from '../../expiry.ts';
 import {
 	album,
+	clientOrder,
 	photo,
 	photographer,
 	photoUpload,
@@ -124,20 +126,34 @@ export function housekeepingFunctions(ctx: Context) {
 
 		/**
 		 * Albums to delete for good: [{ photographerId, albumId }]. Deleted albums past their
-		 * restore window, and albums that expired 30 days ago (step 20).
+		 * restore window, and albums that expired 30 days ago (step 20). Not while a print order
+		 * from it is paid but not yet sent (step 35): its print files need the originals.
 		 */
 		expiredAlbums(limit: number) {
 			const now = ctx.now();
+			const printsToPost = db
+				.select({ one: sql`1` })
+				.from(clientOrder)
+				.where(
+					and(
+						eq(clientOrder.albumId, album.id),
+						gt(clientOrder.printCopies, 0),
+						inArray(clientOrder.status, ['paid', 'in_progress'])
+					)
+				);
 			return db
 				.select({ photographerId: album.photographerId, albumId: album.id })
 				.from(album)
 				.where(
-					or(
-						and(isNotNull(album.deletedAt), lte(album.deletedAt, restoreCutoff(now))),
-						and(
-							isNotNull(album.expiresAt),
-							lte(album.expiresAt, new Date(now.getTime() - EXPIRY_GRACE_DAYS * DAY_MS))
-						)
+					and(
+						or(
+							and(isNotNull(album.deletedAt), lte(album.deletedAt, restoreCutoff(now))),
+							and(
+								isNotNull(album.expiresAt),
+								lte(album.expiresAt, new Date(now.getTime() - EXPIRY_GRACE_DAYS * DAY_MS))
+							)
+						),
+						notExists(printsToPost)
 					)
 				)
 				.orderBy(asc(album.id))

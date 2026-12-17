@@ -56,9 +56,16 @@ refund (`docs/DEPLOY.md` 3.5.4).
 
 ## 5. Print orders (weeks 15-16)
 
-- [ ] Price list, cropping, order dashboard, statuses, emails
+- [x] Price list, cropping, order dashboard, statuses, emails
 
 **Done when:** test orders reach Sent with online payment both on and off, with each email received.
+
+Built in steps 31-35 and checked in tests against a fake Stripe: both "done when" orders taken
+to Sent with every email (database tests), every Phase 5 screen on a phone, and an independent
+review of the print code (step 35, `docs/DECISIONS.md` "Phase 5 checks"). Still to do by the
+owner: the run-through with Stripe test mode and real inboxes (`docs/DEPLOY.md` 3.5.5),
+including that Stripe sends the address on the webhook, and print files from large originals
+on the server.
 
 ## Before the beta
 

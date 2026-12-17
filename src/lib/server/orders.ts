@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { plural } from '../format.ts';
 import { formatPrice, priceBasket, type Basket } from '../prices.ts';
 import { pricePrints, sizeText, type PrintLine } from '../price-list.ts';
-import { addressLines, shippingInput, trackingInput } from '../orders.ts';
+import { addressLines, oneLine, shippingInput, trackingInput } from '../orders.ts';
 import { brandFor } from './branding.ts';
 import { ConflictError, InvalidInputError, parseInput } from './data/errors.ts';
 import type { createDataLayer } from './data/layer.ts';
@@ -46,7 +46,7 @@ export const CHECKOUT_MINUTES = 60;
 
 const buyerInput = z.strictObject({
 	email: z.email('Enter your email address').max(254),
-	name: z.string().trim().min(1, 'Enter your name').max(200)
+	name: oneLine(z.string().trim().min(1, 'Enter your name').max(200))
 });
 
 /** "the whole album", "3 photos", "2 prints", "3 photos and 2 prints". */

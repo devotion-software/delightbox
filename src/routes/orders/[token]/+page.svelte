@@ -361,6 +361,8 @@
 		justify-content: space-between;
 	}
 	.summary li span:first-child {
+		flex: 1;
+		min-width: 0;
 		overflow-wrap: anywhere;
 	}
 	.summary .total {

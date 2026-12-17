@@ -363,7 +363,7 @@ your own business as a photographer, set a £1 price on a test album, buy one ph
 own card, download it, then refund it from the Orders page. Check the refund arrives on your
 card statement.
 
-### 3.5.5 Selling prints: the Stripe run-through (step 33; step 35 finishes it)
+### 3.5.5 Selling prints: the run-through (steps 33-35)
 
 In **test mode**, with the 3.5.4 setup:
 
@@ -387,6 +387,16 @@ In **test mode**, with the 3.5.4 setup:
    responsive meanwhile.
 7. **Posting.** Start → the buyer is emailed "being prepared". Mark sent with a tracking
    link → emailed "on their way" with the link; their order page says Posted, with the link.
+
+**Phase 5's "done when":** one print order with online payment on (item 2) and one with it
+off (item 5) both taken to Sent. Check every email arrived, at a real inbox:
+
+| Order   | Emails, in order                                                                                                        |
+| ------- | ----------------------------------------------------------------------------------------------------------------------- |
+| Online  | You: "New order" with the address. Buyer: "Your print order … is paid" with the link, "being prepared", "on their way". |
+| Own way | Buyer: "how to pay". You: "New order". Buyer: "is paid", "being prepared", "on their way".                              |
+
+Then delete the album: the warning lists any print orders not yet sent.
 
 ### 3.6 Check the visitor IP (once, and after any proxy change)
 

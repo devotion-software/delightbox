@@ -2,7 +2,7 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
 import { ConflictError, InvalidInputError, NotFoundError } from './data/errors.ts';
 import type { OutboxMessage } from './data/email-outbox.ts';
-import { photographer, user } from './data/schema.ts';
+import { album, photographer, user } from './data/schema.ts';
 import { insertPhoto, makeAccount, testDataLayer } from './data/test-fixtures.ts';
 import { newId } from './ids.ts';
 import { createOrders } from './orders.ts';
@@ -832,5 +832,87 @@ describe('orders with prints (step 33)', () => {
 		const other = await printSeller('Prints other');
 		await expect(orders.start(other.id, prints.id)).rejects.toBeInstanceOf(NotFoundError);
 		await expect(orders.send(other.id, prints.id, {})).rejects.toBeInstanceOf(NotFoundError);
+	});
+
+	// Phase 5's "done when" (step 35): test orders reach Sent with online payment both on and
+	// off, with each email sent.
+	it('done when: an online print order reaches Sent, with every email', async () => {
+		const a = await printSeller('Done online', 'online');
+		const placed = await orders.place(await a.gallery(), a.urlKey, {
+			photoIds: [a.photoIds[2]],
+			wholeAlbum: false,
+			...buyer,
+			prints: a.prints
+		});
+		stripe.pay(placed.payUrl!.split('/').pop()!);
+		const paid = (await orders.open(placed.token))!;
+		expect(paid.status).toBe('paid');
+		await orders.start(a.id, paid.id);
+		await orders.send(a.id, paid.id, { tracking: 'https://track.example/1' });
+		expect((await a.me.orders.get(paid.id)).status).toBe('sent');
+		expect(sent.map((m) => [m.kind, m.to === a.email ? 'photographer' : m.to])).toEqual([
+			['new_order', 'photographer'],
+			['order', 'bea@example.test'],
+			['order_started', 'bea@example.test'],
+			['order_sent', 'bea@example.test']
+		]);
+		expect(sent[0].text).toContain('Post to: Priya Shah');
+		expect(sent[1].text).toContain(placed.token);
+		expect(sent[3].text).toContain('https://track.example/1');
+	});
+
+	it('done when: a print order paid their own way reaches Sent, with every email', async () => {
+		const a = await printSeller('Done offline');
+		const placed = await orders.place(await a.gallery(), a.urlKey, {
+			photoIds: [],
+			wholeAlbum: false,
+			...buyer,
+			prints: a.prints,
+			shipping: address
+		});
+		const order = (await env.data.clientOrders.byTokenHash(sha256(placed.token)))!;
+		await orders.markPaid(a.id, order.id);
+		await orders.start(a.id, order.id);
+		await orders.send(a.id, order.id, {});
+		expect((await a.me.orders.get(order.id)).status).toBe('sent');
+		expect(sent.map((m) => [m.kind, m.to === a.email ? 'photographer' : m.to])).toEqual([
+			['order', 'bea@example.test'],
+			['new_order', 'photographer'],
+			['order_paid', 'bea@example.test'],
+			['order_started', 'bea@example.test'],
+			['order_sent', 'bea@example.test']
+		]);
+		expect(sent[0].subject).toBe(`Your order #${order.number}: how to pay`);
+		expect(sent[4].text).not.toContain('Tracking');
+	});
+
+	it('an album is not purged while a print order from it waits to be posted', async () => {
+		const a = await printSeller('Prints kept');
+		const placed = await orders.place(await a.gallery(), a.urlKey, {
+			photoIds: [],
+			wholeAlbum: false,
+			...buyer,
+			prints: [a.prints[0]],
+			shipping: address
+		});
+		const order = (await env.data.clientOrders.byTokenHash(sha256(placed.token)))!;
+		await orders.markPaid(a.id, order.id);
+		// Deleted long ago: past the restore window.
+		await a.me.albums.delete(a.albumId);
+		await env.db
+			.update(album)
+			.set({ deletedAt: new Date(Date.now() - 365 * 86_400_000) })
+			.where(eq(album.id, a.albumId));
+		const due = async () =>
+			(await env.data.housekeeping.expiredAlbums(100_000)).map((r) => r.albumId);
+		expect(await due()).not.toContain(a.albumId);
+		// Its print files still have their photo.
+		expect(
+			(await a.me.photos.forPrints(a.albumId, [a.prints[0].photoId])).map((p) => p.id)
+		).toEqual([a.prints[0].photoId]);
+		await orders.start(a.id, order.id);
+		expect(await due()).not.toContain(a.albumId);
+		await orders.send(a.id, order.id, {});
+		expect(await due()).toContain(a.albumId);
 	});
 });

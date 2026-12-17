@@ -1,5 +1,5 @@
 import sharp from 'sharp';
-import { addressLines } from '../orders.ts';
+import { addressLines, asOneLine } from '../orders.ts';
 import { formatPrice } from '../prices.ts';
 import { sizeText, tenthsText } from '../price-list.ts';
 import { shippingOf, type OrderPrintRow, type OrderWithItems } from './data/orders.ts';
@@ -77,20 +77,22 @@ export function orderSheet(
 	missing: Set<string>
 ) {
 	const shipping = shippingOf(o);
+	// Older orders' text may hold line breaks: each value stays on its own line here.
+	const one = asOneLine;
 	const lines = [
-		`${studio}: order #${o.number}`,
-		`Album: ${o.albumTitle}`,
-		`Buyer: ${o.buyerName} (${o.buyerEmail})`,
+		`${one(studio)}: order #${o.number}`,
+		`Album: ${one(o.albumTitle)}`,
+		`Buyer: ${one(o.buyerName)} (${one(o.buyerEmail)})`,
 		'',
 		'Post to:',
-		...(shipping ? addressLines(shipping).map((l) => `  ${l}`) : ['  (not given)']),
+		...(shipping ? addressLines(shipping).map((l) => `  ${one(l)}`) : ['  (not given)']),
 		'',
 		'Prints:'
 	];
 	o.prints.forEach((p, i) => {
 		const photo = photos.get(p.photoId);
 		lines.push(
-			`${String(i + 1).padStart(2, '0')}. ${p.quantity} × ${p.productName}, ${sizeText({ label: p.sizeLabel, unit: p.unit, widthTenths: p.widthTenths, heightTenths: p.heightTenths })}: ${p.filename} (${formatPrice(p.pricePence)})`
+			`${String(i + 1).padStart(2, '0')}. ${p.quantity} × ${one(p.productName)}, ${sizeText({ label: p.sizeLabel, unit: p.unit, widthTenths: p.widthTenths, heightTenths: p.heightTenths })}: ${one(p.filename)} (${formatPrice(p.pricePence)})`
 		);
 		if (missing.has(p.id) || !photo)
 			lines.push('    File no longer available: the photo was deleted.');
@@ -127,14 +129,36 @@ export async function* printFiles(
 		data: new TextEncoder().encode(orderSheet(o, studio, byId, missing)),
 		modified: now
 	};
+	// A photo sharp cannot open (too many pixels, or damaged) is listed at the end rather than
+	// stopping the zip; a missing original still stops it (storage has lost a file).
+	const failed: string[] = [];
 	for (const [i, p] of o.prints.entries()) {
 		const photo = byId.get(p.photoId);
 		if (!photo) continue;
-		const data = await oneAtATime(async () => {
+		const made = await oneAtATime(async () => {
 			const original = await readOriginal(photo.originalKey);
-			return original ? renderPrint(original, p, photo) : null;
+			if (!original) return null;
+			return renderPrint(original, p, photo).catch((error: unknown) => {
+				console.error(`[print-files] print ${p.id} could not be made: ${String(error)}`);
+				return 'failed' as const;
+			});
 		});
-		if (!data) throw new Error(`original of print ${p.id} is missing`);
-		yield { name: `${folder}/${printFileName(i, p)}`, data, modified: now };
+		if (!made) throw new Error(`original of print ${p.id} is missing`);
+		if (made === 'failed') failed.push(printFileName(i, p));
+		else yield { name: `${folder}/${printFileName(i, p)}`, data: made, modified: now };
 	}
+	if (failed.length)
+		yield {
+			name: `${folder}/could-not-make.txt`,
+			data: new TextEncoder().encode(
+				[
+					'These prints could not be cut from their originals (the photo may be very large or',
+					'damaged). Download the original from the album and crop it yourself:',
+					'',
+					...failed.map((f) => `  ${f}`),
+					''
+				].join('\r\n')
+			),
+			modified: now
+		};
 }

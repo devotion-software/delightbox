@@ -38,20 +38,26 @@ export function formatPostcode(text: string) {
 	return t.length > 3 ? `${t.slice(0, -3)} ${t.slice(-3)}` : t;
 }
 
+/** Control characters (line breaks, tabs and the like): never in a name or an address line. */
+// eslint-disable-next-line no-control-regex -- matching control characters is the point
+const CONTROL = /[\u0000-\u001f\u007f-\u009f\u2028\u2029]/;
+/** One line of text: what goes on an order sheet or a parcel can never start a new line. */
+export const oneLine = (text: z.ZodString) =>
+	text.refine((t) => !CONTROL.test(t), { message: 'Use one line, without line breaks' });
+/** Any text as one line: control characters become spaces (for text from Stripe). */
+export const asOneLine = (text: string) => text.replace(new RegExp(CONTROL, 'g'), ' ').trim();
+
 const optional = (max: number) =>
-	z
-		.string()
-		.trim()
-		.max(max, `Keep this under ${max} characters`)
+	oneLine(z.string().trim().max(max, `Keep this under ${max} characters`))
 		.optional()
 		.transform((v) => v || null);
 
 /** The address typed at checkout when online payment is off. */
 export const shippingInput = z.strictObject({
-	name: z.string().trim().min(1, 'Enter the name to post to').max(200),
-	line1: z.string().trim().min(1, 'Enter the first line of the address').max(200),
+	name: oneLine(z.string().trim().min(1, 'Enter the name to post to').max(200)),
+	line1: oneLine(z.string().trim().min(1, 'Enter the first line of the address').max(200)),
 	line2: optional(200),
-	city: z.string().trim().min(1, 'Enter the town or city').max(100),
+	city: oneLine(z.string().trim().min(1, 'Enter the town or city').max(100)),
 	county: optional(100),
 	postcode: z
 		.string()
@@ -71,10 +77,9 @@ export const addressLines = (s: Shipping) =>
  * A tracking number or link, given when prints are sent (step 34). Optional; a link must be
  * https, so the buyer's page can show it as a link without risk.
  */
-export const trackingInput = z
-	.string()
-	.trim()
-	.max(200, 'Keep the tracking under 200 characters')
+export const trackingInput = oneLine(
+	z.string().trim().max(200, 'Keep the tracking under 200 characters')
+)
 	.refine((t) => !/^[a-z][a-z0-9+.-]*:\/\//i.test(t) || trackingHref(t) !== null, {
 		message: 'A tracking link must start with https://'
 	})

@@ -61,7 +61,9 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 				number: o.number,
 				buyer: o.buyerName,
 				status: o.status,
-				totalPence: o.totalPence
+				totalPence: o.totalPence,
+				/** Prints still to post (step 35): their originals are kept until then. */
+				printsToPost: o.printCopies > 0 && (o.status === 'paid' || o.status === 'in_progress')
 			}))
 		};
 	});

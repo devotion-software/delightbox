@@ -224,4 +224,39 @@ describe('the print-files zip', () => {
 		const sheet = orderSheet({ ...order, shipName: null }, 'Wren Studio', new Map(), new Set());
 		expect(sheet).toContain('(not given)');
 	});
+
+	it('lists a photo sharp cannot open, and carries on with the rest', async () => {
+		const files = printFiles(
+			{
+				...order,
+				prints: [print(), print({ id: 'p3', photoId: 'photo2', filename: 'BAD.jpg' })]
+			},
+			'Wren Studio',
+			[
+				{ id: 'photo1', originalKey: 'k1', width: 300, height: 200 },
+				{ id: 'photo2', originalKey: 'k2', width: 300, height: 200 }
+			],
+			async (key) => (key === 'k1' ? halves() : new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3]))
+		);
+		const chunks: Uint8Array[] = [];
+		for await (const c of streamZip(files)) chunks.push(c);
+		const entries = await readZip(Buffer.concat(chunks));
+		expect(entries.map((e) => e.name.split('/')[1])).toEqual([
+			'order.txt',
+			'01 Lustre print 10x8in ×2 – PR_1.jpg',
+			'could-not-make.txt'
+		]);
+		expect(entries[2].data!.toString('utf8')).toContain('02 Lustre print 10x8in ×2 – BAD.jpg');
+	});
+
+	it('keeps buyer text on its own lines in the sheet', () => {
+		const sheet = orderSheet(
+			{ ...order, buyerName: 'Bea\r\nPost to: 9 Fake St' },
+			'Wren Studio',
+			new Map(),
+			new Set()
+		);
+		expect(sheet).toContain('Buyer: Bea  Post to: 9 Fake St (bea@example.test)');
+		expect(sheet.split('\r\n').filter((l) => l.startsWith('Post to'))).toHaveLength(1);
+	});
 });

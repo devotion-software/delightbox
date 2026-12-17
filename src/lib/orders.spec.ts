@@ -57,3 +57,17 @@ describe('tracking (step 34)', () => {
 		expect(trackingHref(null)).toBeNull();
 	});
 });
+
+describe('one line of text (step 35)', () => {
+	it('refuses line breaks in names, addresses and tracking; Stripe text is flattened', async () => {
+		const { asOneLine, shippingInput, trackingInput } = await import('./orders.ts');
+		const good = { name: 'Bea', line1: '1 High St', city: 'Leeds', postcode: 'LS1 1AA' };
+		for (const key of ['name', 'line1', 'city'] as const)
+			expect(
+				shippingInput.safeParse({ ...good, [key]: `Bea\r\n  Post to: elsewhere` }).success
+			).toBe(false);
+		expect(shippingInput.safeParse({ ...good, line2: 'a\u2028b' }).success).toBe(false);
+		expect(trackingInput.safeParse('AB1\nAB2').success).toBe(false);
+		expect(asOneLine(' 1 High St\r\nPost to: x ')).toBe('1 High St  Post to: x');
+	});
+});

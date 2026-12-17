@@ -1,6 +1,5 @@
 import { apiError } from './auth/access.ts';
 import { forPhotographer } from './data/index.ts';
-import { NotFoundError } from './data/errors.ts';
 import { attachment } from './download-name.ts';
 import { tooManyRequests } from './limits.ts';
 import { printFiles, type PrintPhoto } from './print-files.ts';
@@ -49,11 +48,11 @@ export async function printFilesResponse(photographerId: string, orderId: string
 	if (order.prints.length === 0) return apiError(409, 'no_prints');
 	const limit = await checkLimit('printFiles', { account: photographerId });
 	if (!limit.allowed) return tooManyRequests(limit);
-	// A deleted album's photos are no longer listed: its prints show as unavailable.
-	const photos: PrintPhoto[] = await me.photos.list(order.albumId).catch((e: unknown) => {
-		if (e instanceof NotFoundError) return [];
-		throw e;
-	});
+	// Also from a deleted album still in its restore window; purged photos show as unavailable.
+	const photos: PrintPhoto[] = await me.photos.forPrints(
+		order.albumId,
+		order.prints.map((p) => p.photoId)
+	);
 	const studio = (await me.photographer.get()).businessName;
 
 	const release = slots.take(photographerId);

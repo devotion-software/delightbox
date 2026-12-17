@@ -163,11 +163,10 @@ export async function orderPrintPhotos(order: OrderWithItems) {
 export async function ownerPrintPhotos(photographerId: string, order: OrderWithItems) {
 	const found = new Map<string, { thumbUrl: string; width: number; height: number }>();
 	if (!order.prints.length) return found;
-	const wanted = new Set(order.prints.map((p) => p.photoId));
-	const rows = await forPhotographer(photographerId)
-		.photos.list(order.albumId)
-		.catch(() => []);
-	const mine = rows.filter((p) => wanted.has(p.id));
+	const mine = await forPhotographer(photographerId).photos.forPrints(
+		order.albumId,
+		order.prints.map((p) => p.photoId)
+	);
 	const links = await photoLinks.thumbs({ kind: 'owner' }, mine);
 	for (const p of mine)
 		found.set(p.id, { thumbUrl: links.get(p.id)!, width: p.width, height: p.height });

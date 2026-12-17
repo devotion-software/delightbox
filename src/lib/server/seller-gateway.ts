@@ -1,6 +1,6 @@
 import Stripe from 'stripe';
 import type { SellerAccountState } from './data/selling.ts';
-import type { Shipping } from '../orders.ts';
+import { asOneLine, type Shipping } from '../orders.ts';
 
 // Photographers' own Stripe accounts (step 26), behind one interface so tests use a fake
 // (seller-fake.ts). Stripe Accounts v2, checked against stripe-node 23.3: a full Stripe
@@ -118,13 +118,14 @@ export function shippingOfSession(s: Stripe.Checkout.Session): Shipping | null {
 	const d = s.collected_information?.shipping_details;
 	const a = d?.address;
 	if (!d?.name || !a?.line1 || !a.city || !a.postal_code) return null;
+	// Stored as given, one line each (they go on order sheets and parcels).
 	return {
-		name: d.name,
-		line1: a.line1,
-		line2: a.line2 || null,
-		city: a.city,
-		county: a.state || null,
-		postcode: a.postal_code,
+		name: asOneLine(d.name),
+		line1: asOneLine(a.line1),
+		line2: a.line2 ? asOneLine(a.line2) || null : null,
+		city: asOneLine(a.city),
+		county: a.state ? asOneLine(a.state) || null : null,
+		postcode: asOneLine(a.postal_code),
 		country: a.country ?? 'GB'
 	};
 }

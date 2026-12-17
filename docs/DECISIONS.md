@@ -1286,3 +1286,49 @@ the server prices prints and postage; checkout of prints waits for step 33.
   emails, tracking rules and another photographer refused (database and isolation); and a
   phone run-through from paid to posted with the zip checked (`e2e/prints.e2e.ts`).
 - **Database:** migration 0024 adds `client_order.tracking`. Added only.
+
+## Phase 5 checks (step 35)
+
+Owner, step 35 plan (recommendations accepted): phone checks of every Phase 5 screen; tests of
+the "done when"; originals kept for print orders not yet sent; an independent review of the
+print code, with real findings fixed.
+
+- **Phone checks.** `e2e/phase5.e2e.ts` opens the print screens not already opened on a phone
+  in `e2e/prints.e2e.ts`: the Orders board with a print order in every column, order details
+  when Paid (Start, previews), In progress (the Mark sent form) and Sent (a long tracking link,
+  changing it), the Delete album warning, the dark theme; a basket of prints only (A4 in cm),
+  and the buyer's order page awaiting payment, being prepared, posted with a link, refunded,
+  and with a photo deleted since. Each has no sideways scrolling, no accessibility failures
+  and no control under 24 × 24 pixels. Screenshots go to `test-results/phase5/`.
+- **Done when.** Two database tests take a print order to Sent, one paid online (fake Stripe)
+  and one paid the photographer's own way, and check every email in order.
+- **Originals kept for print orders not yet sent.** An album is not purged (after its restore
+  window, or 30 days after expiry) while any print order from it is Paid or In progress; it
+  goes once each is sent, refunded or cancelled. Clients still cannot open it, and its photos
+  still count as stored. The Delete album dialog lists such orders. Print files (and the
+  photographer's crop previews) now work for a deleted album still in its restore window.
+- **Independent review** (a fresh agent reading the code, not these notes). It found no way
+  to pay less than the server's price, reach another photographer's orders, price list or
+  print files, show clients a clean image of a watermarked album, run script through a
+  tracking link, or escape the zip's folder. Fixed from its findings:
+  - Buyer names, address lines and tracking are one line: line breaks and other control
+    characters are refused (and flattened in addresses from Stripe and in `order.txt`), so
+    no one can add fake lines, such as a second "Post to", to the order sheet.
+  - A photo sharp cannot open (over its pixel limit, or damaged) no longer stops the print
+    zip: it is listed in `could-not-make.txt` and the rest are made. A missing original
+    still stops the zip.
+  - Reviewed and left:
+    - **The first deploy of print checkout.** If an online print order were paid while the
+      step 32 release still ran beside the new one, the old code would mark it Sent without
+      its address. It cannot happen in practice: prints need a price list, which only the new
+      release can save, so no album sells prints until the overlap is over.
+    - **A refund the bank sends back** reopens a print order at Paid even if it had been sent;
+      the photographer is emailed and decides whether to post again.
+    - **An email can be lost** if the database fails between a status change and queueing its
+      email (as in Phase 4).
+    - **Prices changed between basket and checkout** are charged at the new price when paying
+      the photographer's own way (online buyers see the total on Stripe's page). Downloads
+      have always worked this way; the order page and email show the total.
+- Not yet checked: real Stripe (test or live), real phones and inboxes, large originals on
+  the server, and the "Before the beta" review by a person who codes.
+- **Database:** no change.
