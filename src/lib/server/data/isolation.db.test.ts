@@ -146,6 +146,12 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 	{
+		fn: 'orders.setTracking',
+		does: "changes the tracking of A's order",
+		call: (d) => d.orders.setTracking(a.orderId, 'AB123'),
+		error: NotFoundError
+	},
+	{
 		fn: 'orders.replaceToken',
 		does: "replaces the link to A's order",
 		call: (d) => d.orders.replaceToken(a.orderId, 'f'.repeat(64)),

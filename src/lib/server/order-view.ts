@@ -6,6 +6,7 @@ import { orders } from './stripe.ts';
 import { orderPrintPhotos } from './served-photos.ts';
 import { orderPrintView } from './views.ts';
 import { shippingOf } from './data/orders.ts';
+import { trackingHref } from '../orders.ts';
 
 // What a buyer sees of their order (step 28): never the photographer's IDs, Stripe IDs or the
 // buyer details beyond their own name and email.
@@ -47,6 +48,10 @@ export async function orderView(order: OrderWithItems, token: string) {
 		postagePence: order.postagePence,
 		/** Where the prints go; null until known (online: once paid). */
 		shipping: shippingOf(order),
+		/** Sent prints (step 34): a tracking number, and its https link if it is one. */
+		tracking: order.tracking,
+		trackingHref: trackingHref(order.tracking),
+		statusChangedAt: order.statusChangedAt,
 		placedAt: order.createdAt,
 		paidAt: order.paidAt,
 		/** How to pay the photographer, while the order waits for payment. */

@@ -155,3 +155,21 @@ export async function orderPrintPhotos(order: OrderWithItems) {
 		found.set(p.photo.id, { thumbUrl: p.thumbUrl, width: p.photo.width, height: p.photo.height });
 	return found;
 }
+
+/**
+ * Crop previews of an order's prints for its photographer (step 34): their own clean
+ * thumbnails, while the photos exist. Keyed by photo ID.
+ */
+export async function ownerPrintPhotos(photographerId: string, order: OrderWithItems) {
+	const found = new Map<string, { thumbUrl: string; width: number; height: number }>();
+	if (!order.prints.length) return found;
+	const wanted = new Set(order.prints.map((p) => p.photoId));
+	const rows = await forPhotographer(photographerId)
+		.photos.list(order.albumId)
+		.catch(() => []);
+	const mine = rows.filter((p) => wanted.has(p.id));
+	const links = await photoLinks.thumbs({ kind: 'owner' }, mine);
+	for (const p of mine)
+		found.set(p.id, { thumbUrl: links.get(p.id)!, width: p.width, height: p.height });
+	return found;
+}

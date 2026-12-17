@@ -1244,3 +1244,45 @@ the server prices prints and postage; checkout of prints waits for step 33.
   address rules (unit); and a phone run-through from print to paid (`e2e/prints.e2e.ts`).
 - **Database:** migration 0023 adds `client_order_print` and, on `client_order`,
   `postage_pence`, `print_copies` and the `ship_*` columns. Added only.
+
+## Fulfilment (step 34)
+
+- **Print files.** "Download print files" on an order with prints (`GET
+/api/v1/me/orders/{id}/print-files`) gives a zip with a folder "Order 1004 – Bea Buyer":
+  `order.txt` (buyer, address, each print with its crop in pixels and DPI, postage, total)
+  and one JPEG per print line, such as `01 Lustre print 10x8in ×2 – PR_1.jpg` (copies in the
+  name, not repeated files).
+  - Each is cut from the **clean original** at full resolution, turned the right way up
+    (`autoOrient`, then `extract`), quality 95 with no colour subsampling, the colour profile
+    kept, and DPI set so the long side opens at the print size.
+  - Every other piece of metadata is dropped, **GPS included**. sharp's `withDensity` alone
+    keeps the camera's EXIF, so a fresh EXIF block is written first (`withExif({ IFD0: {} })`).
+  - **Made as it downloads**; nothing is stored, so nothing counts towards storage. The zip
+    has no length and cannot resume (`print-zip.ts`, a small writer for files made on the
+    fly; album zips keep `zip.ts`). Each crop holds the original in memory, so a container
+    crops one file at a time across all print zips, each photographer has one print zip at a
+    time and a container three, and 30 an hour per account.
+  - A print whose photo was deleted (or whose album was deleted) is listed in `order.txt` as
+    "File no longer available" and has no file. A photo still listed whose original is
+    missing stops the zip short, never a zip with a file left out silently.
+- **Statuses.** For orders with prints only (409 `no_prints` otherwise):
+  - **Start** (`POST …/start`): Paid → In progress.
+  - **Mark sent** (`POST …/send`, `{ tracking? }`): from Paid or In progress → Sent.
+  - Both are compare-and-set, so a double click applies once.
+- **Tracking** is optional: a number or an `https://` link, up to 200 characters (another
+  scheme with `://` is refused). Links show as links; anything else as text. It can be
+  corrected on a Sent order (`PATCH /api/v1/me/orders/{id}`), without emailing again.
+- **Emails to the buyer**, in the studio's branding, pointing to the email with their link:
+  Start → "your prints are being prepared"; Mark sent → "your prints are on their way", with
+  the tracking. Mark paid on a print order now says to start on the prints.
+- **The Orders page:** Paid cards with prints have **Start**; In progress cards **Mark sent**
+  (opens the order at the tracking form). The order shows crop previews (the photographer's
+  own clean thumbnails), Download print files, Start, Mark sent with the tracking field, and
+  once sent the tracking with Change tracking.
+- **The buyer's page** reads Paid → Being prepared → Posted for orders with prints, with
+  "posted your prints on {date}" and the tracking.
+- **Tests:** crops, DPI, names, the sheet, real crops of a JPEG turned by EXIF, GPS removed,
+  the streamed zip read back by an independent reader, one crop at a time (unit); statuses,
+  emails, tracking rules and another photographer refused (database and isolation); and a
+  phone run-through from paid to posted with the zip checked (`e2e/prints.e2e.ts`).
+- **Database:** migration 0024 adds `client_order.tracking`. Added only.

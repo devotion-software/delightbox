@@ -41,3 +41,19 @@ describe('shipping addresses', () => {
 		expect(addressLines({ ...s, country: 'IE' }).at(-1)).toBe('IE');
 	});
 });
+
+describe('tracking (step 34)', () => {
+	it('takes a number or an https link; nothing is null', async () => {
+		const { trackingInput, trackingHref } = await import('./orders.ts');
+		expect(trackingInput.parse('  AB123456789GB ')).toBe('AB123456789GB');
+		expect(trackingInput.parse('')).toBeNull();
+		expect(trackingInput.parse('Royal Mail: AB1')).toBe('Royal Mail: AB1');
+		expect(trackingInput.safeParse('http://track.example/1').success).toBe(false);
+		expect(trackingInput.safeParse('javascript://x').success).toBe(false);
+		expect(trackingInput.safeParse('x'.repeat(201)).success).toBe(false);
+		expect(trackingHref('https://track.example/AB1?x=1')).toBe('https://track.example/AB1?x=1');
+		expect(trackingHref('AB123')).toBeNull();
+		expect(trackingHref('javascript:alert(1)')).toBeNull();
+		expect(trackingHref(null)).toBeNull();
+	});
+});

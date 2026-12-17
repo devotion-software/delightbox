@@ -1,4 +1,5 @@
 import { forPhotographer } from '#lib/server/data/index.ts';
+import { ownerPrintPhotos } from '#lib/server/served-photos.ts';
 import { photographerOrderView } from '#lib/server/views.ts';
 import type { PageServerLoad } from './$types';
 
@@ -8,9 +9,16 @@ import type { PageServerLoad } from './$types';
 export const load: PageServerLoad = async ({ locals, url }) => {
 	const data = forPhotographer(locals.photographerId!);
 	const [orders, selling] = await Promise.all([data.orders.list(), data.selling.settings()]);
+	const selected = url.searchParams.get('order');
+	// Crop previews for the open order's prints (step 34), with links that expire.
+	const open = orders.find((o) => o.id === selected);
+	const printPhotos = open
+		? Object.fromEntries(await ownerPrintPhotos(locals.photographerId!, open))
+		: {};
 	return {
 		orders: orders.map(photographerOrderView),
-		selected: url.searchParams.get('order'),
+		selected,
+		printPhotos,
 		hasInstructions: !!selling.paymentInstructions
 	};
 };

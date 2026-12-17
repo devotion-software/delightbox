@@ -135,7 +135,7 @@ export function orderFunctions(ctx: Context, photographerId: string) {
 			from: OrderStatus[],
 			to: OrderStatus,
 			extra: Partial<
-				Pick<OrderRow, 'paidAt' | 'refundedAt' | 'refundedPence' | 'stripeRefundId'>
+				Pick<OrderRow, 'paidAt' | 'refundedAt' | 'refundedPence' | 'stripeRefundId' | 'tracking'>
 			> = {}
 		) {
 			const current = await this.get(orderId);
@@ -152,6 +152,26 @@ export function orderFunctions(ctx: Context, photographerId: string) {
 			if (result.affectedRows !== 1)
 				throw new OrderStatusError(
 					`Order #${current.number} is ${current.status.replace('_', ' ')}, so this cannot be done.`
+				);
+			return this.get(orderId);
+		},
+
+		/** Changes the tracking of a sent order (step 34). No email. */
+		async setTracking(orderId: string, tracking: string | null) {
+			const current = await this.get(orderId);
+			const [result] = await db
+				.update(clientOrder)
+				.set({ tracking })
+				.where(
+					and(
+						owned(clientOrder, photographerId),
+						eq(clientOrder.id, orderId),
+						eq(clientOrder.status, 'sent')
+					)
+				);
+			if (result.affectedRows !== 1)
+				throw new OrderStatusError(
+					`Order #${current.number} is not sent, so it has no tracking to change.`
 				);
 			return this.get(orderId);
 		},

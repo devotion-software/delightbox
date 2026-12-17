@@ -2462,6 +2462,10 @@ const orderSchema = {
 		printCopies: { type: 'integer', description: 'Copies of prints in all' },
 		postagePence: { type: 'integer', description: 'Once per order with prints; in the total' },
 		shipping: shippingSchema,
+		tracking: {
+			type: ['string', 'null'],
+			description: 'A tracking number or https link, given when the prints were sent'
+		},
 		stripePaymentIntentId: { type: ['string', 'null'] },
 		placedAt: { type: 'string', format: 'date-time' },
 		paidAt: { type: ['string', 'null'], format: 'date-time' },
@@ -2486,6 +2490,17 @@ const orderAction = (summary: string, errors: object) => ({
 		}
 	}
 });
+const trackingBody = {
+	type: 'object',
+	additionalProperties: false,
+	properties: {
+		tracking: {
+			type: ['string', 'null'],
+			maxLength: 200,
+			description: 'A tracking number, or a link starting https://'
+		}
+	}
+};
 const wrongStatus = error('wrong_status: the order is not in a status this applies to');
 
 /** The photographer's orders (step 29). */
@@ -2523,10 +2538,61 @@ const MY_ORDER_PATHS = {
 				401: unauthorized,
 				404: notFound
 			}
+		},
+		patch: {
+			tags: ['Orders'],
+			summary: 'Correct the tracking of a sent order with prints. The buyer is not emailed again.',
+			requestBody: body({ ...trackingBody, required: ['tracking'] }),
+			responses: {
+				200: okWith('The order', { type: 'object', properties: { order: orderSchema } }),
+				400: invalid,
+				401: unauthorized,
+				404: notFound,
+				409: error('wrong_status (not sent) or no_prints')
+			}
+		}
+	},
+	'/api/v1/me/orders/{id}/start': orderAction(
+		'Start on an order’s prints: Paid → In progress. The buyer is emailed that their prints are being prepared.',
+		{ 409: error('wrong_status (not paid) or no_prints (nothing to post)') }
+	),
+	'/api/v1/me/orders/{id}/send': {
+		parameters: [orderIdParam],
+		post: {
+			tags: ['Orders'],
+			summary:
+				'Mark an order’s prints sent (from Paid or In progress), with an optional tracking number or https link. The buyer is emailed, with the tracking.',
+			requestBody: body(trackingBody),
+			responses: {
+				200: okWith('The order after the change', {
+					type: 'object',
+					properties: { order: orderSchema }
+				}),
+				400: invalid,
+				401: unauthorized,
+				404: notFound,
+				409: error('wrong_status (not paid or in progress) or no_prints')
+			}
+		}
+	},
+	'/api/v1/me/orders/{id}/print-files': {
+		parameters: [orderIdParam],
+		get: {
+			tags: ['Orders'],
+			summary: 'A zip of the order’s print files',
+			description:
+				'order.txt (address, each print with its crop in pixels) and one JPEG per print line, cut from the clean original at full resolution as the client chose it, colour profile kept and DPI set to the print size. Made as it downloads: no length, no resuming. One at a time per account; 30 an hour. A print whose photo was deleted is listed in order.txt with no file.',
+			responses: {
+				200: { description: 'The zip', content: { 'application/zip': {} } },
+				401: unauthorized,
+				404: notFound,
+				409: error('no_prints'),
+				429: error('too_many_requests')
+			}
 		}
 	},
 	'/api/v1/me/orders/{id}/mark-paid': orderAction(
-		'Mark an order paid that the buyer paid your own way (Awaiting payment only). Downloads unlock; digital orders go straight to Sent. The buyer is emailed.',
+		'Mark an order paid that the buyer paid your own way (Awaiting payment only). Downloads unlock; digital orders go straight to Sent, orders with prints stop at Paid. The buyer is emailed.',
 		{ 409: wrongStatus }
 	),
 	'/api/v1/me/orders/{id}/cancel': orderAction(

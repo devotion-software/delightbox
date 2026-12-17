@@ -111,8 +111,9 @@ with the browser), `src/lib/server/data/price-list.ts`, Account → Price list, 
 (`src/lib/gallery/basket.svelte.ts`), and prints in `/api/v1/galleries/{key}/basket/quote`.
 Checkout with prints is step 33: print lines, postage and the address in
 `src/lib/server/orders.ts` and `src/lib/server/data/orders.ts`, address rules in
-`src/lib/orders.ts`, Stripe's address in `src/lib/server/seller-gateway.ts`. Browser tests are
-in `e2e/prints.e2e.ts`.
+`src/lib/orders.ts`, Stripe's address in `src/lib/server/seller-gateway.ts`. Fulfilment is
+step 34: print files in `src/lib/server/print-files.ts` and `print-zip.ts`, Start and Mark
+sent in `src/lib/server/orders.ts`. Browser tests are in `e2e/prints.e2e.ts`.
 
 ## Arranging
 

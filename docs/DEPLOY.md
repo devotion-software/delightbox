@@ -380,6 +380,13 @@ In **test mode**, with the 3.5.4 setup:
 4. **Free postage.** Set postage to £0; Stripe's page says "Free UK postage".
 5. **Online payment off.** Order a print: the checkout asks for the address; a US zip code is
    refused. Awaiting payment shows the address; Mark paid → Paid (not Sent).
+6. **Print files (step 34).** On a paid print order, Download print files. Open each JPEG:
+   the crop matches what the buyer chose, it is the right way up, and its print size (in
+   Preview → Tools → Adjust Size, or Photoshop) is the size ordered. Try it on an order of
+   several large originals: note how long it takes on the server, and that the app stays
+   responsive meanwhile.
+7. **Posting.** Start → the buyer is emailed "being prepared". Mark sent with a tracking
+   link → emailed "on their way" with the link; their order page says Posted, with the link.
 
 ### 3.6 Check the visitor IP (once, and after any proxy change)
 

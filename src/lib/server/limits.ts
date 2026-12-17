@@ -52,6 +52,8 @@ export const LIMITS = {
 	orderView: [{ dimension: 'ip', limit: 600, windowMs: 10 * MINUTE }],
 	/** Photographer emails a buyer a new order link (step 29). */
 	orderLinkSend: [{ dimension: 'account', limit: 20, windowMs: HOUR }],
+	/** Photographer downloads an order's print files (step 34): each crops full-size originals. */
+	printFiles: [{ dimension: 'account', limit: 30, windowMs: HOUR }],
 	/** Someone opens an order link that does not exist: a guess at an order token. */
 	orderTokenGuess: [{ dimension: 'ip', limit: 30, windowMs: 10 * MINUTE }],
 	/** Photographer opens Stripe's sign-up pages for selling (step 26). */

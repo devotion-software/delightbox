@@ -6,7 +6,8 @@
 	import Dialog from '#lib/components/admin/Dialog.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
 	import { plural } from '#lib/format.ts';
-	import { ORDER_STATUS, addressLines } from '#lib/orders.ts';
+	import { ORDER_STATUS, addressLines, trackingHref } from '#lib/orders.ts';
+	import CropThumb from '#lib/components/CropThumb.svelte';
 	import { sizeText } from '#lib/price-list.ts';
 	import { formatPrice } from '#lib/prices.ts';
 	import type { PageProps } from './$types';
@@ -30,6 +31,10 @@
 	let error = $state('');
 	let notice = $state('');
 	let confirmRefund = $state(false);
+	// Marking prints sent (step 34): the form, and the tracking typed.
+	let sending = $state(false);
+	let editingTracking = $state(false);
+	let tracking = $state('');
 
 	const what = (o: Order) => {
 		const parts = [];
@@ -48,11 +53,20 @@
 				})
 			: '';
 	const paidOnline = (o: Order) => o.payment === 'online';
+	const paidNotice = (o: Order) =>
+		o.printCopies
+			? `Order #${o.number} is paid. Start on the prints when you're ready.`
+			: `Order #${o.number} is paid. The buyer can download their photos.`;
+	const startedNotice = (o: Order) =>
+		`Order #${o.number} is in progress. ${o.buyer.name} has been told.`;
 
 	function open(o: Order) {
 		error = '';
 		notice = '';
 		confirmRefund = false;
+		sending = false;
+		editingTracking = false;
+		tracking = '';
 		// eslint-disable-next-line svelte/no-navigation-without-resolve -- the resolved page with its query
 		void goto(`${resolve('/(app)/orders')}?order=${o.id}`, { reset: false });
 	}
@@ -62,22 +76,42 @@
 			void goto(resolve('/(app)/orders'), { reset: false, replace: true });
 	}
 
-	async function act(o: Order, action: 'mark-paid' | 'cancel' | 'refund' | 'link', done: string) {
+	async function act(
+		o: Order,
+		action: 'mark-paid' | 'cancel' | 'refund' | 'link' | 'start' | 'send' | 'tracking',
+		done: string,
+		body?: object
+	) {
 		busy = `${o.id}:${action}`;
 		error = '';
 		notice = '';
 		try {
-			const res = await fetch(`/api/v1/me/orders/${o.id}/${action}`, { method: 'POST' });
+			const res = await fetch(
+				action === 'tracking' ? `/api/v1/me/orders/${o.id}` : `/api/v1/me/orders/${o.id}/${action}`,
+				{
+					method: action === 'tracking' ? 'PATCH' : 'POST',
+					...(body
+						? { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }
+						: {})
+				}
+			);
 			if (res.ok) {
 				notice = done;
 				confirmRefund = false;
+				sending = false;
+				editingTracking = false;
 				await invalidateAll();
 			} else {
-				const body = (await res.json().catch(() => ({}))) as { message?: string };
+				const answer = (await res.json().catch(() => ({}))) as {
+					message?: string;
+					issues?: { message: string }[];
+				};
 				error =
 					res.status === 429
 						? 'Too many tries. Please wait a while.'
-						: (body.message ?? 'That did not work. Please try again.');
+						: (answer.issues?.[0]?.message ??
+							answer.message ??
+							'That did not work. Please try again.');
 			}
 		} catch {
 			error = 'Could not reach the server. Check your connection and try again.';
@@ -119,14 +153,25 @@
 								{#if o.status === 'awaiting_payment'}
 									<Button
 										busy={busy === `${o.id}:mark-paid`}
-										onclick={() =>
-											act(
-												o,
-												'mark-paid',
-												`Order #${o.number} is paid. The buyer can download their photos.`
-											)}
+										onclick={() => act(o, 'mark-paid', paidNotice(o))}
 									>
 										Mark paid<span class="visually-hidden"> #{o.number}</span>
+									</Button>
+								{:else if o.status === 'paid' && o.printCopies}
+									<Button
+										busy={busy === `${o.id}:start`}
+										onclick={() => act(o, 'start', startedNotice(o))}
+									>
+										Start<span class="visually-hidden"> #{o.number}</span>
+									</Button>
+								{:else if o.status === 'in_progress'}
+									<Button
+										onclick={() => {
+											open(o);
+											sending = true;
+										}}
+									>
+										Mark sent<span class="visually-hidden"> #{o.number}</span>
 									</Button>
 								{/if}
 							</li>
@@ -240,6 +285,112 @@
 					{/if}
 				</ul>
 
+				{#if o.prints.length}
+					<section class="prints" aria-labelledby="prints-heading">
+						<h3 id="prints-heading">Prints · {o.printCopies}</h3>
+						<ul>
+							{#each o.prints as p (p.id)}
+								{@const photo = data.printPhotos[p.photoId]}
+								<li>
+									{#if photo}
+										<CropThumb
+											src={photo.thumbUrl}
+											width={photo.width}
+											height={photo.height}
+											crop={p.crop}
+										/>
+									{/if}
+									<span>
+										{p.quantity} × {p.productName}, {sizeText(p.size)}
+										<span class="muted file">
+											{p.filename}{photo ? '' : ' · photo deleted'}
+										</span>
+									</span>
+								</li>
+							{/each}
+						</ul>
+						<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- an API download -->
+						<a class="download" href="/api/v1/me/orders/{o.id}/print-files" download>
+							Download print files
+						</a>
+						<p class="muted">
+							Full-size crops as {o.buyer.name} chose them, with a sheet of the order. Large orders take
+							a minute or two.
+						</p>
+						{#if o.status === 'sent'}
+							<p class="tracking">
+								{#if o.tracking}
+									Tracking:
+									{#if trackingHref(o.tracking)}
+										<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the carrier's https link -->
+										<a href={trackingHref(o.tracking)} target="_blank" rel="noopener noreferrer">
+											{o.tracking}
+										</a>
+									{:else}{o.tracking}{/if}
+								{:else}
+									<span class="muted">No tracking given.</span>
+								{/if}
+								{#if !editingTracking}
+									<Button
+										variant="quiet"
+										onclick={() => {
+											tracking = o.tracking ?? '';
+											editingTracking = true;
+										}}
+									>
+										Change tracking
+									</Button>
+								{/if}
+							</p>
+						{/if}
+						{#if sending || editingTracking}
+							<form
+								class="send"
+								onsubmit={(e) => {
+									e.preventDefault();
+									if (editingTracking)
+										void act(o, 'tracking', 'Tracking saved.', {
+											tracking: tracking.trim() || null
+										});
+									else
+										void act(
+											o,
+											'send',
+											`Order #${o.number} is sent. ${o.buyer.name} has been told.`,
+											{ tracking: tracking.trim() || null }
+										);
+								}}
+							>
+								<label>
+									<span>Tracking number or link (optional)</span>
+									<input maxlength="200" autocomplete="off" bind:value={tracking} />
+								</label>
+								<div class="actions">
+									<Button
+										type="submit"
+										variant="primary"
+										busy={busy === `${o.id}:send` || busy === `${o.id}:tracking`}
+									>
+										{editingTracking ? 'Save tracking' : 'Mark sent'}
+									</Button>
+									<Button
+										variant="quiet"
+										onclick={() => {
+											sending = false;
+											editingTracking = false;
+										}}
+									>
+										Not now
+									</Button>
+								</div>
+								{#if !editingTracking}
+									<p class="muted">{o.buyer.name} is emailed that their prints are on their way.</p>
+								{/if}
+							</form>
+						{/if}
+					</section>
+				{/if}
+
 				{#if confirmRefund}
 					<div class="confirm" role="group" aria-labelledby="refund-q">
 						<p id="refund-q">
@@ -269,12 +420,7 @@
 							<Button
 								variant="primary"
 								busy={busy === `${o.id}:mark-paid`}
-								onclick={() =>
-									act(
-										o,
-										'mark-paid',
-										`Order #${o.number} is paid. The buyer can download their photos.`
-									)}
+								onclick={() => act(o, 'mark-paid', paidNotice(o))}
 							>
 								Mark paid
 							</Button>
@@ -283,6 +429,23 @@
 								onclick={() => act(o, 'cancel', `Order #${o.number} is cancelled.`)}
 							>
 								Cancel order
+							</Button>
+						{/if}
+						{#if o.status === 'paid' && o.printCopies}
+							<Button
+								variant="primary"
+								busy={busy === `${o.id}:start`}
+								onclick={() => act(o, 'start', startedNotice(o))}
+							>
+								Start
+							</Button>
+						{/if}
+						{#if (o.status === 'paid' || o.status === 'in_progress') && o.printCopies && !sending}
+							<Button
+								variant={o.status === 'in_progress' ? 'primary' : undefined}
+								onclick={() => (sending = true)}
+							>
+								Mark sent
 							</Button>
 						{/if}
 						{#if o.status === 'paid' || o.status === 'in_progress' || o.status === 'sent'}
@@ -437,6 +600,62 @@
 	}
 	address {
 		font-style: normal;
+	}
+	.prints h3 {
+		margin: 16px 0 8px;
+		font-size: 16px;
+	}
+	.prints ul {
+		margin: 0 0 12px;
+		padding: 0;
+		list-style: none;
+	}
+	.prints li {
+		display: flex;
+		gap: 12px;
+		align-items: center;
+		padding: 6px 0;
+	}
+	.prints .file {
+		display: block;
+		font-size: 14px;
+		overflow-wrap: anywhere;
+	}
+	.download {
+		display: inline-flex;
+		align-items: center;
+		min-height: 44px;
+		color: inherit;
+		font-weight: 600;
+	}
+	.tracking {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 12px;
+		align-items: center;
+		overflow-wrap: anywhere;
+	}
+	.send {
+		display: grid;
+		gap: 12px;
+		margin-top: 8px;
+	}
+	.send label {
+		display: grid;
+		gap: 4px;
+		font-weight: 600;
+	}
+	.send input {
+		box-sizing: border-box;
+		width: 100%;
+		min-height: 44px;
+		padding: 0 12px;
+		border: 1px solid currentColor;
+		border-radius: 8px;
+		background: transparent;
+		color: inherit;
+		font: inherit;
+		font-weight: 400;
 	}
 	.items li span:first-child {
 		overflow-wrap: anywhere;

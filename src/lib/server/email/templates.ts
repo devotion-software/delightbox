@@ -349,10 +349,12 @@ export function newOrderEmail(input: {
  */
 export function orderUpdateEmail(input: {
 	brand: Brand;
-	change: 'paid' | 'cancelled' | 'refunded';
+	change: 'paid' | 'cancelled' | 'refunded' | 'started' | 'sent';
 	number: number;
 	album: string;
 	total: string;
+	/** Sent prints (step 34): a tracking number or https link, if given. */
+	tracking?: string | null;
 	/** "16 December 2026": when the order email with the link was sent. */
 	placedOn: string;
 	/** Whether the order has downloads and prints (step 33); downloads only by default. */
@@ -367,7 +369,9 @@ export function orderUpdateEmail(input: {
 			? `Order #${number} is paid: your photos are ready`
 			: `Order #${number} is paid`,
 		cancelled: `Order #${number} is cancelled`,
-		refunded: `Order #${number} is refunded`
+		refunded: `Order #${number} is refunded`,
+		started: `Order #${number}: your prints are being prepared`,
+		sent: `Order #${number}: your prints are on their way`
 	}[change];
 	const lines = {
 		paid: [
@@ -384,6 +388,15 @@ export function orderUpdateEmail(input: {
 			downloads
 				? 'A card refund usually reaches your account within 5 to 10 working days. The downloads for this order are no longer available.'
 				: 'A card refund usually reaches your account within 5 to 10 working days.'
+		],
+		started: [
+			`${brand.name} is preparing the prints for order #${number} (${album}).`,
+			`We'll email you again when they are posted. Your order page, from the link in our email of ${placedOn}, shows how it is going.`
+		],
+		sent: [
+			`${brand.name} has posted the prints for order #${number} (${album}).`,
+			...(input.tracking ? [`Tracking: ${input.tracking}`] : []),
+			`Your order page is at the link in our email of ${placedOn}.`
 		]
 	}[change];
 	const footer = `Reply to this email to reach ${brand.name}.`;

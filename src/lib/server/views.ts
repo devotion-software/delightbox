@@ -242,6 +242,8 @@ export function photographerOrderView(o: OrderWithItems) {
 		postagePence: o.postagePence,
 		/** Where to post the prints; null until known (online: once paid). */
 		shipping: shippingOf(o),
+		/** A tracking number or https link, once sent (step 34). */
+		tracking: o.tracking,
 		stripePaymentIntentId: o.stripePaymentIntentId,
 		placedAt: o.createdAt,
 		paidAt: o.paidAt,

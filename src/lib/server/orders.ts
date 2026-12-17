@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { plural } from '../format.ts';
 import { formatPrice, priceBasket, type Basket } from '../prices.ts';
 import { pricePrints, sizeText, type PrintLine } from '../price-list.ts';
-import { addressLines, shippingInput } from '../orders.ts';
+import { addressLines, shippingInput, trackingInput } from '../orders.ts';
 import { brandFor } from './branding.ts';
 import { ConflictError, InvalidInputError, parseInput } from './data/errors.ts';
 import type { createDataLayer } from './data/layer.ts';
@@ -163,7 +163,10 @@ export function createOrders(deps: {
 		});
 
 	/** Tells the buyer about a change the photographer made, in the studio's branding. */
-	async function emailUpdate(order: OrderWithItems, change: 'paid' | 'cancelled' | 'refunded') {
+	async function emailUpdate(
+		order: OrderWithItems,
+		change: 'paid' | 'cancelled' | 'refunded' | 'started' | 'sent'
+	) {
 		const me = await data.forPhotographer(order.photographerId).photographer.get();
 		const contact = await data.stripeRecords.contactOf(order.photographerId);
 		await deps.sendEmail({
@@ -178,12 +181,21 @@ export function createOrders(deps: {
 				total: formatPrice(order.totalPence),
 				placedOn: dateOf(order.createdAt),
 				downloads: order.items.length > 0,
-				prints: order.prints.length > 0
+				prints: order.prints.length > 0,
+				tracking: order.tracking
 			}),
 			photographerId: order.photographerId,
 			fromName: me.businessName,
 			replyTo: contact.email
 		});
+	}
+
+	/** Start and Mark sent apply to orders with prints only (step 34). */
+	async function printOrder(photographerId: string, orderId: string) {
+		const order = await data.forPhotographer(photographerId).orders.get(orderId);
+		if (order.printCopies === 0)
+			throw new ConflictError('no_prints', `Order #${order.number} has no prints to post.`);
+		return order;
 	}
 
 	/** Applies what Stripe says about an order's payment page. */
@@ -456,6 +468,44 @@ export function createOrders(deps: {
 				);
 			await emailUpdate(order, 'paid');
 			return order;
+		},
+
+		/** The photographer starts on the prints: Paid → In progress, and the buyer is told. */
+		async start(photographerId: string, orderId: string) {
+			await printOrder(photographerId, orderId);
+			const order = await data
+				.forPhotographer(photographerId)
+				.orders.changeStatus(orderId, ['paid'], 'in_progress');
+			await emailUpdate(order, 'started');
+			return order;
+		},
+
+		/** The prints are posted, with tracking if given: Sent, and the buyer is told. */
+		async send(photographerId: string, orderId: string, input: { tracking?: string | null }) {
+			const { tracking } = parseInput(
+				z.object({ tracking: trackingInput.nullish().transform((t) => t ?? null) }),
+				input
+			);
+			await printOrder(photographerId, orderId);
+			const order = await data
+				.forPhotographer(photographerId)
+				.orders.changeStatus(orderId, ['paid', 'in_progress'], 'sent', { tracking });
+			await emailUpdate(order, 'sent');
+			return order;
+		},
+
+		/** Corrects the tracking of a sent order. No email. */
+		async setTracking(
+			photographerId: string,
+			orderId: string,
+			input: { tracking?: string | null }
+		) {
+			const { tracking } = parseInput(
+				z.object({ tracking: trackingInput.nullish().transform((t) => t ?? null) }),
+				input
+			);
+			await printOrder(photographerId, orderId);
+			return data.forPhotographer(photographerId).orders.setTracking(orderId, tracking);
 		},
 
 		/** An order never paid, called off. */

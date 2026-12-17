@@ -1001,6 +1001,8 @@ export const clientOrder = mysqlTable(
 		shipCounty: varchar('ship_county', { length: 100 }),
 		shipPostcode: varchar('ship_postcode', { length: 16 }),
 		shipCountry: char('ship_country', { length: 2 }),
+		/** A tracking number or https link, given when marked sent (step 34). */
+		tracking: varchar('tracking', { length: 200 }),
 		...timestamps
 	},
 	(t) => [

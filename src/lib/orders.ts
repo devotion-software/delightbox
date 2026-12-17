@@ -66,3 +66,27 @@ export const addressLines = (s: Shipping) =>
 	[s.name, s.line1, s.line2, s.city, s.county, s.postcode, s.country === 'GB' ? null : s.country]
 		.map((l) => l?.trim())
 		.filter((l): l is string => !!l);
+
+/**
+ * A tracking number or link, given when prints are sent (step 34). Optional; a link must be
+ * https, so the buyer's page can show it as a link without risk.
+ */
+export const trackingInput = z
+	.string()
+	.trim()
+	.max(200, 'Keep the tracking under 200 characters')
+	.refine((t) => !/^[a-z][a-z0-9+.-]*:\/\//i.test(t) || trackingHref(t) !== null, {
+		message: 'A tracking link must start with https://'
+	})
+	.transform((t) => t || null);
+
+/** The tracking as a link, when it is an https address. */
+export function trackingHref(tracking: string | null) {
+	if (!tracking || !/^https:\/\//i.test(tracking)) return null;
+	try {
+		const url = new URL(tracking);
+		return url.protocol === 'https:' && url.hostname ? url.href : null;
+	} catch {
+		return null;
+	}
+}

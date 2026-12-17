@@ -1,0 +1,80 @@
+import { apiError } from './auth/access.ts';
+import { forPhotographer } from './data/index.ts';
+import { NotFoundError } from './data/errors.ts';
+import { attachment } from './download-name.ts';
+import { tooManyRequests } from './limits.ts';
+import { printFiles, type PrintPhoto } from './print-files.ts';
+import { streamZip } from './print-zip.ts';
+import { checkLimit } from './rate-limit.ts';
+import { storage } from './storage/index.ts';
+import { createZipSlots } from './zip-slots.ts';
+import { toStream } from './zip.ts';
+
+// The photographer's "Download print files" (step 34). Cropping a full-size original takes
+// memory (up to a 200 MB file and its decoded pixels), so this container crops one file at a
+// time, each photographer has one such zip going at once, and the container three.
+
+const slots = createZipSlots(1, 3);
+let queue: Promise<unknown> = Promise.resolve();
+
+/** Runs crops one after another across every print zip in this container. */
+function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
+	const run = queue.then(work, work);
+	queue = run.catch(() => {});
+	return run;
+}
+
+async function readAll(key: string) {
+	const stream = await storage.readFrom(key, 0);
+	if (!stream) return null;
+	const chunks: Uint8Array[] = [];
+	let size = 0;
+	for await (const chunk of stream) {
+		chunks.push(chunk);
+		size += chunk.length;
+	}
+	const all = new Uint8Array(size);
+	let at = 0;
+	for (const c of chunks) {
+		all.set(c, at);
+		at += c.length;
+	}
+	return all;
+}
+
+/** The zip of an order's print files, after the owner check in `orders.get`. */
+export async function printFilesResponse(photographerId: string, orderId: string) {
+	const me = forPhotographer(photographerId);
+	const order = await me.orders.get(orderId);
+	if (order.prints.length === 0) return apiError(409, 'no_prints');
+	const limit = await checkLimit('printFiles', { account: photographerId });
+	if (!limit.allowed) return tooManyRequests(limit);
+	// A deleted album's photos are no longer listed: its prints show as unavailable.
+	const photos: PrintPhoto[] = await me.photos.list(order.albumId).catch((e: unknown) => {
+		if (e instanceof NotFoundError) return [];
+		throw e;
+	});
+	const studio = (await me.photographer.get()).businessName;
+
+	const release = slots.take(photographerId);
+	if (!release) return tooManyRequests({ retryAfterSeconds: 60 });
+	const files = printFiles(order, studio, photos, readAll, oneAtATime);
+	async function* body() {
+		try {
+			yield* streamZip(files);
+		} catch (error) {
+			// The photographer sees a download that stopped short, never a broken zip.
+			console.error(`[print-files] order ${order.id} stopped: ${String(error)}`);
+			throw error;
+		}
+	}
+	return new Response(toStream(body(), release), {
+		headers: {
+			'content-type': 'application/zip',
+			'content-disposition': attachment(`order-${order.number}-prints.zip`),
+			'x-content-type-options': 'nosniff',
+			'cache-control': 'private, no-store',
+			'accept-ranges': 'none'
+		}
+	});
+}

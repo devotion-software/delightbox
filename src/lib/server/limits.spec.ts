@@ -20,6 +20,7 @@ describe('limits', () => {
 			'orderTokenGuess',
 			'orderView',
 			'photoDownload',
+			'printFiles',
 			'sellerConnect',
 			'signinCodeGuess',
 			'signinCodeRequest',

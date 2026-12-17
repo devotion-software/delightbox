@@ -1,6 +1,6 @@
 import { eq } from 'drizzle-orm';
 import { afterAll, beforeEach, describe, expect, it } from 'vitest';
-import { ConflictError, InvalidInputError } from './data/errors.ts';
+import { ConflictError, InvalidInputError, NotFoundError } from './data/errors.ts';
 import type { OutboxMessage } from './data/email-outbox.ts';
 import { photographer, user } from './data/schema.ts';
 import { insertPhoto, makeAccount, testDataLayer } from './data/test-fixtures.ts';
@@ -751,5 +751,86 @@ describe('orders with prints (step 33)', () => {
 		await a.me.albums.update(a.albumId, { printOrdersEnabled: false });
 		expect(await place([a.prints[0]])).toBeInstanceOf(InvalidInputError);
 		expect(await a.me.orders.list(a.albumId)).toHaveLength(2);
+	});
+
+	it('fulfilment (step 34): Start, Mark sent with tracking, emails, and tracking changes', async () => {
+		const a = await printSeller('Prints fulfil');
+		const placed = await orders.place(await a.gallery(), a.urlKey, {
+			photoIds: [],
+			wholeAlbum: false,
+			...buyer,
+			prints: a.prints,
+			shipping: address
+		});
+		const order = (await env.data.clientOrders.byTokenHash(sha256(placed.token)))!;
+		// Not before it is paid.
+		await expect(orders.start(a.id, order.id)).rejects.toBeInstanceOf(ConflictError);
+		await orders.markPaid(a.id, order.id);
+		sent = [];
+
+		const started = await orders.start(a.id, order.id);
+		expect(started.status).toBe('in_progress');
+		expect(sent.map((m) => [m.kind, m.to])).toEqual([['order_started', 'bea@example.test']]);
+		expect(sent[0].subject).toBe(`Order #${order.number}: your prints are being prepared`);
+		// Twice: refused, no second email.
+		await expect(orders.start(a.id, order.id)).rejects.toThrow('in progress');
+		expect(sent).toHaveLength(1);
+
+		// A bad tracking link: refused, still in progress.
+		await expect(
+			orders.send(a.id, order.id, { tracking: 'http://track.example/1' })
+		).rejects.toBeInstanceOf(InvalidInputError);
+		const shipped = await orders.send(a.id, order.id, { tracking: ' AB123456789GB ' });
+		expect(shipped).toMatchObject({ status: 'sent', tracking: 'AB123456789GB' });
+		expect(sent.at(-1)).toMatchObject({ kind: 'order_sent' });
+		expect(sent.at(-1)!.text).toContain('Tracking: AB123456789GB');
+		expect(sent.at(-1)!.subject).toBe(`Order #${order.number}: your prints are on their way`);
+		await expect(orders.send(a.id, order.id, {})).rejects.toThrow('sent');
+
+		// Correcting the tracking: saved, no email; cleared to none.
+		const count = sent.length;
+		expect(
+			(await orders.setTracking(a.id, order.id, { tracking: 'https://track.example/AB1' })).tracking
+		).toBe('https://track.example/AB1');
+		expect((await orders.setTracking(a.id, order.id, { tracking: '' })).tracking).toBeNull();
+		expect(sent).toHaveLength(count);
+
+		// Refunds still work from Sent.
+		expect((await orders.refund(a.id, order.id)).status).toBe('refunded');
+		await expect(orders.setTracking(a.id, order.id, { tracking: 'AB1' })).rejects.toBeInstanceOf(
+			ConflictError
+		);
+	});
+
+	it('Mark sent works straight from Paid; downloads-only orders have nothing to post', async () => {
+		const a = await printSeller('Prints straight');
+		const place = async (body: object) =>
+			(await env.data.clientOrders.byTokenHash(
+				sha256(
+					(
+						await orders.place(await a.gallery(), a.urlKey, {
+							photoIds: [],
+							wholeAlbum: false,
+							...buyer,
+							...body
+						})
+					).token
+				)
+			))!;
+		const prints = await place({ prints: [a.prints[0]], shipping: address });
+		await orders.markPaid(a.id, prints.id);
+		expect((await orders.send(a.id, prints.id, {})).tracking).toBeNull();
+
+		const digital = await place({ photoIds: [a.photoIds[0]] });
+		await orders.markPaid(a.id, digital.id);
+		const refused = await orders.start(a.id, digital.id).catch((e: unknown) => e);
+		expect(refused).toMatchObject({ code: 'no_prints' });
+		expect(await orders.send(a.id, digital.id, {}).catch((e: unknown) => e)).toMatchObject({
+			code: 'no_prints'
+		});
+		// Another photographer cannot touch it.
+		const other = await printSeller('Prints other');
+		await expect(orders.start(other.id, prints.id)).rejects.toBeInstanceOf(NotFoundError);
+		await expect(orders.send(other.id, prints.id, {})).rejects.toBeInstanceOf(NotFoundError);
 	});
 });

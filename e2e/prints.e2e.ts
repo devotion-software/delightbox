@@ -546,3 +546,95 @@ test('placing an order re-prices prints and refuses ones no longer offered', asy
 		'prints'
 	]);
 });
+
+// Step 34: fulfilment.
+
+test('a photographer posts prints on a phone: files, Start, Mark sent with tracking', async ({
+	page,
+	request,
+	browser
+}) => {
+	const a = await printingAlbum(page, request, 'Phone Print Fulfil');
+	const placed = await request.post(`/api/v1/galleries/${a.key}/orders`, {
+		data: {
+			email: 'bea@example.test',
+			name: 'Bea Buyer',
+			prints: [
+				{
+					id: 'l1',
+					photoId: a.photoId,
+					sizeId: a.tenByEight,
+					quantity: 2,
+					crop: { x: 1 / 12, y: 0, w: 5 / 6, h: 1 }
+				}
+			],
+			shipping: { name: 'Bea Buyer', line1: '1 High St', city: 'Leeds', postcode: 'LS1 1AA' }
+		}
+	});
+	expect(placed.status()).toBe(201);
+	const { token, number } = (await placed.json()) as { token: string; number: number };
+	const [mine] = ((await (await a.api.get('/me/orders')).json()) as { orders: { id: string }[] })
+		.orders;
+	expect((await a.api.post(`/me/orders/${mine.id}/mark-paid`)).status()).toBe(200);
+
+	// Another photographer can do none of it.
+	const other = await album(page, request, 'Phone Print Other');
+	for (const res of [
+		await other.api.get(`/me/orders/${mine.id}/print-files`),
+		await other.api.post(`/me/orders/${mine.id}/start`),
+		await other.api.post(`/me/orders/${mine.id}/send`, {})
+	])
+		expect(res.status()).toBe(404);
+
+	// The print files: the sheet and one crop, 1000 × 800 from the 1200 × 800 photo.
+	const zip = await a.api.get(`/me/orders/${mine.id}/print-files`);
+	expect(zip.status()).toBe(200);
+	expect(zip.headers()['content-disposition']).toContain(`order-${number}-prints.zip`);
+	const body = await zip.body();
+	expect(body.subarray(0, 4)).toEqual(Buffer.from([0x50, 0x4b, 0x03, 0x04]));
+	expect(body.includes(Buffer.from('order.txt'))).toBe(true);
+	expect(body.includes(Buffer.from('Crop: 1000 × 800 px from 100, 0 of 1200 × 800'))).toBe(true);
+
+	// On a phone: the board's Start, then the detail with previews and Mark sent.
+	await signInWithCode(page, a.email);
+	await page.setViewportSize(PHONE);
+	await page.goto('/orders');
+	await page
+		.getByRole('region', { name: 'Paid · 1' })
+		.getByRole('button', { name: `Start #${number}` })
+		.click();
+	await expect(page.getByRole('region', { name: 'In progress · 1' })).toBeVisible();
+	await page
+		.getByRole('region', { name: 'In progress · 1' })
+		.getByRole('button', { name: `Mark sent #${number}` })
+		.click();
+	const detail = page.getByRole('dialog', { name: `Order #${number}` });
+	await expect(detail.getByRole('link', { name: 'Download print files' })).toBeVisible();
+	await expect(detail.locator('.crop-thumb img')).toBeVisible();
+	const field = detail.getByLabel('Tracking number or link (optional)');
+	await field.fill('http://track.example/AB1');
+	await detail.getByRole('button', { name: 'Mark sent' }).click();
+	await expect(detail.getByText('A tracking link must start with https://')).toBeVisible();
+	await field.fill('https://track.example/AB1');
+	await checkPhone(page, 'orders-mark-sent');
+	await detail.getByRole('button', { name: 'Mark sent' }).click();
+	await expect(detail.getByRole('status')).toContainText('is sent');
+	await expect(detail.getByRole('link', { name: 'https://track.example/AB1' })).toBeVisible();
+	await expectAccessible(page);
+
+	// Corrected to a plain number, without emailing again.
+	await detail.getByRole('button', { name: 'Change tracking' }).click();
+	await field.fill('AB123456789GB');
+	await detail.getByRole('button', { name: 'Save tracking' }).click();
+	await expect(detail.getByText('Tracking: AB123456789GB')).toBeVisible();
+
+	// The buyer sees it posted, with the tracking.
+	const context = await browser.newContext({ viewport: PHONE });
+	const c = await context.newPage();
+	await c.goto(`/orders/${token}`);
+	await expect(c.getByText('Posted', { exact: true })).toBeVisible();
+	await expect(c.getByText(/Phone Print Fulfil posted your prints on/)).toBeVisible();
+	await expect(c.getByText('Tracking: AB123456789GB')).toBeVisible();
+	await checkPhone(c, 'order-posted');
+	await context.close();
+});

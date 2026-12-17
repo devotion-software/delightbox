@@ -42,6 +42,18 @@
 		refunded: 'Refunded',
 		cancelled: 'Cancelled'
 	};
+	// Orders with prints (step 34) say how the posting is going.
+	const PRINT_STATUS: Record<string, string> = {
+		in_progress: 'Being prepared',
+		sent: 'Posted'
+	};
+	const dayOf = (d: Date | string) =>
+		new Date(d).toLocaleDateString('en-GB', {
+			day: 'numeric',
+			month: 'long',
+			year: 'numeric',
+			timeZone: 'Europe/London'
+		});
 	const placed = $derived(
 		new Date(o.placedAt).toLocaleDateString('en-GB', {
 			day: 'numeric',
@@ -74,7 +86,9 @@
 	<h1>Order #{o.number}</h1>
 	<p class="meta">{o.album} · {placed}</p>
 	<p class="status" role="status">
-		<span class="badge" class:paid>{STATUS[o.status]}</span>
+		<span class="badge" class:paid>
+			{hasPrints ? (PRINT_STATUS[o.status] ?? STATUS[o.status]) : STATUS[o.status]}
+		</span>
 	</p>
 
 	{#if data.backFromStripe && paid}
@@ -160,10 +174,25 @@
 					{#each addressLines(o.shipping) as line, i (i)}{line}<br />{/each}
 				</address>
 			{/if}
-			{#if paid && o.status !== 'sent'}
+			{#if o.status === 'paid'}
 				<p>{o.studio.name} will post your prints.</p>
+			{:else if o.status === 'in_progress'}
+				<p>{o.studio.name} is preparing your prints.</p>
 			{:else if o.status === 'sent'}
-				<p>{o.studio.name} has posted your prints.</p>
+				<p>
+					{o.studio.name} posted your prints{o.statusChangedAt
+						? ` on ${dayOf(o.statusChangedAt)}`
+						: ''}.
+				</p>
+				{#if o.tracking}
+					<p class="tracking">
+						Tracking:
+						{#if o.trackingHref}
+							<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the carrier's https link -->
+							<a href={o.trackingHref} target="_blank" rel="noopener noreferrer">{o.tracking}</a>
+						{:else}{o.tracking}{/if}
+					</p>
+				{/if}
 			{/if}
 		</section>
 	{/if}
@@ -317,6 +346,12 @@
 	h3 {
 		margin: 20px 0 4px;
 		font-size: 15px;
+	}
+	.tracking {
+		overflow-wrap: anywhere;
+	}
+	.tracking a {
+		color: inherit;
 	}
 	address {
 		font-style: normal;
