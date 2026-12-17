@@ -98,7 +98,7 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - Coolify keeps the old container serving until the new one passes its health check, so both
   versions briefly share the database. Every migration must work with the previous release:
   add first, remove in a later release.
-- Daily database backup at 03:00 to the `gallery-db-backups` R2 bucket, kept 30 days in R2 and
+- Daily database backup at 03:00 to the `delightbox-db-backups` R2 bucket, kept 30 days in R2 and
   7 days on the server. Restore tested with `scripts/restore-test.sh`.
 - **Waiting on the product name:** Git repo (private GitHub, Coolify GitHub App), domain, whether
   DNS goes through Cloudflare's proxy (suggested: yes), and R2 location (suggested: EU

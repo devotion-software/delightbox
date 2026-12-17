@@ -31,13 +31,13 @@ R2 object storage → Create bucket, three times. Choose the same location for a
 
 | Bucket                  | Holds                                        |
 | ----------------------- | -------------------------------------------- |
-| `gallery-photos`        | Originals, previews and thumbnails (private) |
-| `gallery-photos-backup` | Nightly copy of originals (02:00 UTC)        |
-| `gallery-db-backups`    | Coolify's database backups                   |
+| `delightbox`            | Originals, previews and thumbnails (private) |
+| `delightbox-backup`     | Nightly copy of originals (02:00 UTC)        |
+| `delightbox-db-backups` | Coolify's database backups                   |
 
 Leave public access **off** on all three (CLAUDE.md rule 2).
 
-### 1.2 CORS on `gallery-photos`
+### 1.2 CORS on `delightbox`
 
 Browsers upload straight to this bucket. Bucket → Settings → CORS Policy → Add CORS policy →
 JSON tab. Paste `docs/r2-cors.json`. `ETag` must be exposed: multipart
@@ -55,10 +55,10 @@ the app's Coolify terminal. It sets the same CORS rule (for `ORIGIN`) and lifecy
 R2 overview → Account Details → API Tokens → Manage → Create Account API token. Make two, each
 with **Object Read & Write** and limited to specific buckets:
 
-| Token name           | Buckets                                   | Used by          |
-| -------------------- | ----------------------------------------- | ---------------- |
-| `gallery-app`        | `gallery-photos`, `gallery-photos-backup` | The app (step 8) |
-| `gallery-db-backups` | `gallery-db-backups`                      | Coolify backups  |
+| Token name              | Buckets                           | Used by          |
+| ----------------------- | --------------------------------- | ---------------- |
+| `delightbox-app`        | `delightbox`, `delightbox-backup` | The app (step 8) |
+| `delightbox-db-backups` | `delightbox-db-backups`           | Coolify backups  |
 
 Each shows an Access Key ID and a Secret Access Key **once**. Put them straight into Coolify
 (below) or your password manager.
@@ -80,10 +80,10 @@ Storage (sidebar) → New storage → Type S3:
 | Field                   | Value                                                     |
 | ----------------------- | --------------------------------------------------------- |
 | Name                    | `r2-db-backups`                                           |
-| Bucket                  | `gallery-db-backups`                                      |
+| Bucket                  | `delightbox-db-backups`                                   |
 | Region                  | `auto`                                                    |
 | Endpoint                | `<R2_ENDPOINT>` (protocol https, host without `https://`) |
-| Access Key / Secret Key | the `gallery-db-backups` token                            |
+| Access Key / Secret Key | the `delightbox-db-backups` token                         |
 
 Validate Connection & Continue.
 
@@ -166,16 +166,16 @@ Sign-in (step 6):
 Passkeys belong to the host name in `ORIGIN`. Passkeys made on one domain do not work on
 another, so settle the final domain before inviting real photographers.
 
-Photo storage (step 8), with the `gallery-app` token from 1.3:
+Photo storage (step 8), with the `delightbox-app` token from 1.3:
 
-| Name                   | Value                         |
-| ---------------------- | ----------------------------- |
-| `S3_ENDPOINT`          | `<R2_ENDPOINT>`               |
-| `S3_REGION`            | `auto`                        |
-| `S3_ACCESS_KEY_ID`     | `gallery-app` Access Key ID   |
-| `S3_SECRET_ACCESS_KEY` | `gallery-app` Secret (secret) |
-| `S3_BUCKET_PHOTOS`     | `gallery-photos`              |
-| `S3_BUCKET_BACKUP`     | `gallery-photos-backup`       |
+| Name                   | Value                            |
+| ---------------------- | -------------------------------- |
+| `S3_ENDPOINT`          | `<R2_ENDPOINT>`                  |
+| `S3_REGION`            | `auto`                           |
+| `S3_ACCESS_KEY_ID`     | `delightbox-app` Access Key ID   |
+| `S3_SECRET_ACCESS_KEY` | `delightbox-app` Secret (secret) |
+| `S3_BUCKET_PHOTOS`     | `delightbox`                     |
+| `S3_BUCKET_BACKUP`     | `delightbox-backup`              |
 
 After the first deploy, on a real iPhone and Android phone: hold a photo on an album page and
 drag it to another place, and drag a folder by its handle (step 10 was tested only with
@@ -245,7 +245,7 @@ SELECT COUNT(*), MAX(attempts), MAX(last_error) FROM storage_deletion;
 ```
 
 A growing `storage_deletion` count with errors means the app cannot delete from R2: check the
-`gallery-app` token. Rows are retried every few minutes, up to every six hours, until it works.
+`delightbox-app` token. Rows are retried every few minutes, up to every six hours, until it works.
 
 ### 3.5 Deploy
 
@@ -420,7 +420,7 @@ stops using something.
 
 Required before the beta (docs/PHASES.md). Do it once now as well.
 
-1. Download the newest file from `gallery-db-backups` (R2 dashboard, or Coolify → Backups).
+1. Download the newest file from `delightbox-db-backups` (R2 dashboard, or Coolify → Backups).
 2. Locally: `npm run db:up`, then `sh scripts/restore-test.sh <file>`.
 3. The script accepts `.sql` and `.sql.gz`. If Coolify's backup file is another format,
    note it here and the script will be updated.
@@ -436,13 +436,13 @@ first and take a fresh backup of the current state.
 
 ### 5.1 Restoring photos
 
-`gallery-photos-backup` holds a copy of every original (not previews or thumbnails) made the
+`delightbox-backup` holds a copy of every original (not previews or thumbnails) made the
 night after upload, under the same keys. Deleting a photo, or purging an album, removes its
 backup copy too. To copy originals back, for example one photographer's, with the AWS CLI and
-the `gallery-app` token:
+the `delightbox-app` token:
 
 ```sh
-aws s3 sync s3://gallery-photos-backup/<photographerId>/ s3://gallery-photos/<photographerId>/ \
+aws s3 sync s3://delightbox-backup/<photographerId>/ s3://delightbox/<photographerId>/ \
   --endpoint-url <R2_ENDPOINT> --exclude '*' --include '*/original.jpg'
 ```
 

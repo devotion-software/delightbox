@@ -7,7 +7,7 @@
 #   npm run db:up
 #   sh scripts/restore-test.sh path/to/backup.sql.gz      (or a plain .sql file)
 #
-# Download the backup from the gallery-db-backups R2 bucket (or Coolify's Backups page) first.
+# Download the backup from the delightbox-db-backups R2 bucket (or Coolify's Backups page) first.
 set -eu
 
 FILE="${1:?Usage: sh scripts/restore-test.sh <backup.sql[.gz]>}"
