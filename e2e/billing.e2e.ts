@@ -82,7 +82,7 @@ test('billing shows this month, past months and the cost of an upload', async ({
 	};
 	await page.goto(`/albums/${album.id}`);
 	const photo = await makePhoto(page, 'Cost.jpg', { gps: false });
-	await page.getByLabel('Photos to upload').setInputFiles({
+	await page.getByLabel('Photos and files to upload').setInputFiles({
 		name: photo.name,
 		mimeType: photo.mimeType,
 		buffer: photo.buffer
@@ -110,7 +110,7 @@ test('a spending limit pauses new uploads, and removing it lets them carry on', 
 	await page.goto(`/albums/${album.id}`);
 	const choose = async (name: string) => {
 		const photo = await makePhoto(page, name, { gps: false });
-		await page.getByLabel('Photos to upload').setInputFiles({
+		await page.getByLabel('Photos and files to upload').setInputFiles({
 			name: photo.name,
 			mimeType: photo.mimeType,
 			buffer: photo.buffer

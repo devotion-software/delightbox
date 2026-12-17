@@ -349,7 +349,13 @@ export const photo = mysqlTable(
 		folderId: ref('folder_id'),
 		position: int('position', { unsigned: true }).notNull(),
 		filename: varchar('filename', { length: 255 }).notNull(),
+		// The original's format, read from its bytes when the upload finishes (any file may be
+		// uploaded, 17 Dec 2026). application/octet-stream when it is not recognised.
 		mimeType: varchar('mime_type', { length: 100 }).notNull(),
+		// Whether the browser made a preview and thumbnail. False: a file shown as a tile with
+		// its name and type, whose preview and thumbnail keys hold nothing.
+		hasPreview: boolean('has_preview').notNull().default(true),
+		// The picture's size as shown; 0 for a file without a preview.
 		width: int('width', { unsigned: true }).notNull(),
 		height: int('height', { unsigned: true }).notNull(),
 		// Billing is based on originals (docs/SPEC.md).

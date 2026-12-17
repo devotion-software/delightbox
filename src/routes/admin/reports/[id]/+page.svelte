@@ -2,6 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
 	import { formatDate } from '#lib/format.ts';
+	import FileTile from '#lib/components/FileTile.svelte';
 	import { REPORT_CATEGORIES } from '#lib/reports.ts';
 	import Button from '#lib/components/admin/Button.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
@@ -42,7 +43,10 @@
 			<p class="muted">Your look at these photos is recorded.</p>
 			<ul class="photos">
 				{#each data.photos as p (p.id)}
-					<li><img src={p.thumbUrl} alt={p.filename} loading="lazy" /></li>
+					<li>
+						{#if p.thumbUrl}<img src={p.thumbUrl} alt={p.filename} loading="lazy" />
+						{:else}<FileTile filename={p.filename} />{/if}
+					</li>
 				{/each}
 			</ul>
 		{:else}

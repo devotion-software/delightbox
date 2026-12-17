@@ -75,26 +75,32 @@ test('uploads photos with location removed, makes previews, and shows them', asy
 	await expect(card.locator('img')).toHaveCount(1);
 });
 
-test('skips duplicates and explains files it cannot take', async ({ page }) => {
+test('skips duplicates, takes any other file as it is, and explains a broken JPEG', async ({
+	page
+}) => {
 	await albumPage(page);
 	const photo = await makePhoto(page, 'IMG_0001.jpg', { gps: false });
 	await fileInput(page).setInputFiles([photo]);
 	await expect(uploads(page).getByRole('status')).toHaveText(/1 photo uploaded/);
 
-	const png = {
-		name: 'scan.jpg',
+	// Text named .jpg: not a JPEG, so it goes up as a file, shown as a tile.
+	const notes = { name: 'scan.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a photo') };
+	// Starts like a JPEG but stops: cannot be read, so it is refused.
+	const broken = {
+		name: 'broken.jpg',
 		mimeType: 'image/jpeg',
-		buffer: Buffer.from('not really a photo')
+		buffer: Buffer.from([0xff, 0xd8, 0xff, 0xe1, 0x40, 0x00, 1, 2, 3])
 	};
-	await fileInput(page).setInputFiles([photo, png]);
+	await fileInput(page).setInputFiles([photo, notes, broken]);
 	const list = uploads(page).getByRole('listitem');
-	await expect(list.filter({ hasText: 'scan.jpg' })).toContainText('is not a JPEG');
+	await expect(list.filter({ hasText: 'broken.jpg' })).toContainText('could not be read');
 	await expect(list.filter({ hasText: 'IMG_0001.jpg' }).last()).toContainText(
 		'Already in this album'
 	);
-	await expect(grid(page)).toHaveCount(1);
-	// Not retryable: no Retry button for the bad file.
-	await expect(uploads(page).getByRole('button', { name: 'Retry scan.jpg' })).toHaveCount(0);
+	await expect(grid(page)).toHaveCount(2);
+	await expect(grid(page).getByRole('img', { name: 'scan.jpg, a JPG file' })).toBeVisible();
+	// Not retryable: no Retry button for the broken file.
+	await expect(uploads(page).getByRole('button', { name: 'Retry broken.jpg' })).toHaveCount(0);
 });
 
 test('select photos to change the cover or delete them', async ({ page }) => {

@@ -155,7 +155,7 @@
 
 			<div class="crop">
 				<CropFrame
-					src={photo.previewUrl}
+					src={photo.previewUrl ?? ''}
 					{photo}
 					bind:crop
 					{full}

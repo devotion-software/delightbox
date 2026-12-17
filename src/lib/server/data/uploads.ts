@@ -13,46 +13,87 @@ import { album, photo, photoUpload } from './schema.ts';
 // database side: a pending photo row from the start, made ready once the files are checked.
 
 const MB = 1_000_000;
-/** Largest original accepted. */
-export const MAX_ORIGINAL_BYTES = 200 * MB;
+const MiB = 1024 * 1024;
+/** Largest file accepted, of any type (owner, 17 Dec 2026). */
+export const MAX_ORIGINAL_BYTES = 100_000 * MB;
 /** Originals above this go up in parts. */
-export const SINGLE_UPLOAD_MAX_BYTES = 16 * 1024 * 1024;
-/** Part size for multipart uploads (all parts but the last must be equal on R2). */
-export const PART_BYTES = 8 * 1024 * 1024;
+export const SINGLE_UPLOAD_MAX_BYTES = 16 * MiB;
+/** Smallest part size for multipart uploads (all parts but the last must be equal on R2). */
+export const PART_BYTES = 8 * MiB;
+/** Most parts in one multipart upload (R2 and S3). */
+export const MAX_PARTS = 10_000;
+
+/** Part size for a file: 8 MiB, or more (in whole MiB) so it fits in 10,000 parts. */
+export const partBytesFor = (bytes: number) =>
+	Math.max(PART_BYTES, Math.ceil(bytes / MAX_PARTS / MiB) * MiB);
+
+/** Types the browser may declare for an original: a JPEG it has checked, or anything else. */
+export const ORIGINAL_UPLOAD_TYPES = ['image/jpeg', 'application/octet-stream'] as const;
 /** Unfinished uploads one account may have at once. */
 export const MAX_PENDING_UPLOADS = 1000;
 
 const id = z.string().regex(/^[0-9a-z]{25}$/);
-const startInput = z.strictObject({
-	filename: z.string().trim().min(1).max(255),
-	originalBytes: z.number().int().min(1).max(MAX_ORIGINAL_BYTES),
-	previewBytes: z
-		.number()
-		.int()
-		.min(1)
-		.max(20 * MB),
-	thumbBytes: z
-		.number()
-		.int()
-		.min(1)
-		.max(5 * MB),
-	width: z.number().int().min(1).max(100_000),
-	height: z.number().int().min(1).max(100_000),
-	takenAt: z.iso.datetime({ offset: true }).nullable().optional(),
-	folderId: id.nullable().optional(),
-	fingerprint: z
-		.string()
-		.min(1)
-		.max(100)
-		.regex(/^[\w.:-]+$/)
-});
+const startInput = z
+	.strictObject({
+		filename: z.string().trim().min(1).max(255),
+		originalBytes: z.number().int().min(1).max(MAX_ORIGINAL_BYTES),
+		/**
+		 * How the original is sent: image/jpeg (the default, as before 17 Dec 2026) for a JPEG,
+		 * application/octet-stream for any other file. The server reads the real type itself.
+		 */
+		contentType: z.enum(ORIGINAL_UPLOAD_TYPES).optional(),
+		/** False: no preview or thumbnail is sent; sizes and dimensions are then 0. */
+		hasPreview: z.boolean().optional(),
+		previewBytes: z
+			.number()
+			.int()
+			.min(0)
+			.max(20 * MB),
+		thumbBytes: z
+			.number()
+			.int()
+			.min(0)
+			.max(5 * MB),
+		width: z.number().int().min(0).max(100_000),
+		height: z.number().int().min(0).max(100_000),
+		takenAt: z.iso.datetime({ offset: true }).nullable().optional(),
+		folderId: id.nullable().optional(),
+		fingerprint: z
+			.string()
+			.min(1)
+			.max(100)
+			.regex(/^[\w.:-]+$/)
+	})
+	.superRefine((v, ctx) => {
+		const withPreview = v.hasPreview ?? true;
+		const fields = ['previewBytes', 'thumbBytes', 'width', 'height'] as const;
+		for (const field of fields) {
+			if (withPreview ? v[field] < 1 : v[field] !== 0)
+				ctx.addIssue({
+					code: 'custom',
+					path: [field],
+					message: withPreview ? 'Must be at least 1' : 'Must be 0 when there is no preview'
+				});
+		}
+	});
 export type StartUploadInput = z.input<typeof startInput>;
 
+/** The file name's extension, if it is a plain one, for the original's storage key. */
+const keyExtension = (filename: string) => {
+	const ext = /\.([a-z0-9]{1,10})$/i.exec(filename)?.[1];
+	return ext ? `.${ext.toLowerCase()}` : '';
+};
+
 /** Where a photo's three files live. Not secret (the bucket is private) but not guessable. */
-export const photoKeys = (photographerId: string, albumId: string, photoId: string) => {
+export const photoKeys = (
+	photographerId: string,
+	albumId: string,
+	photoId: string,
+	filename = 'original.jpg'
+) => {
 	const base = `${photographerId}/${albumId}/${photoId}`;
 	return {
-		originalKey: `${base}/original.jpg`,
+		originalKey: `${base}/original${keyExtension(filename)}`,
 		previewKey: `${base}/preview.jpg`,
 		thumbKey: `${base}/thumb.jpg`
 	};
@@ -74,12 +115,19 @@ async function requirePending(exec: Executor, photographerId: string, photoId: s
 	return row;
 }
 
-/** First photo in display order: loose photos first, then folders' photos. */
+/** First photo with a preview in display order: loose photos first, then folders' photos. */
 export async function firstPhoto(exec: Executor, photographerId: string, albumId: string) {
 	const [row] = await exec
 		.select({ id: photo.id })
 		.from(photo)
-		.where(and(owned(photo, photographerId), eq(photo.albumId, albumId), ready))
+		.where(
+			and(
+				owned(photo, photographerId),
+				eq(photo.albumId, albumId),
+				ready,
+				eq(photo.hasPreview, true)
+			)
+		)
 		.orderBy(sql`${photo.folderId} is not null`, asc(photo.position), asc(photo.id))
 		.limit(1);
 	return row?.id ?? null;
@@ -152,11 +200,13 @@ export function uploadFunctions(ctx: Context, photographerId: string) {
 					folderId,
 					position,
 					filename: values.filename,
-					mimeType: 'image/jpeg',
+					// As sent; finish() records the type read from the file's bytes.
+					mimeType: values.contentType ?? 'image/jpeg',
+					hasPreview: values.hasPreview ?? true,
 					width: values.width,
 					height: values.height,
 					originalBytes: values.originalBytes,
-					...photoKeys(photographerId, albumId, photoId),
+					...photoKeys(photographerId, albumId, photoId, values.filename),
 					takenAt: values.takenAt ? new Date(values.takenAt) : null,
 					uploadStatus: 'pending' as const
 				};
@@ -201,19 +251,20 @@ export function uploadFunctions(ctx: Context, photographerId: string) {
 		},
 
 		/**
-		 * Marks the photo ready (its files have been checked) and makes it the cover if the
-		 * album has none yet.
+		 * Marks the photo ready (its files have been checked), with the original's type as read
+		 * from its bytes, and makes it the cover if the album has none yet and it has a preview.
 		 */
-		async finish(photoId: string) {
+		async finish(photoId: string, mimeType: string) {
 			const p = await db.transaction(async (tx) => {
 				const { photo: row } = await requirePending(tx, photographerId, photoId);
 				await tx
 					.update(photo)
-					.set({ uploadStatus: 'ready' })
+					.set({ uploadStatus: 'ready', mimeType })
 					.where(and(eq(photo.id, photoId), owned(photo, photographerId)));
 				await tx.delete(photoUpload).where(eq(photoUpload.photoId, photoId));
-				return row;
+				return { ...row, mimeType };
 			});
+			if (!p.hasPreview) return { ...p, uploadStatus: 'ready' as const };
 			// Outside the transaction: one conditional statement, so uploads finishing at the same
 			// moment do not conflict over the album row. The first to finish becomes the cover.
 			await db

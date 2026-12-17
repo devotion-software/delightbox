@@ -328,13 +328,25 @@ const SCHEMAS = {
 			folderId: { type: ['string', 'null'] },
 			position: { type: 'integer' },
 			filename: { type: 'string' },
-			width: { type: 'integer', description: 'As displayed (EXIF orientation applied)' },
+			mimeType: {
+				type: 'string',
+				description:
+					"The original's type, read from its bytes; application/octet-stream if not recognised"
+			},
+			hasPreview: {
+				type: 'boolean',
+				description: 'False: a file shown as a tile with its name and type; links are null'
+			},
+			width: {
+				type: 'integer',
+				description: 'As displayed (EXIF orientation applied); 0 without a preview'
+			},
 			height: { type: 'integer' },
 			originalBytes: { type: 'integer' },
 			takenAt: { type: ['string', 'null'], format: 'date-time' },
 			createdAt: { type: 'string', format: 'date-time' },
-			thumbUrl: { type: 'string', description: 'Valid until linksExpireAt' },
-			previewUrl: { type: 'string', description: 'Up to 2560 px on the long edge' }
+			thumbUrl: { type: ['string', 'null'], description: 'Valid until linksExpireAt' },
+			previewUrl: { type: ['string', 'null'], description: 'Up to 2560 px on the long edge' }
 		}
 	},
 	ClientPhoto: {
@@ -343,20 +355,25 @@ const SCHEMAS = {
 			id: { type: 'string' },
 			folderId: { type: ['string', 'null'] },
 			filename: { type: 'string' },
-			width: { type: 'integer' },
+			width: { type: 'integer', description: '1 without a preview (laid out as a square)' },
 			height: { type: 'integer' },
 			bytes: { type: 'integer', description: "The original's size in bytes" },
+			hasPreview: {
+				type: 'boolean',
+				description: 'False: a file shown as a tile with its name and type; links are null'
+			},
+			printable: { type: 'boolean', description: 'Prints can be ordered of it' },
 			waiting: {
 				type: 'boolean',
 				description:
 					'Its watermarked copy is still being made: both links show a placeholder. Fetch again in about 20 seconds.'
 			},
 			thumbUrl: {
-				type: 'string',
+				type: ['string', 'null'],
 				description: '800 px; valid until linksExpireAt. Watermarked on watermarked albums.'
 			},
 			previewUrl: {
-				type: 'string',
+				type: ['string', 'null'],
 				description: '2560 px; valid until linksExpireAt. Watermarked on watermarked albums.'
 			}
 		}
@@ -522,7 +539,7 @@ const SCHEMAS = {
 	UploadInstructions: {
 		type: 'object',
 		description:
-			'PUT each file to its link with the given Content-Type. A multipart original: request part links, PUT each part (all partBytes long except the last), then complete.',
+			'PUT each file to its link with the given Content-Type. A multipart original: request part links, PUT each part (all partBytes long except the last; at least 8 MiB, larger for files over 80 GiB), then complete. preview and thumb are null when hasPreview was false.',
 		properties: {
 			photoId: { type: 'string' },
 			filename: { type: 'string' },
@@ -531,8 +548,8 @@ const SCHEMAS = {
 				type: 'boolean',
 				description: 'An unfinished upload of the same file was picked up'
 			},
-			preview: { $ref: '#/components/schemas/FileLink' },
-			thumb: { $ref: '#/components/schemas/FileLink' },
+			preview: { oneOf: [{ $ref: '#/components/schemas/FileLink' }, { type: 'null' }] },
+			thumb: { oneOf: [{ $ref: '#/components/schemas/FileLink' }, { type: 'null' }] },
 			original: {
 				oneOf: [
 					{ $ref: '#/components/schemas/FileLink' },
@@ -551,7 +568,14 @@ const SCHEMAS = {
 	},
 	FileLink: {
 		type: 'object',
-		properties: { url: { type: 'string' }, contentType: { type: 'string', const: 'image/jpeg' } }
+		properties: {
+			url: { type: 'string' },
+			contentType: {
+				type: 'string',
+				enum: ['image/jpeg', 'application/octet-stream'],
+				description: 'Previews and thumbnails are image/jpeg; the original as started'
+			}
+		}
 	},
 	Folder: {
 		type: 'object',
@@ -760,9 +784,9 @@ const UPLOAD_PATHS = {
 		},
 		post: {
 			tags: ['Uploads'],
-			summary: 'Start an upload (JPEG only, up to 200 MB)',
+			summary: 'Start an upload (any file, up to 100 GB)',
 			description:
-				'Remove GPS data from the original first unless the album keeps location (the server refuses it otherwise). Make a preview (2560 px long edge) and thumbnail (800 px). Starting the same file again (same filename, size and fingerprint) returns the unfinished upload with resumed: true.',
+				'Any file may be uploaded. A JPEG is sent as image/jpeg, with GPS data removed first unless the album keeps location (the server refuses it otherwise). Any other file is sent as application/octet-stream, exactly as it is; the server reads its real type. Make a JPEG preview (2560 px long edge) and thumbnail (800 px) where possible; without them, send hasPreview: false with sizes and dimensions 0, and the file shows as a tile. Starting the same file again (same filename, size and fingerprint) returns the unfinished upload with resumed: true.',
 			requestBody: body({
 				type: 'object',
 				required: [
@@ -781,10 +805,20 @@ const UPLOAD_PATHS = {
 						maxLength: 100,
 						description: 'e.g. size-lastModified of the source file'
 					},
-					originalBytes: { type: 'integer', maximum: 200000000 },
-					previewBytes: { type: 'integer' },
-					thumbBytes: { type: 'integer' },
-					width: { type: 'integer', description: 'As displayed, after EXIF orientation' },
+					originalBytes: { type: 'integer', maximum: 100000000000 },
+					contentType: {
+						type: 'string',
+						enum: ['image/jpeg', 'application/octet-stream'],
+						default: 'image/jpeg',
+						description: 'How the original is sent: image/jpeg only for a JPEG'
+					},
+					hasPreview: { type: 'boolean', default: true },
+					previewBytes: { type: 'integer', description: '0 when hasPreview is false' },
+					thumbBytes: { type: 'integer', description: '0 when hasPreview is false' },
+					width: {
+						type: 'integer',
+						description: 'As displayed, after EXIF orientation; 0 when hasPreview is false'
+					},
 					height: { type: 'integer' },
 					takenAt: { type: ['string', 'null'], format: 'date-time' },
 					folderId: { type: ['string', 'null'] }
@@ -836,13 +870,13 @@ const UPLOAD_PATHS = {
 			tags: ['Uploads'],
 			summary: 'Check the files and make the photo live',
 			description:
-				'Checks sizes, that all three are JPEGs, the declared dimensions, and (unless the album keeps location) that the original has no GPS data. A failed check removes the upload.',
+				"Checks sizes and the types the files were sent as, and that the preview and thumbnail are JPEGs. Reads the original's type from its bytes. A JPEG original also has its declared dimensions checked and (unless the album keeps location) must have no GPS data; any other file is accepted as it is. A failed check removes the upload.",
 			responses: {
 				200: okWith('Live', { type: 'object' }),
 				404: notFound,
 				409: conflict,
 				422: error(
-					'rejected_file, with reason: wrong_size, not_jpeg, wrong_dimensions or location_data'
+					'rejected_file, with reason: wrong_size, wrong_type, not_jpeg, wrong_dimensions or location_data'
 				)
 			}
 		}

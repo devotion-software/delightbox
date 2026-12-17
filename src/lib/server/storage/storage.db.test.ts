@@ -1,5 +1,6 @@
 // Runs against SeaweedFS from docker-compose.yml (the local stand-in for R2), in the
 // e2e buckets, alongside the database tests (`npm run db:up` starts both).
+import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { newId } from '../ids.ts';
 import { setupStorage, storageClient } from '../../../../scripts/storage-setup.js';
@@ -52,6 +53,34 @@ describe('storage (SeaweedFS)', () => {
 		await storage.remove([key, `test/${newId()}/never-existed.jpg`]);
 		expect(await storage.describe(key)).toBeNull();
 		expect(await storage.describeBackup(key)).toBeNull();
+	});
+
+	it('copies a file larger than the part size to the backup bucket in parts, unchanged', async () => {
+		const MiB = 1024 * 1024;
+		const inParts = createStorage({
+			endpoint: env.S3_ENDPOINT!,
+			region: env.S3_REGION ?? 'auto',
+			accessKeyId: env.S3_ACCESS_KEY_ID!,
+			secretAccessKey: env.S3_SECRET_ACCESS_KEY!,
+			bucket: env.E2E_S3_BUCKET_PHOTOS!,
+			backupBucket: env.E2E_S3_BUCKET_BACKUP!,
+			copyPartBytes: 5 * MiB
+		});
+		const key = `test/${newId()}/original.nef`;
+		const bytes = new Uint8Array(12 * MiB).map((_, i) => (i * 31) % 251);
+		await put(await storage.uploadLink(key, 'image/jpeg'), bytes);
+
+		expect(await inParts.backUp(key)).toBe(12 * MiB);
+		const backup = storageClient(env);
+		const res = await backup.send(
+			new GetObjectCommand({ Bucket: env.E2E_S3_BUCKET_BACKUP!, Key: key })
+		);
+		const copied = await res.Body!.transformToByteArray();
+		backup.destroy();
+		expect(Buffer.compare(Buffer.from(copied), Buffer.from(bytes))).toBe(0);
+
+		await storage.remove([key]);
+		inParts.close();
 	});
 
 	it('cancels an unfinished multipart upload, and cancelling twice is fine', async () => {

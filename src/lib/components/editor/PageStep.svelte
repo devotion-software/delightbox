@@ -6,7 +6,9 @@
 	// Step 6: page blocks in order (drag, or keyboard) and shown or hidden; the welcome
 	// message; the cover photo and the point of it that stays in view.
 
-	type Photo = { id: string; filename: string; thumbUrl: string; previewUrl: string };
+	/** Links are null for a file without a preview; such files cannot be the cover. */
+	type Photo = { id: string; filename: string; thumbUrl: string | null; previewUrl: string | null };
+	type Pickable = Photo & { thumbUrl: string; previewUrl: string };
 	type Props = {
 		design: GalleryDesign;
 		albumId: string;
@@ -34,7 +36,10 @@
 	// Cover
 	let error = $state('');
 	let focal = $derived({ x: cover.focalX, y: cover.focalY });
-	const coverPhoto = $derived(photos.find((p) => p.id === cover.photoId) ?? null);
+	const pickable = $derived(
+		photos.filter((p): p is Pickable => p.thumbUrl !== null && p.previewUrl !== null)
+	);
+	const coverPhoto = $derived(pickable.find((p) => p.id === cover.photoId) ?? null);
 	let picking = $state(false);
 
 	async function save(body: object) {
@@ -149,7 +154,7 @@
 </button>
 {#if picking}
 	<ul class="picker" aria-label="Choose a cover photo">
-		{#each photos as p (p.id)}
+		{#each pickable as p (p.id)}
 			<li>
 				<button
 					type="button"

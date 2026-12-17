@@ -186,6 +186,7 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 ## Upload (step 8a, 2026-12-15)
 
 - JPEG only, up to 200 MB per file. Browsers cannot reliably make previews from HEIC or RAW.
+  **Replaced on 17 Dec 2026:** any file, up to 100 GB (see "Any file type, step 1" below).
 - The browser makes a preview (2560 px long edge) and thumbnail (800 px) as JPEG, quality
   0.85, turned the right way up from the EXIF orientation. They carry no metadata.
 - Location data: the browser removes the EXIF GPS block (values wiped, entry removed) and any
@@ -402,7 +403,8 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
   `/brand/{photographer}/logo-{random}.{ext}`, so they show in emails. Only the current logo
   is served (others 404); the address changes with each upload, so it is cached for good.
   Served with `nosniff` and a CSP that blocks scripts.
-- Logos: PNG, JPEG or WebP only, never SVG (it can carry script). The server reads the type
+- Logos: PNG, JPEG or WebP only, never SVG (it can carry script; since 17 Dec an SVG is drawn
+  into a PNG on upload, see "Owner feedback after the first deploy"). The server reads the type
   and size from the file's own bytes, whatever it claims to be. Up to 500 KB (adapter-node's
   request body limit is 512 KB) and 16 to 4000 pixels a side. The web app shrinks logos in
   the browser to at most 800 × 400 WebP first. Replaced and removed logos are queued for
@@ -582,8 +584,8 @@ per container, 30 zip requests an hour per IP; one Download button with a list o
   and Macs do). Dates are the date taken, or else the upload date. The zip's own name follows
   the album: `rosa-and-theo.zip`, `rosa-and-theo-ceremony.zip`, `rosa-and-theo-favourites.zip`.
 - **The writer** is `zip.ts`, about 300 lines. Files are stored, not compressed, because
-  JPEGs don't shrink. It writes ZIP64 records only past 4 GiB or 65,535 photos; single files
-  are at most 200 MB. It is checked against an independent reader (`yauzl`, test-only), and
+  JPEGs don't shrink. It writes ZIP64 records only past 4 GiB or 65,535 photos, and (since
+  17 Dec 2026, when files went up to 100 GB) for a single file of 4 GiB or more. It is checked against an independent reader (`yauzl`, test-only), and
   was also checked by hand with `unzip -t` and Python's `zipfile`.
 - **Streaming:** zips go through the app (Phase 2 answers), one original at a time from
   storage. Reading storage waits for the client, so memory stays small at any size. When the
@@ -1365,3 +1367,56 @@ Changes the owner asked for after trying the live site:
 - **The stuck upload** was the R2 bucket's CORS rule, not yet set at the time; it is set now
   (DEPLOY 1.2). No code change.
 - **Database:** no change.
+
+## Any file type, step 1 (Duet task, 17 Dec 2026)
+
+The owner's decisions: no file type is refused; clients download exactly what the
+photographer uploaded, when downloads are allowed; any file can be up to 100 GB ("the
+photographer will be paying for it"). Files without a preview can still be favourited and
+bought. HEIC previews use only decoders the device already has (no HEVC decoder is shipped,
+so there is no patent question). Later steps, also decided: metadata choices at upload covering
+all metadata (step 2); per-file buy and print settings, and a print JPEG the photographer
+uploads for anything the server cannot print from, counting towards storage (step 3); HEIC in
+Chrome, Edge and Firefox through the device's decoder (step 4).
+
+Step 1, as built:
+
+- **Originals are stored exactly as uploaded**, under `original.<extension>` (the file name's,
+  when it is plain). JPEGs are the one exception, as before: location is removed in the
+  browser unless the album keeps it. Step 2 replaces this with the photographer's choice.
+  Until then, the uploader says so when the album removes location.
+- **How it is sent.** A JPEG goes up as `image/jpeg` and is checked as before (dimensions, no
+  GPS). Anything else goes up as `application/octet-stream`. The server then reads its real
+  type from its first megabyte (`file-type`, MIT), and records it on the photo
+  (`photo.mime_type`; `application/octet-stream` when not recognised). A file sent as a JPEG
+  that is not one is refused (`not_jpeg`). Storage's own guess at a type is never used.
+- **Previews in the browser**, where it can make one:
+  - images it decodes itself: PNG, GIF, WebP, AVIF, BMP; HEIC and TIFF in Safari;
+  - TIFF elsewhere, through `utif2` (MIT), loaded only when a TIFF is added;
+  - camera raw files (CR2, CR3, NEF, ARW, DNG, ORF, RAF, RW2 and others, by extension), from
+    the largest ordinary JPEG inside them, turned upright from the file's own orientation
+    (TIFF tag, or a CR3's CMT1 block);
+  - videos it can play, from a frame one second in.
+    Files over 500 MB are not read into memory for this (videos excepted: they stream).
+- **No preview:** the photo row has `has_preview = false`, and no preview or thumbnail is
+  stored. Owners and clients see a file tile with its type (from the extension) and name. It
+  is never the cover, gets no watermarked copies, and can be favourited, bought and
+  downloaded like any photo. Clients' layouts treat it as a square.
+- **Prints** are offered only of JPEG originals with a preview, until step 3. The order check
+  drops any other print as no longer offered.
+- **Downloads** are always attachments. A JPEG goes as `image/jpeg`; anything else as
+  `application/octet-stream`, whatever storage recorded, so nothing uploaded is ever shown
+  in a browser as a page.
+- **100 GB files.** Upload parts stay 8 MiB, growing in whole MiB for files that would need more
+  than 10,000 parts (10 MiB at 100 GB). The nightly backup copies files over 1 GiB in 1 GiB
+  parts (a single copy request is limited to 5 GiB). Zips use ZIP64 sizes for files of 4 GiB or
+  more, checked against `yauzl`, Info-ZIP `unzip -t` and Python's `zipfile`. A file's checksum
+  for resumable zips still takes one read of the whole file (roughly 15 minutes at 100 GB);
+  until then its zips cannot resume.
+- **API:** `POST …/uploads` takes `contentType` (`image/jpeg`, the default, or
+  `application/octet-stream`) and `hasPreview` (default true; when false, preview and thumbnail
+  sizes and dimensions are 0, and their links come back null). Photos gain `mimeType` and
+  `hasPreview`; client photos gain `hasPreview` and `printable`. Links are null without a
+  preview.
+- **Database:** `photo.has_preview` (boolean, default true), added only; the release still
+  running during a deploy ignores it.

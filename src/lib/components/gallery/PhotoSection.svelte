@@ -3,6 +3,7 @@
 	import type { GalleryDesign } from '#lib/design/schema.ts';
 	import type { Favourites } from '#lib/gallery/favourites.svelte.ts';
 	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
+	import FileTile from '../FileTile.svelte';
 	import HeartButton from './HeartButton.svelte';
 
 	// One section's photos in the design's layout: an even grid (cropped tiles), masonry
@@ -55,18 +56,20 @@
 			onclick={() => onopen(photo)}
 			aria-label="Open {photo.filename}{photo.waiting ? ' (preparing)' : ''}"
 		>
-			<img
-				src={photo.thumbUrl}
-				srcset={photo.waiting ? undefined : srcset(photo)}
-				sizes="{Math.ceil(shown)}px"
-				alt=""
-				width={photo.width}
-				height={photo.height}
-				class:cropped
-				loading="lazy"
-				decoding="async"
-				onerror={onimageerror}
-			/>
+			{#if photo.thumbUrl === null}
+				<FileTile filename={photo.filename} showName={!design.showFilenames} class="file" />
+			{:else}<img
+					src={photo.thumbUrl}
+					srcset={photo.waiting ? undefined : srcset(photo)}
+					sizes="{Math.ceil(shown)}px"
+					alt=""
+					width={photo.width}
+					height={photo.height}
+					class:cropped
+					loading="lazy"
+					decoding="async"
+					onerror={onimageerror}
+				/>{/if}
 		</button>
 		{#if photo.waiting}<span class="preparing" aria-hidden="true">Preparing</span>{/if}
 		{#if favourites}
@@ -142,8 +145,17 @@
 	.cell {
 		min-width: 0;
 	}
-	.cell img {
+	.cell img,
+	.cell :global(.file) {
 		height: var(--h);
+	}
+	/* A file without a preview (step 1 of file types): square, or the even grid's shape. */
+	.tile :global(.file) {
+		aspect-ratio: 1;
+		color: var(--g-fg);
+	}
+	.even :global(.file) {
+		aspect-ratio: 4 / 5;
 	}
 	.tile {
 		position: relative;

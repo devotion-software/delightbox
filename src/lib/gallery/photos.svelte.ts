@@ -12,8 +12,12 @@ export type ClientPhoto = {
 	bytes: number;
 	/** Its watermarked copy is still being made: the links show a placeholder (step 19). */
 	waiting: boolean;
-	thumbUrl: string;
-	previewUrl: string;
+	/** False: a file the browser could not make a picture of, shown as a tile; links are null. */
+	hasPreview: boolean;
+	/** Whether prints can be ordered of it. */
+	printable: boolean;
+	thumbUrl: string | null;
+	previewUrl: string | null;
 };
 
 type Page = { photos: ClientPhoto[]; nextCursor: string | null; linksExpireAt: string };

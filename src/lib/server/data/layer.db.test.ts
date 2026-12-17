@@ -366,7 +366,7 @@ describe('uploads', () => {
 		await me.uploads.setMultipart(started.photo.id, 'mp-1', 8 * 1024 * 1024);
 		expect((await me.uploads.get(started.photo.id)).upload).toMatchObject({ multipartId: 'mp-1' });
 
-		await me.uploads.finish(started.photo.id);
+		await me.uploads.finish(started.photo.id, 'image/jpeg');
 		expect(await fails(me.uploads.get(started.photo.id))).toBeInstanceOf(NotFoundError);
 		expect((await me.photos.list(albumRow.id)).map((p) => p.id)).toEqual([started.photo.id]);
 		expect((await me.albums.get(albumRow.id)).coverPhotoId).toBe(started.photo.id);
@@ -379,9 +379,68 @@ describe('uploads', () => {
 
 		// A second photo does not take over the cover.
 		const second = await me.uploads.start(albumRow.id, uploadInput('IMG_2.jpg'));
-		await me.uploads.finish(second.photo.id);
+		await me.uploads.finish(second.photo.id, 'image/jpeg');
 		expect((await me.albums.get(albumRow.id)).coverPhotoId).toBe(started.photo.id);
 		expect((await me.photos.list(albumRow.id)).map((p) => p.position)).toEqual([0, 1]);
+	});
+
+	it('takes any file up to 100 GB, without a preview, and never makes it the cover', async () => {
+		const { id } = await env.data.createPhotographer({ businessName: 'Files Studio' });
+		const me = env.data.forPhotographer(id);
+		const albumRow = await me.albums.create({ title: 'Everything' });
+		const noPreview = {
+			hasPreview: false,
+			contentType: 'application/octet-stream' as const,
+			previewBytes: 0,
+			thumbBytes: 0,
+			width: 0,
+			height: 0
+		};
+
+		const film = await me.uploads.start(
+			albumRow.id,
+			uploadInput('First dance.MOV', { ...noPreview, originalBytes: 100_000_000_000 })
+		);
+		expect(film.photo).toMatchObject({
+			hasPreview: false,
+			mimeType: 'application/octet-stream',
+			originalBytes: 100_000_000_000
+		});
+		expect(film.photo.originalKey).toMatch(/\/original\.mov$/);
+		const done = await me.uploads.finish(film.photo.id, 'video/quicktime');
+		expect(done.mimeType).toBe('video/quicktime');
+		const [listed] = await me.photos.list(albumRow.id);
+		expect(listed).toMatchObject({ mimeType: 'video/quicktime', hasPreview: false });
+		// Not the cover, and cannot be made it.
+		expect((await me.albums.get(albumRow.id)).coverPhotoId).toBeNull();
+		expect(await fails(me.albums.setCover(albumRow.id, { photoId: film.photo.id }))).toBeInstanceOf(
+			NotFoundError
+		);
+
+		// The first photo with a preview becomes the cover, even after the file.
+		const raw = await me.uploads.start(albumRow.id, uploadInput('DSC_1.NEF'));
+		expect(raw.photo.originalKey).toMatch(/\/original\.nef$/);
+		await me.uploads.finish(raw.photo.id, 'image/x-nikon-nef');
+		expect((await me.albums.get(albumRow.id)).coverPhotoId).toBe(raw.photo.id);
+
+		// Deleting it leaves no cover: the file cannot be one.
+		await me.photos.delete(albumRow.id, [raw.photo.id]);
+		expect((await me.albums.get(albumRow.id)).coverPhotoId).toBeNull();
+	});
+
+	it('refuses preview sizes that do not match whether there is a preview', async () => {
+		const { id } = await env.data.createPhotographer({ businessName: 'Sizes Studio' });
+		const me = env.data.forPhotographer(id);
+		const albumRow = await me.albums.create({ title: 'Sizes' });
+		for (const input of [
+			uploadInput('a.jpg', { width: 0 }),
+			uploadInput('b.jpg', { previewBytes: 0 }),
+			uploadInput('c.pdf', { hasPreview: false }),
+			uploadInput('d.pdf', { hasPreview: false, previewBytes: 0, thumbBytes: 0 }),
+			uploadInput('e.pdf', { contentType: 'text/html' as 'image/jpeg' })
+		]) {
+			expect(await fails(me.uploads.start(albumRow.id, input))).toBeInstanceOf(InvalidInputError);
+		}
 	});
 
 	it('cancelling returns the files to delete and the multipart upload to abort', async () => {
@@ -403,14 +462,16 @@ describe('uploads', () => {
 		const two = await me.albums.create({ title: 'Two' });
 		const folderInTwo = await me.folders.create(two.id, 'Elsewhere');
 		expect(
-			await fails(me.uploads.start(one.id, uploadInput('big.jpg', { originalBytes: 200_000_001 })))
+			await fails(
+				me.uploads.start(one.id, uploadInput('big.mp4', { originalBytes: 100_000_000_001 }))
+			)
 		).toBeInstanceOf(InvalidInputError);
 		expect(
 			await fails(me.uploads.start(one.id, uploadInput('x.jpg', { folderId: folderInTwo.id })))
 		).toBeInstanceOf(NotFoundError);
 		const { photo: p } = await me.uploads.start(one.id, uploadInput('late.jpg'));
 		await me.albums.delete(one.id);
-		expect(await fails(me.uploads.finish(p.id))).toBeInstanceOf(NotFoundError);
+		expect(await fails(me.uploads.finish(p.id, 'image/jpeg'))).toBeInstanceOf(NotFoundError);
 		expect(await fails(me.uploads.start(one.id, uploadInput('y.jpg')))).toBeInstanceOf(
 			NotFoundError
 		);

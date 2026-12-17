@@ -7,8 +7,9 @@ import { crc32 } from 'node:zlib';
 // with a "data descriptor" after their data, checksummed on the way through; such a zip can
 // only be sent whole.
 //
-// Single files are at most 200 MB (MAX_ORIGINAL_BYTES), so ZIP64 is needed only for positions
-// past 4 GiB and for more than 65,535 entries: never for a file's own sizes.
+// ZIP64 is used only where needed: for positions past 4 GiB, more than 65,535 entries, and
+// files of 4 GiB or more (originals go up to 100 GB). An entry's bytes do not depend on any
+// other entry's size, so small files are written the same way in every zip.
 // Format: PKWARE APPNOTE.TXT, sections 4.3 to 4.5.
 
 export type ZipEntry = {
@@ -87,6 +88,10 @@ type Laid = ZipEntry & {
 	span: number;
 	/** Offset needs ZIP64 in the central directory. */
 	far: boolean;
+	/** Sizes need ZIP64 (local header, descriptor and central directory). */
+	big: boolean;
+	/** Length of the local header, with its ZIP64 extra field if big. */
+	headerLength: number;
 };
 
 /** A stretch of the zip: bytes made here, or one entry's file data. */
@@ -99,27 +104,32 @@ export function createZip(entries: ZipEntry[], limits: ZipLimits = LIMITS) {
 	const laid: Laid[] = entries.map((e) => {
 		const nameBytes = encoder.encode(e.name);
 		if (nameBytes.length > 0xffff) throw new Error('Name too long');
-		if (e.size >= limits.u32) throw new Error('File too large for this zip writer');
-		const span = 30 + nameBytes.length + e.size + (e.crc32 === null ? 16 : 0);
+		const big = e.size >= limits.u32;
+		const headerLength = 30 + nameBytes.length + (big ? 20 : 0);
+		const span = headerLength + e.size + (e.crc32 === null ? (big ? 24 : 16) : 0);
 		const entry = {
 			...e,
 			nameBytes,
 			offset,
 			dos: dosDateTime(e.modified),
 			span,
-			far: offset >= limits.u32
+			far: offset >= limits.u32,
+			big,
+			headerLength
 		};
 		offset += span;
 		return entry;
 	});
 
 	const centralStart = offset;
-	const centralSize = laid.reduce((n, e) => n + 46 + e.nameBytes.length + (e.far ? 12 : 0), 0);
+	/** Bytes of a central record's ZIP64 extra field: sizes if big, offset if far. */
+	const extra64 = (e: Laid) => (e.big || e.far ? 4 + (e.big ? 16 : 0) + (e.far ? 8 : 0) : 0);
+	const centralSize = laid.reduce((n, e) => n + 46 + e.nameBytes.length + extra64(e), 0);
 	const zip64 =
 		laid.length >= limits.u16 ||
 		centralStart >= limits.u32 ||
 		centralSize >= limits.u32 ||
-		laid.some((e) => e.far);
+		laid.some((e) => e.far || e.big);
 	const endSize = 22 + (zip64 ? 56 + 20 : 0);
 	const size = centralStart + centralSize + endSize;
 	/** Whether every checksum is known, so any byte range can be made on its own. */
@@ -134,29 +144,43 @@ export function createZip(entries: ZipEntry[], limits: ZipLimits = LIMITS) {
 	};
 
 	function localHeader(e: Laid) {
-		const w = new Writer(30 + e.nameBytes.length);
+		const w = new Writer(e.headerLength);
 		const later = e.crc32 === null;
 		w.u32(LOCAL);
-		w.u16(20);
+		w.u16(e.big ? 45 : 20);
 		w.u16(FLAG_UTF8 | (later ? FLAG_DESCRIPTOR : 0));
 		w.u16(0); // stored
 		w.u16(e.dos.time);
 		w.u16(e.dos.date);
 		w.u32(later ? 0 : e.crc32!);
-		w.u32(later ? 0 : e.size);
-		w.u32(later ? 0 : e.size);
+		// Big: the sizes are in the ZIP64 extra field (APPNOTE 4.5.3), zero until the descriptor.
+		w.u32(e.big ? 0xffffffff : later ? 0 : e.size);
+		w.u32(e.big ? 0xffffffff : later ? 0 : e.size);
 		w.u16(e.nameBytes.length);
-		w.u16(0);
+		w.u16(e.big ? 20 : 0);
 		w.raw(e.nameBytes);
+		if (e.big) {
+			w.u16(0x0001);
+			w.u16(16);
+			w.u64(later ? 0 : e.size);
+			w.u64(later ? 0 : e.size);
+		}
 		return w.bytes;
 	}
 
 	function descriptor(i: number) {
-		const w = new Writer(16);
+		const e = laid[i];
+		const w = new Writer(e.big ? 24 : 16);
 		w.u32(DESCRIPTOR);
 		w.u32(crcOf(i));
-		w.u32(laid[i].size);
-		w.u32(laid[i].size);
+		// 8-byte sizes when the local header has a ZIP64 extra field (APPNOTE 4.3.9.2).
+		if (e.big) {
+			w.u64(e.size);
+			w.u64(e.size);
+		} else {
+			w.u32(e.size);
+			w.u32(e.size);
+		}
 		return w.bytes;
 	}
 
@@ -165,26 +189,31 @@ export function createZip(entries: ZipEntry[], limits: ZipLimits = LIMITS) {
 		for (const [i, e] of laid.entries()) {
 			w.u32(CENTRAL);
 			w.u16(MADE_BY);
-			w.u16(e.far ? 45 : 20);
+			w.u16(e.far || e.big ? 45 : 20);
 			w.u16(FLAG_UTF8 | (e.crc32 === null ? FLAG_DESCRIPTOR : 0));
 			w.u16(0);
 			w.u16(e.dos.time);
 			w.u16(e.dos.date);
 			w.u32(crcOf(i));
-			w.u32(e.size);
-			w.u32(e.size);
+			w.u32(e.big ? 0xffffffff : e.size);
+			w.u32(e.big ? 0xffffffff : e.size);
 			w.u16(e.nameBytes.length);
-			w.u16(e.far ? 12 : 0);
+			w.u16(extra64(e));
 			w.u16(0); // comment
 			w.u16(0); // disk
 			w.u16(0); // internal attributes
 			w.u32(FILE_MODE);
 			w.u32(e.far ? 0xffffffff : e.offset);
 			w.raw(e.nameBytes);
-			if (e.far) {
-				w.u16(0x0001); // ZIP64 extra: only the offset, as only it overflowed
-				w.u16(8);
-				w.u64(e.offset);
+			if (e.big || e.far) {
+				// ZIP64 extra: only the values that overflowed, in this order (APPNOTE 4.5.3).
+				w.u16(0x0001);
+				w.u16(extra64(e) - 4);
+				if (e.big) {
+					w.u64(e.size);
+					w.u64(e.size);
+				}
+				if (e.far) w.u64(e.offset);
 			}
 		}
 		return w.bytes;
@@ -225,7 +254,7 @@ export function createZip(entries: ZipEntry[], limits: ZipLimits = LIMITS) {
 
 	const pieces: Piece[] = [];
 	for (const [i, e] of laid.entries()) {
-		const headerLength = 30 + e.nameBytes.length;
+		const { headerLength } = e;
 		pieces.push({
 			start: e.offset,
 			length: headerLength,
@@ -236,7 +265,7 @@ export function createZip(entries: ZipEntry[], limits: ZipLimits = LIMITS) {
 		if (e.crc32 === null)
 			pieces.push({
 				start: e.offset + headerLength + e.size,
-				length: 16,
+				length: e.big ? 24 : 16,
 				kind: 'bytes',
 				make: () => descriptor(i)
 			});

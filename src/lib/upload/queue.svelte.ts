@@ -26,8 +26,9 @@ export type UploadStatus =
 type Start = { upload: Instructions };
 type Instructions = {
 	photoId: string;
-	preview: { url: string; contentType: string };
-	thumb: { url: string; contentType: string };
+	/** Null when no preview is sent (a file shown as a tile). */
+	preview: { url: string; contentType: string } | null;
+	thumb: { url: string; contentType: string } | null;
 	original:
 		| { url: string; contentType: string; multipart?: undefined }
 		| { multipart: true; partBytes: number; partCount: number; uploadedParts: number[] };
@@ -42,7 +43,7 @@ export class UploadItem {
 	sent = $state(0);
 	total = $state(0);
 	message = $state('');
-	/** False when trying again cannot help (not a JPEG, rejected by the server). */
+	/** False when trying again cannot help (an unreadable JPEG, rejected by the server). */
 	canRetry = $state(true);
 	prepared: Prepared | null = null;
 	/** Where to send the files; cleared on pause so resuming asks storage what arrived. */
@@ -182,7 +183,7 @@ export class UploadQueue {
 			item.status = 'preparing';
 			item.prepared ??= await prepare(item.file, this.options.keepLocation());
 			const p = item.prepared;
-			item.total = p.original.size + p.preview.size + p.thumb.size;
+			item.total = p.original.size + (p.preview?.size ?? 0) + (p.thumb?.size ?? 0);
 			if (signal.aborted) throw new AbortedError();
 			const { upload } = await withRetries(
 				() =>
@@ -193,8 +194,10 @@ export class UploadQueue {
 							filename: p.filename,
 							fingerprint: p.fingerprint,
 							originalBytes: p.original.size,
-							previewBytes: p.preview.size,
-							thumbBytes: p.thumb.size,
+							contentType: p.contentType,
+							hasPreview: p.preview !== null,
+							previewBytes: p.preview?.size ?? 0,
+							thumbBytes: p.thumb?.size ?? 0,
 							width: p.width,
 							height: p.height,
 							takenAt: p.takenAt,
@@ -252,6 +255,7 @@ export class UploadQueue {
 				['preview', p.preview, upload.preview],
 				['thumb', p.thumb, upload.thumb]
 			] as const) {
+				if (!blob || !link) continue;
 				await withRetries(
 					() =>
 						put(link.url, blob, { contentType: link.contentType, signal, onProgress: report(key) }),

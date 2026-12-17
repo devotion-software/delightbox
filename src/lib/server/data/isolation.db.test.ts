@@ -298,7 +298,7 @@ const cases = (): Case[] => [
 	{
 		fn: 'uploads.finish',
 		does: "finishes A's upload",
-		call: (d) => d.uploads.finish(a.pendingPhotoId),
+		call: (d) => d.uploads.finish(a.pendingPhotoId, 'image/jpeg'),
 		error: NotFoundError
 	},
 	{

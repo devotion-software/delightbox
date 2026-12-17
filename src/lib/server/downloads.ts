@@ -5,7 +5,7 @@ import { forPhotographer, NotFoundError } from './data/index.ts';
 import { attachment } from './download-name.ts';
 import type { Gallery } from './gallery-access.ts';
 import { tooManyRequests } from './limits.ts';
-import { createPhotoLinks } from './photo-links.ts';
+import { createPhotoLinks, downloadType } from './photo-links.ts';
 import { checkLimit } from './rate-limit.ts';
 import { storage } from './storage/index.ts';
 
@@ -55,7 +55,7 @@ export async function originalResponse(photo: Parameters<typeof photoLinks.downl
 		if (!file) return apiError(404, 'not_found');
 		return new Response(file.body, {
 			headers: {
-				'content-type': file.contentType,
+				'content-type': downloadType(photo),
 				'content-disposition': disposition,
 				'x-content-type-options': 'nosniff',
 				...(file.size === null ? {} : { 'content-length': String(file.size) })

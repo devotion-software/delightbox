@@ -150,7 +150,14 @@ export function photoFunctions(ctx: Context, photographerId: string) {
 			return db
 				.select({ id: photo.id, thumbKey: photo.thumbKey })
 				.from(photo)
-				.where(and(owned(photo, photographerId), inArray(photo.id, list), ready));
+				.where(
+					and(
+						owned(photo, photographerId),
+						inArray(photo.id, list),
+						ready,
+						eq(photo.hasPreview, true)
+					)
+				);
 		},
 
 		/**

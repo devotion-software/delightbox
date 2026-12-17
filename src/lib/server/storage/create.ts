@@ -11,7 +11,8 @@ import {
 	NotFound,
 	PutObjectCommand,
 	S3Client,
-	UploadPartCommand
+	UploadPartCommand,
+	UploadPartCopyCommand
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 
@@ -26,7 +27,15 @@ export type StorageConfig = {
 	bucket: string;
 	/** Nightly copies of originals (step 8b). */
 	backupBucket: string;
+	/**
+	 * Files larger than this are copied to the backup bucket in parts of this size. A single
+	 * copy request is limited to 5 GiB (R2 and S3). Lowered in tests.
+	 */
+	copyPartBytes?: number;
 };
+
+/** Default part size for copying large files: 1 GiB, so a 100 GB file is about 94 parts. */
+export const COPY_PART_BYTES = 1024 * 1024 * 1024;
 
 /** How long an upload link works. Long enough for a slow part on a poor connection. */
 export const UPLOAD_LINK_SECONDS = 60 * 60;
@@ -62,6 +71,49 @@ export function createStorage(config: StorageConfig) {
 	});
 	const Bucket = config.bucket;
 	const Backup = config.backupBucket;
+	const copyPartBytes = config.copyPartBytes ?? COPY_PART_BYTES;
+	const copySource = (key: string) => `${Bucket}/${encodeURIComponent(key).replaceAll('%2F', '/')}`;
+
+	/** Copies a large file to the backup bucket part by part, inside storage. */
+	async function copyInParts(key: string, bytes: number) {
+		const started = await client.send(
+			new CreateMultipartUploadCommand({ Bucket: Backup, Key: key })
+		);
+		const UploadId = started.UploadId;
+		if (!UploadId) throw new Error('Storage returned no upload ID');
+		try {
+			const parts: { PartNumber: number; ETag: string }[] = [];
+			for (let start = 0, n = 1; start < bytes; start += copyPartBytes, n++) {
+				const end = Math.min(start + copyPartBytes, bytes) - 1;
+				const res = await client.send(
+					new UploadPartCopyCommand({
+						Bucket: Backup,
+						Key: key,
+						UploadId,
+						PartNumber: n,
+						CopySource: copySource(key),
+						CopySourceRange: `bytes=${start}-${end}`
+					})
+				);
+				const etag = res.CopyPartResult?.ETag;
+				if (!etag) throw new Error(`Copy of part ${n} of ${key} returned no result`);
+				parts.push({ PartNumber: n, ETag: etag });
+			}
+			await client.send(
+				new CompleteMultipartUploadCommand({
+					Bucket: Backup,
+					Key: key,
+					UploadId,
+					MultipartUpload: { Parts: parts }
+				})
+			);
+		} catch (error) {
+			await client
+				.send(new AbortMultipartUploadCommand({ Bucket: Backup, Key: key, UploadId }))
+				.catch(() => undefined);
+			throw error;
+		}
+	}
 
 	async function head(bucket: string, key: string) {
 		try {
@@ -110,10 +162,15 @@ export function createStorage(config: StorageConfig) {
 		 * value). The response-content-disposition override works on SeaweedFS; R2 does not
 		 * document it, so it is checked at deploy (docs/DEPLOY.md, DOWNLOADS_VIA_APP).
 		 */
-		downloadLink: (key: string, disposition: string) =>
+		downloadLink: (key: string, disposition: string, contentType?: string) =>
 			getSignedUrl(
 				client,
-				new GetObjectCommand({ Bucket, Key: key, ResponseContentDisposition: disposition }),
+				new GetObjectCommand({
+					Bucket,
+					Key: key,
+					ResponseContentDisposition: disposition,
+					ResponseContentType: contentType
+				}),
 				{ expiresIn: DOWNLOAD_LINK_SECONDS }
 			),
 
@@ -231,13 +288,7 @@ export function createStorage(config: StorageConfig) {
 
 		/** Copies a file within the photo bucket (inside storage). */
 		async copy(from: string, to: string) {
-			await client.send(
-				new CopyObjectCommand({
-					Bucket,
-					Key: to,
-					CopySource: `${Bucket}/${encodeURIComponent(from).replaceAll('%2F', '/')}`
-				})
-			);
+			await client.send(new CopyObjectCommand({ Bucket, Key: to, CopySource: copySource(from) }));
 		},
 
 		/** Size and type of a stored file, or null if it is not there. */
@@ -263,19 +314,21 @@ export function createStorage(config: StorageConfig) {
 
 		/**
 		 * Copies a file to the backup bucket, inside storage (it does not pass through us), and
-		 * returns the copy's size.
+		 * returns the copy's size. Files over the part size are copied in parts.
 		 */
 		async backUp(key: string) {
-			const res = await client.send(
-				new CopyObjectCommand({
-					Bucket: Backup,
-					Key: key,
-					CopySource: `${Bucket}/${encodeURIComponent(key).replaceAll('%2F', '/')}`
-				})
-			);
-			// A slow copy can answer 200 with an error in the body (SeaweedFS documents this);
-			// checking the copy afterwards catches it either way.
-			if (!res.CopyObjectResult) throw new Error(`Copy of ${key} returned no result`);
+			const source = await head(Bucket, key);
+			if (!source) throw new Error(`${key} is not in storage`);
+			if (source.bytes > copyPartBytes) {
+				await copyInParts(key, source.bytes);
+			} else {
+				const res = await client.send(
+					new CopyObjectCommand({ Bucket: Backup, Key: key, CopySource: copySource(key) })
+				);
+				// A slow copy can answer 200 with an error in the body (SeaweedFS documents this);
+				// checking the copy afterwards catches it either way.
+				if (!res.CopyObjectResult) throw new Error(`Copy of ${key} returned no result`);
+			}
 			return (await head(Backup, key))?.bytes ?? null;
 		},
 

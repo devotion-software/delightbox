@@ -57,7 +57,10 @@ export async function clientGallery(gallery: Gallery, urlKey: string) {
 	return galleryView(gallery, urlKey, {
 		folders: folders.filter((f) => f.photoCount > 0),
 		photoCount: photos.length,
-		cover: cover && { thumbUrl: cover.thumbUrl, previewUrl: cover.previewUrl },
+		cover:
+			cover?.thumbUrl && cover.previewUrl
+				? { thumbUrl: cover.thumbUrl, previewUrl: cover.previewUrl }
+				: null,
 		fonts: fontMap(fonts),
 		sale: saleOf(gallery, sellerGateway !== null),
 		prints: printSaleOf(gallery, priceList, sellerGateway !== null)
@@ -152,7 +155,8 @@ export async function orderPrintPhotos(order: OrderWithItems) {
 	const rows = (await data.photos.list(order.albumId)).filter((p) => wanted.has(p.id));
 	const { photos } = await photoLinks.links({ kind: 'client', watermarkVersion }, rows);
 	for (const p of photos)
-		found.set(p.photo.id, { thumbUrl: p.thumbUrl, width: p.photo.width, height: p.photo.height });
+		if (p.thumbUrl)
+			found.set(p.photo.id, { thumbUrl: p.thumbUrl, width: p.photo.width, height: p.photo.height });
 	return found;
 }
 
@@ -167,8 +171,13 @@ export async function ownerPrintPhotos(photographerId: string, order: OrderWithI
 		order.albumId,
 		order.prints.map((p) => p.photoId)
 	);
-	const links = await photoLinks.thumbs({ kind: 'owner' }, mine);
-	for (const p of mine)
-		found.set(p.id, { thumbUrl: links.get(p.id)!, width: p.width, height: p.height });
+	const links = await photoLinks.thumbs(
+		{ kind: 'owner' },
+		mine.filter((p) => p.hasPreview)
+	);
+	for (const p of mine) {
+		const thumbUrl = links.get(p.id);
+		if (thumbUrl) found.set(p.id, { thumbUrl, width: p.width, height: p.height });
+	}
 	return found;
 }

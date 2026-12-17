@@ -1,4 +1,5 @@
 import { deletedForGoodAt, expiryDay } from '../expiry.ts';
+import { canPrint } from '../files.ts';
 import type { UploadedFonts } from '../design/fonts.ts';
 import { logoView } from './branding.ts';
 import { galleryPath, type Gallery } from './gallery-access.ts';
@@ -80,13 +81,19 @@ export type FolderView = ReturnType<typeof folderView>;
 
 type PhotoRow = Awaited<ReturnType<PhotographerData['photos']['list']>>[number];
 
+/** Viewing links; both null for a file without a preview (shown as a tile). */
+type Links = { thumbUrl: string | null; previewUrl: string | null };
+
 /** A photo for its owner, with viewing links that expire (CLAUDE.md rule 2). */
-export function photoView(p: PhotoRow, links: { thumbUrl: string; previewUrl: string }) {
+export function photoView(p: PhotoRow, links: Links) {
 	return {
 		id: p.id,
 		folderId: p.folderId,
 		position: p.position,
 		filename: p.filename,
+		/** The original's type, read from its bytes; application/octet-stream if unknown. */
+		mimeType: p.mimeType,
+		hasPreview: p.hasPreview,
 		width: p.width,
 		height: p.height,
 		originalBytes: p.originalBytes,
@@ -114,17 +121,32 @@ export function pendingUploadView({ photo, upload }: PendingRow) {
  * copies photo-links.ts allows clients.
  */
 export function clientPhotoView(
-	p: Pick<PhotoRow, 'id' | 'folderId' | 'filename' | 'width' | 'height' | 'originalBytes'>,
-	links: { thumbUrl: string; previewUrl: string; waiting?: boolean }
+	p: Pick<
+		PhotoRow,
+		| 'id'
+		| 'folderId'
+		| 'filename'
+		| 'width'
+		| 'height'
+		| 'originalBytes'
+		| 'mimeType'
+		| 'hasPreview'
+	>,
+	links: Links & { waiting?: boolean }
 ) {
 	return {
 		id: p.id,
 		folderId: p.folderId,
 		/** The watermarked copy is still being made; the links show a placeholder (step 19). */
 		waiting: links.waiting ?? false,
+		/** False: a file shown as a tile with its name and type; the links are null. */
+		hasPreview: p.hasPreview,
+		/** Whether prints can be ordered of it (only JPEGs for now). */
+		printable: canPrint(p),
 		filename: p.filename,
-		width: p.width,
-		height: p.height,
+		// A file without a preview has no size; galleries lay it out as a square tile.
+		width: p.hasPreview ? p.width : 1,
+		height: p.hasPreview ? p.height : 1,
 		/** The original's size, shown beside zip downloads (step 18). */
 		bytes: p.originalBytes,
 		thumbUrl: links.thumbUrl,

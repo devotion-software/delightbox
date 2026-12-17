@@ -19,6 +19,7 @@
 	} from '#lib/arrange/layout.ts';
 	import type { Saver } from '#lib/arrange/saver.svelte.ts';
 	import { plural } from '#lib/format.ts';
+	import FileTile from '../FileTile.svelte';
 	import Button from './Button.svelte';
 	import Dialog from './Dialog.svelte';
 
@@ -28,7 +29,8 @@
 		filename: string;
 		width: number;
 		height: number;
-		thumbUrl: string;
+		/** Null: a file without a preview, shown as a tile. */
+		thumbUrl: string | null;
 	};
 	type Props = {
 		albumId: string;
@@ -63,9 +65,13 @@
 	});
 
 	const nameOf = (folderId: string | null) =>
-		folderId ? (folders.find((f) => f.id === folderId)?.name ?? 'Folder') : 'No folder';
+		folderId ? (folders.find((f) => f.id === folderId)?.name ?? 'Folder') : 'Not in a folder';
 	const zoneLabel = (g: Group<Photo>) =>
-		folders.length ? `${nameOf(g.folderId)} photos` : 'Album photos';
+		!folders.length
+			? 'Album photos'
+			: g.folderId
+				? `${nameOf(g.folderId)} photos`
+				: 'Photos not in a folder';
 	// Without folders there is only one section; empty folders still show, as drop targets.
 	const shown = $derived(
 		layout.filter((g) => g.folderId !== null || g.photos.length || folders.length)
@@ -133,13 +139,18 @@
 
 	// "Move to…": the keyboard-friendly way to move a selection.
 	let destination = $state('');
+	// Without folders there is one place to move to: the album itself.
 	const destinations = $derived(
 		layout.flatMap((g) => {
-			const name = nameOf(g.folderId);
 			const key = g.folderId ?? '';
+			const [start, end] = !folders.length
+				? ['Start of the album', 'End of the album']
+				: g.folderId
+					? [`Start of ${nameOf(g.folderId)}`, `End of ${nameOf(g.folderId)}`]
+					: ['Start, not in a folder', 'End, not in a folder'];
 			return [
-				{ value: `start:${key}`, label: `Start of ${name}` },
-				{ value: `end:${key}`, label: `End of ${name}` }
+				{ value: `start:${key}`, label: start },
+				{ value: `end:${key}`, label: end }
 			];
 		})
 	);
@@ -175,7 +186,7 @@
 	<div class="toolbar" aria-live="polite">
 		{#if selected.length}
 			<span>{plural(selected.length, 'photo')} selected</span>
-			{#if selected.length === 1 && selected[0] !== coverPhotoId}
+			{#if selected.length === 1 && selected[0] !== coverPhotoId && photos.find((p) => p.id === selected[0])?.thumbUrl}
 				<form method="POST" action="?/setCover" use:enhance={done}>
 					<input type="hidden" name="photoId" value={selected[0]} />
 					<Button type="submit">Use as cover</Button>
@@ -223,15 +234,19 @@
 						aria-label={photo.filename}
 					>
 						<label>
-							<img
-								src={photo.thumbUrl}
-								alt=""
-								width={photo.width}
-								height={photo.height}
-								loading="lazy"
-								decoding="async"
-								draggable="false"
-							/>
+							{#if photo.thumbUrl}
+								<img
+									src={photo.thumbUrl}
+									alt=""
+									width={photo.width}
+									height={photo.height}
+									loading="lazy"
+									decoding="async"
+									draggable="false"
+								/>
+							{:else}
+								<FileTile filename={photo.filename} showName={false} class="tile" />
+							{/if}
 							<span class="pick">
 								<input type="checkbox" value={photo.id} bind:group={selected} />
 								<span class="filename">{photo.filename}</span>
@@ -324,6 +339,11 @@
 		display: grid;
 		gap: 6px;
 		cursor: grab;
+	}
+	label :global(.tile) {
+		aspect-ratio: 1;
+		border-radius: 8px;
+		color: var(--fg);
 	}
 	img {
 		display: block;

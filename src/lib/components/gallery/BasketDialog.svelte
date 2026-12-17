@@ -8,6 +8,7 @@
 	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
 	import { formatPrice } from '#lib/prices.ts';
 	import { plural } from '#lib/format.ts';
+	import FileTile from '../FileTile.svelte';
 
 	// The client's basket (step 27): the photos chosen, or the whole album, and prints with
 	// their crops and postage (step 32), with prices and the total, then checkout (step 28):
@@ -210,7 +211,11 @@
 				{#if line.kind === 'photo'}
 					{@const photo = byId.get(line.photoId)}
 					<li class="line">
-						{#if photo}<img src={photo.thumbUrl} alt="" width="56" height="56" />{/if}
+						{#if photo?.thumbUrl}<img src={photo.thumbUrl} alt="" width="56" height="56" />
+						{:else if photo}<span class="file">
+								<FileTile filename={photo.filename} showName={false} />
+							</span>
+						{/if}
 						<span class="name">{photo?.filename ?? 'Photo'}</span>
 						<span class="price">{formatPrice(line.pence)}</span>
 						<button type="button" class="remove" onclick={() => basket.remove(line.photoId)}>
@@ -449,6 +454,15 @@
 		height: 56px;
 		border-radius: min(var(--g-radius), 6px);
 		object-fit: cover;
+	}
+	.line .file {
+		flex: none;
+		width: 56px;
+		height: 56px;
+	}
+	.line .file :global(.file-tile) {
+		padding: 4px;
+		border-radius: min(var(--g-radius), 6px);
 	}
 	.name {
 		flex: 1;

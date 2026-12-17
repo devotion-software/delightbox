@@ -324,6 +324,8 @@ export function housekeepingFunctions(ctx: Context) {
 					.where(
 						and(
 							eq(photo.uploadStatus, 'ready'),
+							// A file without a preview has no picture to watermark.
+							eq(photo.hasPreview, true),
 							isNull(album.deletedAt),
 							or(isNull(photo.watermarkVersion), ne(photo.watermarkVersion, watermark.version)),
 							skip.length ? notInArray(photo.id, skip) : undefined

@@ -8,15 +8,21 @@ import {
 import {
 	ConflictError,
 	PART_BYTES,
+	partBytesFor,
 	SINGLE_UPLOAD_MAX_BYTES,
 	type PhotographerData,
 	type StartUploadInput
 } from './data/index.ts';
+import { TYPE_SNIFF_BYTES, typeFromBytes } from './file-type.ts';
 import type { Storage } from './storage/create.ts';
 
 // Upload flow (step 8). The browser sends the three files straight to storage with links
 // issued here; this module starts uploads, hands out links, and checks the files before the
 // photo goes live (CLAUDE.md rules 2 and 6: private storage, one API for web and apps).
+// Any file may be uploaded (owner, 17 Dec 2026): the original goes up as image/jpeg when the
+// browser has checked it is one, otherwise as application/octet-stream, and the server reads
+// its real type when it arrives. Previews and thumbnails are always JPEGs, and are left out
+// for a file the browser could not make a picture of.
 
 const JPEG = 'image/jpeg';
 /** Header bytes read from storage to check an original; more if the header is longer. */
@@ -58,23 +64,23 @@ export function uploadService(
 ) {
 	/** Everything the client needs to send (or carry on sending) the files. */
 	async function instructions({ photo, upload }: Pending, resumed: boolean) {
-		const [preview, thumb] = await Promise.all([
-			storage.uploadLink(photo.previewKey, JPEG),
-			storage.uploadLink(photo.thumbKey, JPEG)
-		]);
+		const [preview, thumb] = photo.hasPreview
+			? await Promise.all([
+					storage.uploadLink(photo.previewKey, JPEG),
+					storage.uploadLink(photo.thumbKey, JPEG)
+				])
+			: [null, null];
 		const common = {
 			photoId: photo.id,
 			filename: photo.filename,
 			originalBytes: photo.originalBytes,
 			resumed,
-			preview: { url: preview, contentType: JPEG },
-			thumb: { url: thumb, contentType: JPEG }
+			preview: preview && { url: preview, contentType: JPEG },
+			thumb: thumb && { url: thumb, contentType: JPEG }
 		};
 		if (!upload.multipartId) {
-			return {
-				...common,
-				original: { url: await storage.uploadLink(photo.originalKey, JPEG), contentType: JPEG }
-			};
+			const url = await storage.uploadLink(photo.originalKey, photo.mimeType);
+			return { ...common, original: { url, contentType: photo.mimeType } };
 		}
 		const partBytes = upload.partBytes ?? PART_BYTES;
 		const uploadedParts = (await storage.listParts(photo.originalKey, upload.multipartId)) ?? [];
@@ -96,9 +102,10 @@ export function uploadService(
 			return pending;
 		}
 		// New, or storage has dropped the unfinished upload (it expires after a day): start over.
-		const multipartId = await storage.startMultipart(photo.originalKey, JPEG);
-		await data.uploads.setMultipart(photo.id, multipartId, PART_BYTES);
-		return { photo, upload: { ...upload, multipartId, partBytes: PART_BYTES } };
+		const partBytes = partBytesFor(photo.originalBytes);
+		const multipartId = await storage.startMultipart(photo.originalKey, photo.mimeType);
+		await data.uploads.setMultipart(photo.id, multipartId, partBytes);
+		return { photo, upload: { ...upload, multipartId, partBytes } };
 	}
 
 	async function readOriginalHeader(key: string): Promise<JpegInfo> {
@@ -112,12 +119,24 @@ export function uploadService(
 		throw new NotJpegError('JPEG header is too long');
 	}
 
-	/** Why the stored files are not acceptable, or null if they are. */
-	async function problems({ photo, upload }: Pending, keepLocation: boolean) {
+	type Checked = { problem: { reason: string; message: string } } | { mimeType: string };
+	const refuse = (reason: string, message: string): Checked => ({ problem: { reason, message } });
+
+	/** Why the stored files are not acceptable, or the original's type if they are. */
+	async function check({ photo, upload }: Pending, keepLocation: boolean): Promise<Checked> {
 		const files = [
-			{ name: 'original', key: photo.originalKey, bytes: photo.originalBytes },
-			{ name: 'preview', key: photo.previewKey, bytes: upload.previewBytes },
-			{ name: 'thumb', key: photo.thumbKey, bytes: upload.thumbBytes }
+			{
+				name: 'original',
+				key: photo.originalKey,
+				bytes: photo.originalBytes,
+				type: photo.mimeType
+			},
+			...(photo.hasPreview
+				? [
+						{ name: 'preview', key: photo.previewKey, bytes: upload.previewBytes, type: JPEG },
+						{ name: 'thumb', key: photo.thumbKey, bytes: upload.thumbBytes, type: JPEG }
+					]
+				: [])
 		];
 		const stored = await Promise.all(files.map((f) => storage.describe(f.key)));
 		const missing = files.filter((_, i) => !stored[i]).map((f) => f.name);
@@ -125,39 +144,52 @@ export function uploadService(
 
 		for (const [i, f] of files.entries()) {
 			const s = stored[i]!;
-			if (s.bytes !== f.bytes) {
-				return { reason: 'wrong_size', message: `The ${f.name} is not the size declared.` };
-			}
-			if (s.contentType !== JPEG) {
-				return { reason: 'not_jpeg', message: `The ${f.name} was not sent as a JPEG.` };
-			}
+			if (s.bytes !== f.bytes)
+				return refuse('wrong_size', `The ${f.name} is not the size declared.`);
+			// Any other original: the link was signed for octet-stream, and storage may record
+			// its own guess at the type (SeaweedFS does); its real type is read below.
+			if (f.type === JPEG && s.contentType !== JPEG)
+				return refuse('wrong_type', `The ${f.name} was not sent as ${f.type}.`);
 		}
-		try {
-			for (const key of [photo.previewKey, photo.thumbKey])
-				readJpeg(await storage.readStart(key, 64 * 1024));
-		} catch (error) {
-			if (!(error instanceof NotJpegError || error instanceof TruncatedJpegError)) throw error;
-			return { reason: 'not_jpeg', message: 'The preview or thumbnail is not a JPEG.' };
+		if (photo.hasPreview) {
+			try {
+				for (const key of [photo.previewKey, photo.thumbKey])
+					readJpeg(await storage.readStart(key, 64 * 1024));
+			} catch (error) {
+				if (!(error instanceof NotJpegError || error instanceof TruncatedJpegError)) throw error;
+				return refuse('not_jpeg', 'The preview or thumbnail is not a JPEG.');
+			}
 		}
 
+		const mimeType = await typeFromBytes(
+			await storage.readStart(photo.originalKey, Math.min(TYPE_SNIFF_BYTES, photo.originalBytes))
+		);
+		if (mimeType !== JPEG) {
+			if (photo.mimeType === JPEG)
+				return refuse('not_jpeg', `${photo.filename} was sent as a JPEG but is not one.`);
+			// Any other file is accepted as it is: the server does not read it.
+			return { mimeType };
+		}
+
+		// A JPEG (however it was sent): the checks from before 17 Dec 2026.
 		let info: JpegInfo;
 		try {
 			info = await readOriginalHeader(photo.originalKey);
 		} catch (error) {
 			if (!(error instanceof NotJpegError)) throw error;
-			return { reason: 'not_jpeg', message: `${photo.filename} is not a JPEG.` };
+			return refuse('not_jpeg', `${photo.filename} is not a JPEG.`);
 		}
 		const shown = displaySize(info);
-		if (shown.width !== photo.width || shown.height !== photo.height) {
-			return { reason: 'wrong_dimensions', message: 'The photo is not the size declared.' };
+		if (photo.hasPreview && (shown.width !== photo.width || shown.height !== photo.height)) {
+			return refuse('wrong_dimensions', 'The photo is not the size declared.');
 		}
 		if (!keepLocation && (info.exifGps || info.xmpGps)) {
-			return {
-				reason: 'location_data',
-				message: `${photo.filename} still has location data, and this album removes it.`
-			};
+			return refuse(
+				'location_data',
+				`${photo.filename} still has location data, and this album removes it.`
+			);
 		}
-		return null;
+		return { mimeType };
 	}
 
 	return {
@@ -216,13 +248,13 @@ export function uploadService(
 				}
 			}
 
-			const problem = await problems(pending, album.keepLocation);
-			if (problem) {
+			const checked = await check(pending, album.keepLocation);
+			if ('problem' in checked) {
 				await data.uploads.cancel(photoId);
 				deleteSoon();
-				throw new RejectedFileError(problem.reason, problem.message);
+				throw new RejectedFileError(checked.problem.reason, checked.problem.message);
 			}
-			return data.uploads.finish(photoId);
+			return data.uploads.finish(photoId, checked.mimeType);
 		},
 
 		/** Stops an upload and removes whatever arrived. */

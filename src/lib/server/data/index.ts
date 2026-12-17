@@ -33,6 +33,7 @@ export { NotFoundError, InvalidInputError, ConflictError } from './errors.ts';
 export {
 	MAX_ORIGINAL_BYTES,
 	PART_BYTES,
+	partBytesFor,
 	SINGLE_UPLOAD_MAX_BYTES,
 	type StartUploadInput
 } from './uploads.ts';

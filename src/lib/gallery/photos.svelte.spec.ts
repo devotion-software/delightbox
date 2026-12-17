@@ -14,6 +14,8 @@ const photo = (id: string, v: string): ClientPhoto => ({
 	height: 2,
 	bytes: 1000,
 	waiting: false,
+	hasPreview: true,
+	printable: true,
 	thumbUrl: `https://s/${id}/thumb?v=${v}`,
 	previewUrl: `https://s/${id}/preview?v=${v}`
 });

@@ -235,7 +235,9 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 				.where(and(eq(album.id, albumId), owned(album, photographerId)));
 		},
 
-		/** The cover must be a photo in this album (the database cannot check this). */
+		/**
+		 * The cover must be a photo in this album with a preview (the database cannot check this).
+		 */
 		async setCover(albumId: string, input: z.input<typeof coverInput>) {
 			const values = parseInput(coverInput, input);
 			await requireAlbum(db, photographerId, albumId);
@@ -248,7 +250,8 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 							eq(photo.id, values.photoId),
 							eq(photo.albumId, albumId),
 							owned(photo, photographerId),
-							eq(photo.uploadStatus, 'ready')
+							eq(photo.uploadStatus, 'ready'),
+							eq(photo.hasPreview, true)
 						)
 					);
 				if (!p) throw new NotFoundError('Photo');

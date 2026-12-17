@@ -26,6 +26,7 @@ import { inAlbumOrder } from './photo-links.ts';
 import { newToken, sha256 } from './secrets.ts';
 import type { CheckoutState, PaymentEvent, SellerGateway } from './seller-gateway.ts';
 import { printSaleOf, saleOf } from './selling.ts';
+import { canPrint } from '../files.ts';
 
 // Checkout and orders (step 28). The basket is priced again here from the album's current
 // prices; online orders are paid on Stripe's page on the photographer's own account, others
@@ -261,7 +262,8 @@ export function createOrders(deps: {
 				throw new InvalidInputError('Prints cannot be ordered from this gallery', [
 					{ path: ['prints'], message: 'Prints cannot be ordered from this gallery' }
 				]);
-			const printQuote = printSale ? pricePrints(printSale, photos, wanted) : null;
+			// Only files prints can be made from; a print of any other is dropped as "photo".
+			const printQuote = printSale ? pricePrints(printSale, photos.filter(canPrint), wanted) : null;
 			// The client saw a price for each print: if one no longer fits, ask them to look again.
 			if (printQuote?.dropped.length)
 				throw new InvalidInputError('Some prints in your basket have changed', [

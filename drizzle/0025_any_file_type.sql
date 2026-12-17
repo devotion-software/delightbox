@@ -1,0 +1,1 @@
+ALTER TABLE `photo` ADD `has_preview` boolean DEFAULT true NOT NULL;

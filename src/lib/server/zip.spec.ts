@@ -135,6 +135,37 @@ describe('album zips', () => {
 		expect(createZip(many).zip64).toBe(false);
 	});
 
+	it('writes files of 4 GiB or more with ZIP64 sizes, checksums known or not', async () => {
+		// Lowered limits: the 340- and 1000-byte files count as big, the others do not.
+		const limits = { u16: 0xffff, u32: 300 };
+		for (const known of [true, false]) {
+			const list = entries(files.map(() => known));
+			const { zip, bytes } = await wholeZip(list, limits);
+			expect(zip.zip64).toBe(true);
+			expect(bytes.length).toBe(zip.size);
+			const read = await readZip(bytes);
+			expect(read.map((e) => e.name)).toEqual(names);
+			for (const [i, e] of read.entries()) {
+				expect(e.size).toBe(files[i].length);
+				expect(e.crc32).toBe(crc32(files[i]));
+				expect(Buffer.compare(e.data!, Buffer.from(files[i]))).toBe(0);
+			}
+			if (known) {
+				// Resumable as before: any range matches the whole zip.
+				const part = await collect(zip.bytes(opener().open, 20, 900));
+				expect(Buffer.compare(part, bytes.subarray(20, 901))).toBe(0);
+			}
+		}
+	});
+
+	it('writes small files the same way whether or not a big file shares the zip', async () => {
+		const small = entries().slice(2);
+		const { bytes: alone } = await wholeZip(small);
+		const header = (b: Buffer) => b.subarray(0, 30 + new TextEncoder().encode(names[2]).length);
+		const { bytes: shared } = await wholeZip(small, { u16: 0xffff, u32: 300 });
+		expect(Buffer.compare(header(alone), header(shared))).toBe(0);
+	});
+
 	it('fails rather than send a broken zip when a stored file is not the planned size', async () => {
 		const zip = createZip(entries());
 		const short = files.map((f, i) => (i === 1 ? f.subarray(0, 900) : f));

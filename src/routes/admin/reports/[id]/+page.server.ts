@@ -21,7 +21,7 @@ export const load: PageServerLoad = async (event) => {
 		throw e;
 	});
 	const albumExists = found.albumTitle !== null && found.albumDeletedAt === null;
-	let photos: { id: string; filename: string; thumbUrl: string }[] | null = null;
+	let photos: { id: string; filename: string; thumbUrl: string | null }[] | null = null;
 	if (
 		event.url.searchParams.get('photos') === '1' &&
 		found.report.status === 'open' &&

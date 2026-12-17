@@ -4,6 +4,7 @@
 	import type { Purchases } from '#lib/gallery/purchases.svelte.ts';
 	import { formatPrice } from '#lib/prices.ts';
 	import type { ClientPhoto } from '#lib/gallery/photos.svelte.ts';
+	import FileTile from '../FileTile.svelte';
 	import HeartButton from './HeartButton.svelte';
 
 	// The full-screen viewer, in the gallery's colours. Arrow keys step; Escape closes.
@@ -71,11 +72,15 @@
 	{onkeydown}
 >
 	{#if current}
-		<img
-			src={current.previewUrl}
-			alt={current.waiting ? `${current.filename} (preparing)` : current.filename}
-			onerror={onimageerror}
-		/>
+		{#if current.previewUrl === null}
+			<div class="file"><FileTile filename={current.filename} /></div>
+		{:else}
+			<img
+				src={current.previewUrl}
+				alt={current.waiting ? `${current.filename} (preparing)` : current.filename}
+				onerror={onimageerror}
+			/>
+		{/if}
 		<div class="controls">
 			<button type="button" onclick={() => step(-1)}>Previous</button>
 			<span>{(index ?? 0) + 1} of {photos.length}</span>
@@ -108,7 +113,7 @@
 					</button>
 				{/if}
 			{/if}
-			{#if onprint}
+			{#if onprint && current.printable}
 				<button type="button" class="buy" onclick={() => onprint(current)}>
 					Order a print<span class="visually-hidden"> of {current.filename}</span>
 				</button>
@@ -148,6 +153,18 @@
 		width: 100%;
 		height: calc(100dvh - 72px);
 		object-fit: contain;
+	}
+	/* A file without a preview: its type and name, in a square in the middle. */
+	.file {
+		display: grid;
+		place-items: center;
+		height: calc(100dvh - 72px);
+	}
+	.file :global(.file-tile) {
+		inline-size: min(60vmin, 320px);
+		block-size: min(60vmin, 320px);
+		border-radius: var(--g-radius, 0);
+		font-size: 1.25rem;
 	}
 	.controls {
 		display: flex;

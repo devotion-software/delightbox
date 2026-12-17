@@ -161,7 +161,9 @@ test('arrange with the keyboard: photos, Move to…, and folders', async ({ page
 
 	// Move to…
 	await page.getByRole('checkbox', { name: 'AR_03.jpg' }).check();
-	await page.getByLabel('Move selected photos to').selectOption({ label: 'Start of No folder' });
+	await page
+		.getByLabel('Move selected photos to')
+		.selectOption({ label: 'Start, not in a folder' });
 	await page.getByRole('button', { name: 'Move', exact: true }).click();
 	await saved(page);
 	expect(await arrangement(a.albumId)).toEqual({ '-': ['AR_03.jpg', 'AR_02.jpg', 'AR_01.jpg'] });
@@ -179,7 +181,7 @@ test('arrange with the keyboard: photos, Move to…, and folders', async ({ page
 	expect(first.name).toBe('Party');
 	await page.reload();
 	await expect(page.getByRole('heading', { level: 3 })).toHaveText([
-		'No folder',
+		'Not in a folder',
 		'Party',
 		'Ceremony'
 	]);
@@ -192,9 +194,11 @@ test('a failed save puts the photos back and says so', async ({ page, request })
 	await page.route(/photos\/place$/, (route) => route.abort());
 	await drag(page, tile(page, 'AR_01.jpg'), zone(page, 'Party'));
 	await expect(page.getByRole('status').filter({ hasText: 'could not be saved' })).toBeVisible();
-	await expect(zone(page, 'Album').or(zone(page, 'No folder')).getByRole('listitem')).toHaveCount(
-		2
-	);
+	await expect(
+		zone(page, 'Album')
+			.or(page.getByRole('list', { name: 'Photos not in a folder' }))
+			.getByRole('listitem')
+	).toHaveCount(2);
 	await expect(zone(page, 'Party').getByRole('listitem')).toHaveCount(0);
 });
 
@@ -226,4 +230,27 @@ test.describe('on a phone', () => {
 		await saved(page);
 		expect((await arrangement(a.albumId))['-']).toEqual(['AR_02.jpg', 'AR_01.jpg']);
 	});
+});
+
+test('without folders, "Move to…" offers the start and end of the album', async ({
+	page,
+	request
+}) => {
+	const account = await createAccount('Plain Album Studio');
+	const api = client(request, await apiToken(account.email));
+	const albumId = await newAlbum(api, 'No folders');
+	await uploadPhotos(page, api, albumId, ['PL_01.jpg', 'PL_02.jpg']);
+	await signInWithCode(page, account.email);
+	await open(page, albumId);
+	await page.getByRole('checkbox', { name: 'PL_02.jpg' }).check();
+	const menu = page.getByLabel('Move selected photos to');
+	await expect(menu.getByRole('option')).toHaveText([
+		'Move to…',
+		'Start of the album',
+		'End of the album'
+	]);
+	await menu.selectOption({ label: 'Start of the album' });
+	await page.getByRole('button', { name: 'Move', exact: true }).click();
+	await saved(page);
+	expect(await arrangement(albumId)).toEqual({ '-': ['PL_02.jpg', 'PL_01.jpg'] });
 });

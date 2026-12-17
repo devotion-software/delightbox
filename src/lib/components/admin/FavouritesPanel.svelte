@@ -20,7 +20,7 @@
 		enabled: boolean;
 		lists: List[];
 		/** Thumbnail links by photo ID (the album page already has them). */
-		thumbs: Map<string, string>;
+		thumbs: Map<string, string | null>;
 	};
 	let { albumId, enabled, lists, thumbs }: Props = $props();
 

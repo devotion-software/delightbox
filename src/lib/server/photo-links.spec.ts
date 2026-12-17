@@ -19,6 +19,7 @@ const photo = {
 	thumbKey: 'ph/al/p1/thumb.jpg',
 	previewKey: 'ph/al/p1/preview.jpg',
 	originalKey: 'ph/al/p1/original.jpg',
+	hasPreview: true,
 	watermarkVersion: null as string | null,
 	watermarkPreviewKey: null as string | null,
 	watermarkThumbKey: null as string | null
@@ -66,6 +67,28 @@ describe('which copies a viewer gets', () => {
 		expect(result.photos[0].previewUrl).toContain('/preview.jpg?');
 		expect(result.expiresAt.toISOString()).toBe('2026-12-15T12:00:00.000Z');
 	});
+
+	it('gives a file without a preview no links at all, for any viewer', async () => {
+		const file = { ...photo, id: 'p2', hasPreview: false };
+		const links = createPhotoLinks(storage, () => new Date('2026-12-15T10:30:00Z'));
+		for (const viewer of [
+			{ kind: 'owner' },
+			{ kind: 'client', watermarkVersion: null },
+			{ kind: 'client', watermarkVersion: 'v2v2v2v2v2v2' },
+			{ kind: 'preview', watermarkVersion: null }
+		] as const) {
+			const [p] = (await links.links(viewer, [file])).photos;
+			expect([p.thumbUrl, p.previewUrl, p.waiting]).toEqual([null, null, false]);
+		}
+	});
+
+	it('still links the copies of photos beside files without previews', async () => {
+		const links = createPhotoLinks(storage, () => new Date('2026-12-15T10:30:00Z'));
+		const result = await links.links({ kind: 'client', watermarkVersion: null }, [photo]);
+		expect(result.photos[0].thumbUrl).toContain('/thumb.jpg?');
+		expect(result.photos[0].previewUrl).toContain('/preview.jpg?');
+		expect(result.expiresAt.toISOString()).toBe('2026-12-15T12:00:00.000Z');
+	});
 });
 
 describe('watermarked albums (rule 3)', () => {
@@ -98,7 +121,7 @@ describe('watermarked albums (rule 3)', () => {
 		const ready = await links.links(client('v2v2v2v2v2v2'), [marked]);
 		expect(ready.photos[0].thumbUrl).toContain('/wm-v2v2v2v2v2v2-thumb.jpg?');
 		expect(ready.photos[0].previewUrl).toContain('/wm-v2v2v2v2v2v2-preview.jpg?');
-		expect(JSON.stringify(ready.photos[0].thumbUrl + ready.photos[0].previewUrl)).not.toMatch(
+		expect(JSON.stringify(ready.photos[0].thumbUrl! + ready.photos[0].previewUrl!)).not.toMatch(
 			/\/(thumb|preview)\.jpg/
 		);
 	});

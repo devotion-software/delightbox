@@ -20,7 +20,12 @@ export type Viewer =
 type PhotoRow = Awaited<ReturnType<PhotographerData['photos']['list']>>[number];
 type FileKeys = Pick<
 	PhotoRow,
-	'thumbKey' | 'previewKey' | 'watermarkVersion' | 'watermarkPreviewKey' | 'watermarkThumbKey'
+	| 'hasPreview'
+	| 'thumbKey'
+	| 'previewKey'
+	| 'watermarkVersion'
+	| 'watermarkPreviewKey'
+	| 'watermarkThumbKey'
 >;
 
 /** Shown in place of a photo whose watermarked copy is not made yet. Not a photo of anyone. */
@@ -40,16 +45,27 @@ export function copiesFor(viewer: Viewer, p: FileKeys): { thumb: string; preview
 	return viewer.kind === 'preview' ? clean : null;
 }
 
+/**
+ * The type an original is downloaded as: image/jpeg for a JPEG, otherwise a plain download
+ * (any file may be uploaded; storage's own guess at its type is never used).
+ */
+export const downloadType = (p: { mimeType: string }) =>
+	p.mimeType === 'image/jpeg' ? 'image/jpeg' : 'application/octet-stream';
+
 export function createPhotoLinks(
 	storage: Pick<Storage, 'viewLink' | 'downloadLink'>,
 	now = () => new Date()
 ) {
-	/** Thumbnail and preview links for each photo, all expiring at `expiresAt`. */
+	/**
+	 * Thumbnail and preview links for each photo, all expiring at `expiresAt`. A file without a
+	 * preview gets none: it shows as a tile with its name and type.
+	 */
 	async function links<P extends FileKeys>(viewer: Viewer, photos: P[]) {
 		const at = now();
 		const { expiresAt } = viewLinkWindow(at);
 		const withLinks = await Promise.all(
 			photos.map(async (p) => {
+				if (!p.hasPreview) return { photo: p, thumbUrl: null, previewUrl: null, waiting: false };
 				const copies = copiesFor(viewer, p);
 				if (!copies)
 					return { photo: p, thumbUrl: PENDING_IMAGE, previewUrl: PENDING_IMAGE, waiting: true };
@@ -79,8 +95,11 @@ export function createPhotoLinks(
 	 * with a watermark gives the clean original here only when downloads are free (owner,
 	 * Phase 2 answers).
 	 */
-	function download(p: Pick<PhotoRow, 'originalKey' | 'filename'>, disposition: string) {
-		return storage.downloadLink(p.originalKey, disposition);
+	function download(
+		p: Pick<PhotoRow, 'originalKey' | 'filename' | 'mimeType'>,
+		disposition: string
+	) {
+		return storage.downloadLink(p.originalKey, disposition, downloadType(p));
 	}
 
 	return { links, thumbs, download };

@@ -127,8 +127,15 @@
 		}}
 		{ondrop}
 	>
-		<p id="{inputId}-label"><strong>Drag photos here</strong></p>
-		<p class="muted">JPEG files up to 200 MB each.</p>
+		<p id="{inputId}-label"><strong>Drag photos and files here</strong></p>
+		<p class="muted">
+			Any file up to 100 GB. Photos and videos get a preview where this browser can make one.
+		</p>
+		{#if !keepLocation}
+			<p class="muted">
+				Location is removed from JPEG photos. Other files go up exactly as they are.
+			</p>
+		{/if}
 		<p class="muted">
 			Storage above your free 1 GB costs 5p per GB a month (<a
 				href={resolve('/(app)/account/billing')}
@@ -141,16 +148,15 @@
 			id={inputId}
 			class="visually-hidden"
 			tabindex="-1"
-			aria-label="Photos to upload"
+			aria-label="Photos and files to upload"
 			type="file"
-			accept="image/jpeg,.jpg,.jpeg"
 			multiple
 			onchange={(e) => {
 				add(e.currentTarget.files);
 				e.currentTarget.value = '';
 			}}
 		/>
-		<Button variant="primary" onclick={() => input?.click()}>Choose photos</Button>
+		<Button variant="primary" onclick={() => input?.click()}>Choose files</Button>
 		{#if folders.length}
 			<label class="folder">
 				<span>Add to</span>
