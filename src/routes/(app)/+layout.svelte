@@ -10,9 +10,19 @@
 		page.url.pathname.startsWith('/dashboard') || page.url.pathname.startsWith('/albums')
 	);
 	const onOrders = $derived(page.url.pathname === '/orders');
+
+	// The faint drawing behind each area (owner's choice; drawings in admin.css).
+	const backdrop = $derived.by(() => {
+		const path = page.url.pathname;
+		if (path.startsWith('/dashboard')) return 'ridges';
+		if (path.startsWith('/albums')) return 'film-strip';
+		if (path.startsWith('/orders')) return 'camera';
+		if (path.startsWith('/account')) return 'iris';
+		return undefined;
+	});
 </script>
 
-<div class="admin" data-theme={data.theme}>
+<div class="admin" data-theme={data.theme} data-backdrop={backdrop}>
 	<header>
 		<a class="brand" href={resolve('dashboard')}>{data.businessName}</a>
 		<nav aria-label="Main">

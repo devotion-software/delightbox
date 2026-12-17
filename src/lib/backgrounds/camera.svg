@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="462 243 818 557" preserveAspectRatio="xMidYMid meet" fill="none" stroke="#000" stroke-linecap="round" stroke-linejoin="round">
+<!-- This file is a mask: only its shape is used, coloured by admin.css for the theme. -->
+<g transform="translate(860 560) rotate(-12)" stroke-width="1.5">
+<rect x="-330" y="-170" width="660" height="400" rx="40"></rect>
+<path d="M-120 -170 L-90 -240 L90 -240 L120 -170"></path>
+<rect x="-50" y="-225" width="100" height="40" rx="8"></rect>
+<rect x="190" y="-210" width="80" height="40" rx="10"></rect>
+<rect x="-280" y="-205" width="90" height="35" rx="8"></rect>
+<path d="M-330 -60 L330 -60"></path>
+<circle cx="0" cy="40" r="170"></circle><circle cx="0" cy="40" r="140"></circle><circle cx="0" cy="40" r="96"></circle><circle cx="0" cy="40" r="56"></circle>
+<path d="M-40 0 a56 56 0 0 1 50 -14" stroke-width="2"></path>
+<circle cx="260" cy="-110" r="18"></circle>
+<rect x="-345" y="-120" width="15" height="40" rx="4"></rect><rect x="330" y="-120" width="15" height="40" rx="4"></rect>
+</g>
+</svg>

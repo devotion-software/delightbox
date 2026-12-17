@@ -601,6 +601,7 @@
 		padding: 20px;
 		border: 1px solid var(--line);
 		border-radius: 12px;
+		background: var(--bg); /* solid over the page's background drawing */
 		justify-items: start;
 	}
 	.panel form {

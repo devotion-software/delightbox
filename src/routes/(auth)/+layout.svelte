@@ -6,7 +6,7 @@
 	let { data, children }: LayoutProps = $props();
 </script>
 
-<div class="admin" data-theme={data.theme}>
+<div class="admin" data-theme={data.theme} data-backdrop="peaks">
 	<AuthPanel appName={data.appName}>
 		{@render children()}
 	</AuthPanel>

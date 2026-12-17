@@ -1347,8 +1347,13 @@ Changes the owner asked for after trying the live site:
 - **Appearance page.** The theme switch moved from the header to Account → Appearance: Match
   this device, Light or Dark, saved as you choose. It still uses the `/theme` form and cookie,
   so it applies to this browser only.
-- **Background.** Photographer screens have a faint grey dot grid behind them, fixed while the
-  page scrolls and fading lower down; in the dark theme it is faint white. Client galleries are
+- **Background.** Photographer screens have a faint grey line drawing behind them, fixed while
+  the page scrolls; in the dark theme it is faint white. Each area has its own, chosen by the
+  owner from the "Background pattern options" design: Albums, mountain ridges along the bottom;
+  an album, a film strip across the lower right; Orders, a camera outline at the bottom right;
+  Account pages, a lens aperture at the top right; sign-in and sign-up, line-drawn peaks at the
+  bottom right; platform admin, contour lines. The full-screen editor has none. The drawings
+  are SVG files used only as CSS masks (`src/lib/backgrounds/`). Client galleries are
   unchanged: their look comes only from the gallery design.
 - **SVG logos.** Allowed, without breaking rule 5: the server draws the SVG into a PNG (at most
   800 × 400, as the web app does for other logos, with transparency kept) using sharp's librsvg,

@@ -17,7 +17,7 @@
 			: page.url.pathname.startsWith(href);
 </script>
 
-<div class="admin" data-theme="light">
+<div class="admin" data-theme="light" data-backdrop="contours">
 	<header>
 		<span class="brand">{data.appName} admin</span>
 		<nav aria-label="Admin">
