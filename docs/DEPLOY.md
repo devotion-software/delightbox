@@ -122,11 +122,15 @@ Healthcheck (sidebar), Check type HTTP:
 
 | Field                                       | Value                   |
 | ------------------------------------------- | ----------------------- |
-| Method / Scheme / Host                      | GET / http / localhost  |
+| Method / Scheme / Host                      | GET / http / 127.0.0.1  |
 | Port                                        | `3000`                  |
 | Path                                        | `/api/v1/health`        |
 | Expected code                               | `200`                   |
 | Interval / Timeout / Retries / Start period | `10` / `5` / `3` / `30` |
+
+Use `127.0.0.1`, not `localhost`: inside the Alpine image `localhost` resolves to the IPv6
+address `::1` first, and the app listens on IPv4 only (`0.0.0.0`), so the check is refused.
+Coolify tries `curl` and then `wget`; "curl: not found" in its log is expected.
 
 The health check returns 503 when the database is unreachable, so a deploy that cannot reach
 the database never replaces a working one.
@@ -141,9 +145,9 @@ the database never replaces a working one.
 | `XFF_DEPTH`      | Only when `ADDRESS_HEADER` is `X-Forwarded-For`: `1`            |
 
 `ADDRESS_HEADER` decides which visitor IP the rate limits see (step 5). With the Cloudflare
-proxy on, also restrict the server's firewall to Cloudflare's IP ranges; otherwise someone can
-reach the server directly and send a fake `CF-Connecting-IP`. Step 5 adds a check that the IP
-the app sees is the visitor's real one.
+proxy on, the server must not be reachable except through Cloudflare; otherwise someone can
+send a fake `CF-Connecting-IP` straight to it. 3.7 does this with a Cloudflare Tunnel. 3.6
+checks that the IP the app sees is the visitor's real one.
 
 Email (step 5):
 
@@ -408,6 +412,79 @@ Rate limits depend on the app seeing each visitor's real IP.
    Cloudflare or private (10.x, 172.16-31.x, 192.168.x) address, fix `ADDRESS_HEADER` /
    `XFF_DEPTH` and repeat.
 4. Remove `DEBUG_CLIENT_IP` and redeploy.
+
+### 3.7 Cloudflare Tunnel: no open web ports
+
+A small `cloudflared` container on the server keeps an outbound connection open to Cloudflare,
+and visitors reach the site through it. Ports 80, 443 and 8000 can then be closed to the whole
+internet: there is no Cloudflare IP list to keep up to date, no way to send a fake
+`CF-Connecting-IP`, and no certificate renewals to depend on. The Coolify dashboard
+(`coolify.devotion.software`) goes through the same tunnel. Based on Coolify's "All Resources"
+and dashboard tunnel guides and Cloudflare's "Create a tunnel (dashboard)" (read 2026-12-17);
+labels move, so follow the screen where they differ.
+
+The order matters: nothing is closed until everything works through the tunnel.
+
+**1. Keep a way back in.** Check `http://<SERVER_IP>:8000` opens the Coolify dashboard, and that
+you can SSH to the server. If the dashboard is ever unreachable later, from your computer run
+`ssh -L 8000:localhost:8000 root@<SERVER_IP>` and open `http://localhost:8000`.
+
+**2. Create the tunnel.** Cloudflare dashboard → Networking → Tunnels → Create a tunnel. Name it
+`delightbox`, choose the **Docker** tab and copy only the token from the command shown (the long
+value after `--token`, starting `eyJ`). Keep this page open.
+
+**3. Run cloudflared in Coolify.** Project → + New → search **Cloudflared** → in its Environment
+Variables paste the token into the tunnel token variable (mark it secret) → Deploy. Back in
+Cloudflare the connector shows as connected; press Continue.
+
+**4. Point the hostnames at the tunnel.** Cloudflare's DNS will not replace an existing record,
+so for each hostname below first delete its A (and AAAA) record pointing at the server, in DNS
+→ Records of its zone. Each site is down for the minute between deleting and adding. Then on
+the tunnel → Routes → Add route → Published application:
+
+| Subdomain | Domain              | Path  | Service URL           |
+| --------- | ------------------- | ----- | --------------------- |
+| (empty)   | `delightbox.app`    | empty | `http://127.0.0.1:80` |
+| `coolify` | `devotion.software` | empty | `http://127.0.0.1:80` |
+
+Add `www` the same way if `www.delightbox.app` exists. Each route makes a proxied CNAME to
+`<tunnel id>.cfargotunnel.com`; if one does not, add it by hand (the tunnel ID is under the
+tunnel's details). Use `127.0.0.1`, not `localhost` (see 3.3). Both go to Coolify's proxy on
+port 80, which sends each host name to the right container; it no longer needs to serve HTTPS.
+
+**5. Stop Coolify redirecting to HTTPS.** Cloudflare already serves HTTPS to visitors; the hop
+from `cloudflared` to the proxy is plain HTTP on the server itself, so a redirect would loop
+("too many redirects").
+
+- The app → Domains: keep `https://delightbox.app`, set **Redirect HTTP to HTTPS** to
+  **Disabled**, and redeploy.
+- Coolify Settings → General: keep the URL `https://coolify.devotion.software` and turn off
+  its redirect to HTTPS. Coolify routes its live updates (`/app`) and terminal (`/terminal/ws`)
+  from that URL itself: add no separate routes, and set no `PUSHER_*` or `TERMINAL_*` overrides.
+
+**6. Check it all works through the tunnel.**
+
+- `https://delightbox.app` loads and you can sign in; `/api/v1/health` says ok.
+- `https://coolify.devotion.software` loads, and a resource's Terminal and its live deploy log
+  work (these use the live connection). If the page loads but those do not, check step 5.
+- Repeat 3.6 (the visitor IP). `ADDRESS_HEADER` stays `CF-Connecting-IP`.
+
+**7. Close the ports.** Every other site this Coolify server hosts stops working once 80 and 443
+close, unless it is routed through the tunnel too (steps 4 and 5 for its host name; its domain
+must be on Cloudflare). If any cannot be, keep 80 and 443 open: the tunnel still works, but
+someone who finds the server's IP can reach Delightbox directly with a fake `CF-Connecting-IP`
+and get past its rate limits.
+
+In your server host's firewall (not `ufw`: Docker opens its ports past it), allow inbound
+**only SSH (22)**, ideally from your own IP. Remove 80, 443, 8000, 6001 and 6002. Outbound stays open (the tunnel, R2, Resend and Stripe need it). Then:
+
+- the site and dashboard still load (step 6);
+- `curl -m 10 http://<SERVER_IP>:8000` and
+  `curl -m 10 --resolve delightbox.app:443:<SERVER_IP> https://delightbox.app` both time out.
+
+**If the site goes down later,** check the Cloudflared service is running in Coolify (its logs
+name the problem) and the tunnel shows as healthy in Cloudflare. A cloudflared that cannot reach
+the proxy gives a 502 from Cloudflare.
 
 ## 4. Migrations and rolling deploys
 
