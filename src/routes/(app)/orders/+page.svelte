@@ -6,7 +6,8 @@
 	import Dialog from '#lib/components/admin/Dialog.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
 	import { plural } from '#lib/format.ts';
-	import { ORDER_STATUS } from '#lib/orders.ts';
+	import { ORDER_STATUS, addressLines } from '#lib/orders.ts';
+	import { sizeText } from '#lib/price-list.ts';
 	import { formatPrice } from '#lib/prices.ts';
 	import type { PageProps } from './$types';
 
@@ -30,8 +31,13 @@
 	let notice = $state('');
 	let confirmRefund = $state(false);
 
-	const what = (o: Order) =>
-		o.wholeAlbum ? `Whole album · ${o.album}` : `${plural(o.items.length, 'photo')} · ${o.album}`;
+	const what = (o: Order) => {
+		const parts = [];
+		if (o.wholeAlbum) parts.push('Whole album');
+		else if (o.items.length) parts.push(plural(o.items.length, 'photo'));
+		if (o.printCopies) parts.push(plural(o.printCopies, 'print'));
+		return `${parts.join(' + ')} · ${o.album}`;
+	};
 	const day = (d: Date | string | null) =>
 		d
 			? new Date(d).toLocaleDateString('en-GB', {
@@ -185,6 +191,20 @@
 								</span>{/if}
 						</dd>
 					</div>
+					{#if o.prints.length}
+						<div>
+							<dt>Post to</dt>
+							<dd>
+								{#if o.shipping}
+									<address>
+										{#each addressLines(o.shipping) as line, i (i)}{line}<br />{/each}
+									</address>
+								{:else}
+									<span class="muted">Not given yet</span>
+								{/if}
+							</dd>
+						</div>
+					{/if}
 					<div>
 						<dt>Dates</dt>
 						<dd>
@@ -200,6 +220,18 @@
 							<span>{formatPrice(item.pricePence)}</span>
 						</li>
 					{/each}
+					{#each o.prints as p (p.id)}
+						<li>
+							<span>{p.quantity} × {p.productName}, {sizeText(p.size)}: {p.filename}</span>
+							<span>{formatPrice(p.pricePence)}</span>
+						</li>
+					{/each}
+					{#if o.prints.length}
+						<li>
+							<span>UK postage</span>
+							<span>{o.postagePence ? formatPrice(o.postagePence) : 'Free'}</span>
+						</li>
+					{/if}
 					<li class="total"><span>Total</span><span>{formatPrice(o.totalPence)}</span></li>
 					{#if o.refundedPence > 0 && o.status !== 'refunded'}
 						<li>
@@ -402,6 +434,9 @@
 		gap: 12px;
 		padding: 8px 0;
 		border-bottom: 1px solid var(--line);
+	}
+	address {
+		font-style: normal;
 	}
 	.items li span:first-child {
 		overflow-wrap: anywhere;

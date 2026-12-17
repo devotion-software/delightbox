@@ -1189,11 +1189,58 @@ the server prices prints and postage; checkout of prints waits for step 33.
   (`prints.dropped`); the basket removes them and says so. Postage is added once when there
   are prints. `totalPence` stays the downloads only; `grandTotalPence` is everything. The
   quote answers 409 `not_for_sale` only when the album sells neither downloads nor prints.
-- **Until step 33** a basket with prints shows "Ordering prints opens soon" and no checkout;
-  without prints, downloads check out as before.
+- **Until step 33** a basket with prints showed "Ordering prints opens soon" and no checkout;
+  step 33 removed that.
 - **Tests:** crop maths and pricing (unit), the basket's print lines, saving and dropped
   lines (unit), the quote (prices, postage, dropped lines, limits, a locked gallery), and a
   client on a phone: the panel, keyboard and touch-pinch cropping, the soft warning, portrait,
   the mixed basket, changing a print, keeping the basket after a reload
   (`e2e/prints.e2e.ts`).
 - **Database:** no change.
+
+## Checkout with prints (step 33)
+
+- **One order, one payment.** Prints and downloads in one basket are one order, paid once.
+  Prints are kept in their own table (`client_order_print`), a copy of what was chosen:
+  product name, size, unit price, quantity and crop (millionths of the photo as shown). Later
+  changes to the price list or the album never change an order. The release before this one
+  never reads that table, so the two can run side by side during a deploy.
+- **Priced again when placed** from the current price list, with the same crop checks as
+  the basket. If any print no longer fits (size withdrawn, price gone, crop wrong, photo
+  gone), nothing is placed: 400 with a `prints` issue, and the basket refreshes to show what
+  changed. Prints switched off on the album: 400 too. The £999,999.99 cap covers downloads,
+  prints and postage together. At most 50 print lines and 20 copies each.
+- **Postage** is the price list's flat UK price, once per order with prints, part of the
+  total, kept on the order (`postage_pence`).
+- **The address.** UK only (postage is priced for the UK).
+  - Online payment: Stripe's page asks for it (`shipping_address_collection`, GB only) and
+    shows postage as one fixed shipping option ("UK postage", or "Free UK postage"). We read
+    it from `collected_information.shipping_details` when payment is confirmed (on return, by
+    webhook, or by the hourly settle), in the same write that marks the order paid.
+  - Online payment off: the checkout form asks for recipient (defaults to the buyer's name),
+    two address lines, town, county (optional) and a UK postcode, tidied to "LS1 1AA".
+  - Stored on the order (`ship_*` columns). Shown to the photographer, and on the buyer's
+    order page.
+- **Statuses.** An order with any prints stops at **Paid** when paid (by Stripe or Mark paid),
+  so the photographer can post it; downloads unlock at Paid as before. Downloads-only orders
+  still go straight to Sent. A refund the bank sends back reopens a print order at Paid.
+  In progress and Sent for prints are step 34.
+- **The buyer's order page** lists the prints with a preview of each crop (the album's client
+  copies, watermarked where the album is), postage and the address, and "{studio} will post
+  your prints" once paid. An order of prints only has no downloads block (`downloads: null`).
+- **Emails:** the buyer's order and how-to-pay emails and the photographer's "New order" email
+  list each print and the address ("Post to: …"); the photographer's links to the order.
+  Mark paid and refund emails talk about prints when there are some.
+- **The photographer's Orders page** shows prints and postage as lines and the address under
+  "Post to". Crop previews, Start and Mark sent, and the print files are step 34.
+- **APIs:** order endpoints and `/api/v1/me/orders` gain `prints`, `printCopies`,
+  `postagePence` and `shipping`; `POST /galleries/{key}/orders` takes `prints` and
+  `shipping`.
+- **To check in Stripe test mode** (DEPLOY 3.5.5): that the address arrives on the webhook
+  and on reading the session, on the photographer's own account.
+- **Tests:** placing (offline with the address, online with Stripe's address and postage,
+  downloads-only unchanged), refusals, statuses and emails (database); isolation of print rows
+  and account deletion; Stripe's address read from a signed event with the real SDK; the
+  address rules (unit); and a phone run-through from print to paid (`e2e/prints.e2e.ts`).
+- **Database:** migration 0023 adds `client_order_print` and, on `client_order`,
+  `postage_pence`, `print_copies` and the `ship_*` columns. Added only.

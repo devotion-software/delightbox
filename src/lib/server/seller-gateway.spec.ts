@@ -104,6 +104,51 @@ describe('payment events (steps 28 and 29)', () => {
 		});
 	});
 
+	it('reads the address Stripe collected for prints (step 33)', () => {
+		const body = event('checkout.session.completed', {
+			id: 'cs_2',
+			object: 'checkout.session',
+			metadata: { orderId: 'order2' },
+			payment_status: 'paid',
+			status: 'complete',
+			payment_intent: 'pi_2',
+			collected_information: {
+				business_name: null,
+				individual_name: null,
+				shipping_details: {
+					name: 'Priya Shah',
+					address: {
+						line1: '12 Orchard Lane',
+						line2: '',
+						city: 'Bristol',
+						state: 'Avon',
+						postal_code: 'BS1 4DJ',
+						country: 'GB'
+					}
+				}
+			},
+			shipping_cost: { amount_total: 350, amount_subtotal: 350, amount_tax: 0 }
+		});
+		expect(signed(body).checkout?.shipping).toEqual({
+			name: 'Priya Shah',
+			line1: '12 Orchard Lane',
+			line2: null,
+			city: 'Bristol',
+			county: 'Avon',
+			postcode: 'BS1 4DJ',
+			country: 'GB'
+		});
+		// Downloads only: no address asked for.
+		const plain = event('checkout.session.completed', {
+			id: 'cs_3',
+			object: 'checkout.session',
+			payment_status: 'paid',
+			status: 'complete',
+			collected_information: null
+		});
+		expect(signed(plain).checkout?.shipping).toBeNull();
+	});
+
 	it('reads a refunded charge, in full or in part', () => {
 		const charge = (amount_refunded: number, refunded: boolean) =>
 			event('charge.refunded', {

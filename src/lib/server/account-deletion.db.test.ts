@@ -10,6 +10,7 @@ import {
 	album,
 	clientOrder,
 	clientOrderItem,
+	clientOrderPrint,
 	contentReport,
 	invoice,
 	photo,
@@ -167,6 +168,9 @@ describe('deleting your own account', () => {
 		).toEqual([]);
 		expect(
 			await env.db.select().from(clientOrderItem).where(eq(clientOrderItem.photographerId, a.id))
+		).toEqual([]);
+		expect(
+			await env.db.select().from(clientOrderPrint).where(eq(clientOrderPrint.photographerId, a.id))
 		).toEqual([]);
 		expect(
 			await env.db.select().from(sellerAccount).where(eq(sellerAccount.photographerId, a.id))

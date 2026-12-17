@@ -1,13 +1,16 @@
 import { z } from 'zod';
 import { plural } from '../format.ts';
 import { formatPrice, priceBasket, type Basket } from '../prices.ts';
+import { pricePrints, sizeText, type PrintLine } from '../price-list.ts';
+import { addressLines, shippingInput } from '../orders.ts';
 import { brandFor } from './branding.ts';
 import { ConflictError, InvalidInputError, parseInput } from './data/errors.ts';
 import type { createDataLayer } from './data/layer.ts';
 import {
 	OrderStatusError,
-	PAID_DIGITAL,
+	paidStatusOf,
 	PAID_STATUSES,
+	shippingOf,
 	type OrderWithItems
 } from './data/orders.ts';
 import type { OutboxMessage } from './data/email-outbox.ts';
@@ -22,7 +25,7 @@ import { galleryPath, type Gallery } from './gallery-access.ts';
 import { inAlbumOrder } from './photo-links.ts';
 import { newToken, sha256 } from './secrets.ts';
 import type { CheckoutState, PaymentEvent, SellerGateway } from './seller-gateway.ts';
-import { saleOf } from './selling.ts';
+import { printSaleOf, saleOf } from './selling.ts';
 
 // Checkout and orders (step 28). The basket is priced again here from the album's current
 // prices; online orders are paid on Stripe's page on the photographer's own account, others
@@ -46,8 +49,27 @@ const buyerInput = z.strictObject({
 	name: z.string().trim().min(1, 'Enter your name').max(200)
 });
 
-const itemCount = (o: OrderWithItems) =>
-	o.items.some((i) => i.kind === 'album') ? 'the whole album' : plural(o.items.length, 'photo');
+/** "the whole album", "3 photos", "2 prints", "3 photos and 2 prints". */
+const itemCount = (o: OrderWithItems) => {
+	const parts = [];
+	if (o.items.some((i) => i.kind === 'album')) parts.push('the whole album');
+	else if (o.items.length) parts.push(plural(o.items.length, 'photo'));
+	if (o.printCopies) parts.push(plural(o.printCopies, 'print'));
+	return parts.join(' and ');
+};
+
+/** The prints, one line each, for emails: "2 × Lustre, 10 × 8 in (PR_1.jpg)". */
+const printSummary = (o: OrderWithItems) =>
+	o.prints.map(
+		(p) =>
+			`${p.quantity} × ${p.productName}, ${sizeText({ label: p.sizeLabel, unit: p.unit, widthTenths: p.widthTenths, heightTenths: p.heightTenths })} (${p.filename})`
+	);
+
+/** Where the prints go, as one line, or null. */
+const shipTo = (o: OrderWithItems) => {
+	const s = shippingOf(o);
+	return s ? addressLines(s).join(', ') : null;
+};
 
 export function createOrders(deps: {
 	data: Data;
@@ -96,7 +118,10 @@ export function createOrders(deps: {
 				total: formatPrice(order.totalPence),
 				itemCount: itemCount(order),
 				url: orderUrl(token),
-				instructions: paid ? null : settings.paymentInstructions
+				instructions: paid ? null : settings.paymentInstructions,
+				downloads: order.items.length > 0,
+				prints: printSummary(order),
+				shipTo: shipTo(order)
 			}),
 			photographerId: order.photographerId,
 			fromName: me.businessName,
@@ -121,7 +146,9 @@ export function createOrders(deps: {
 				total: formatPrice(order.totalPence),
 				itemCount: itemCount(order),
 				paid: PAID_STATUSES.includes(order.status),
-				url: `${origin}/albums/${order.albumId}`
+				url: `${origin}/orders?order=${order.id}`,
+				prints: printSummary(order),
+				shipTo: shipTo(order)
 			}),
 			photographerId: order.photographerId
 		});
@@ -149,7 +176,9 @@ export function createOrders(deps: {
 				number: order.number,
 				album: order.albumTitle,
 				total: formatPrice(order.totalPence),
-				placedOn: dateOf(order.createdAt)
+				placedOn: dateOf(order.createdAt),
+				downloads: order.items.length > 0,
+				prints: order.prints.length > 0
 			}),
 			photographerId: order.photographerId,
 			fromName: me.businessName,
@@ -161,7 +190,9 @@ export function createOrders(deps: {
 	async function applyCheckout(order: OrderWithItems, state: CheckoutState, token: string | null) {
 		if (order.status !== 'checkout') return 'unchanged';
 		if (state.paid) {
-			if (!(await data.clientOrders.markPaidOnline(order.id, state.paymentIntentId)))
+			if (
+				!(await data.clientOrders.markPaidOnline(order.id, state.paymentIntentId, state.shipping))
+			)
 				return 'unchanged';
 			const paid = (await data.clientOrders.byId(order.id))!;
 			await emailPhotographerNewOrder(paid);
@@ -181,27 +212,70 @@ export function createOrders(deps: {
 		 * Otherwise the order waits for payment and both emails go now. Either way the private
 		 * order token is returned once, for the buyer's browser.
 		 */
-		async place(gallery: Gallery, key: string, input: Basket & { email: string; name: string }) {
+		async place(
+			gallery: Gallery,
+			key: string,
+			input: Basket & {
+				email: string;
+				name: string;
+				/** Prints (step 33), with their crops. */
+				prints?: PrintLine[];
+				/** Where to post prints; asked for when online payment is off. */
+				/** Checked here (as `shipping`) only when needed. */
+				shipping?: unknown;
+			}
+		) {
 			const buyer = parseInput(buyerInput, { email: input.email, name: input.name });
 			const sale = saleOf(gallery, deps.gateway !== null);
-			if (!sale) throw new ConflictError('not_for_sale', 'This gallery is not selling downloads.');
-			if (!sale.open) throw new ConflictError('cannot_sell', 'Photos cannot be bought right now.');
+			const printSale = gallery.printOrdersEnabled
+				? printSaleOf(
+						gallery,
+						await data.forPhotographer(gallery.photographerId).priceList.get(),
+						deps.gateway !== null
+					)
+				: null;
+			if (!sale && !printSale)
+				throw new ConflictError('not_for_sale', 'This gallery is not selling anything.');
+			if (!(sale ?? printSale)!.open)
+				throw new ConflictError('cannot_sell', 'Photos cannot be bought right now.');
 			const photos = await albumPhotos(gallery.photographerId, gallery.albumId);
 			const quote = priceBasket(
-				sale,
+				sale ?? { photoPricePence: null, albumPricePence: null },
 				photos.map((p) => p.id),
 				input
 			);
-			if (quote.lines.length === 0)
+			const wanted = input.prints ?? [];
+			if (wanted.length && !printSale)
+				throw new InvalidInputError('Prints cannot be ordered from this gallery', [
+					{ path: ['prints'], message: 'Prints cannot be ordered from this gallery' }
+				]);
+			const printQuote = printSale ? pricePrints(printSale, photos, wanted) : null;
+			// The client saw a price for each print: if one no longer fits, ask them to look again.
+			if (printQuote?.dropped.length)
+				throw new InvalidInputError('Some prints in your basket have changed', [
+					{
+						path: ['prints'],
+						message:
+							'Some prints in your basket are no longer offered as they were. Open your basket to see them.'
+					}
+				]);
+			const printLines = printQuote?.lines ?? [];
+			if (quote.lines.length === 0 && printLines.length === 0)
 				throw new InvalidInputError('Your basket is empty', [
 					{ path: ['photoIds'], message: 'Your basket is empty' }
 				]);
-			if (quote.totalPence > MAX_ORDER_PENCE)
+			const totalPence = quote.totalPence + (printLines.length ? printQuote!.totalPence : 0);
+			if (totalPence > MAX_ORDER_PENCE)
 				throw new InvalidInputError('This order is too large to pay in one go', [
 					{ path: ['photoIds'], message: 'This order is too large to pay in one go' }
 				]);
 			const names = new Map(photos.map((p) => [p.id, p.filename]));
 			const online = gallery.onlinePayment;
+			// Prints paid their own way need an address now; Stripe's page asks for it otherwise.
+			const shipping =
+				printLines.length && !online
+					? { ...parseInput(z.object({ shipping: shippingInput }), input).shipping, country: 'GB' }
+					: null;
 			const account = online
 				? (await data.forPhotographer(gallery.photographerId).selling.settings()).account
 				: null;
@@ -218,6 +292,17 @@ export function createOrders(deps: {
 				buyerName: buyer.name,
 				payment: online ? 'online' : 'offline',
 				stripeAccountId: account?.stripeAccountId ?? null,
+				prints: printLines.map((l) => ({
+					photoId: l.photoId,
+					filename: names.get(l.photoId) ?? 'Photo',
+					productName: l.productName,
+					size: l.size,
+					unitPence: l.unitPence,
+					quantity: l.quantity,
+					crop: l.crop
+				})),
+				postagePence: printQuote?.postagePence ?? 0,
+				shipping,
 				lines: quote.lines.map((l) =>
 					l.kind === 'album'
 						? { kind: 'album', photoId: null, filename: null, pence: l.pence }
@@ -245,15 +330,28 @@ export function createOrders(deps: {
 					orderId: placed.id,
 					description: `Order #${placed.number}: ${gallery.title}`,
 					buyerEmail: buyer.email,
-					lines: albumLine
-						? [{ name: `Whole album: ${gallery.title}`, unitPence: albumLine.pence, quantity: 1 }]
-						: [
-								{
-									name: `Photo download: ${gallery.title}`,
-									unitPence: photoLines[0].pence,
-									quantity: photoLines.length
-								}
-							],
+					lines: [
+						...(albumLine
+							? [{ name: `Whole album: ${gallery.title}`, unitPence: albumLine.pence, quantity: 1 }]
+							: photoLines.length
+								? [
+										{
+											name: `Photo download: ${gallery.title}`,
+											unitPence: photoLines[0].pence,
+											quantity: photoLines.length
+										}
+									]
+								: []),
+						...printLines.map((l) => ({
+							name: `${l.productName}, ${sizeText(l.size)}: ${names.get(l.photoId) ?? 'Photo'}`.slice(
+								0,
+								250
+							),
+							unitPence: l.unitPence,
+							quantity: l.quantity
+						}))
+					],
+					postagePence: printLines.length ? printQuote!.postagePence : null,
 					successUrl: `${orderUrl(token)}?paid`,
 					cancelUrl: origin + galleryPath(gallery.studioSlug, gallery.slug, key),
 					expiresAt: new Date(now().getTime() + CHECKOUT_MINUTES * 60_000)
@@ -350,7 +448,12 @@ export function createOrders(deps: {
 		async markPaid(photographerId: string, orderId: string) {
 			const order = await data
 				.forPhotographer(photographerId)
-				.orders.changeStatus(orderId, ['awaiting_payment'], PAID_DIGITAL, { paidAt: now() });
+				.orders.changeStatus(
+					orderId,
+					['awaiting_payment'],
+					paidStatusOf(await data.forPhotographer(photographerId).orders.get(orderId)),
+					{ paidAt: now() }
+				);
 			await emailUpdate(order, 'paid');
 			return order;
 		},
@@ -447,6 +550,8 @@ export function createOrders(deps: {
 		 * gone; the whole album covers every photo in it now, including ones added later.
 		 */
 		async photosFor(order: OrderWithItems) {
+			// Prints only: nothing to download.
+			if (order.items.length === 0) return [];
 			if (!PAID_STATUSES.includes(order.status)) return [];
 			if (!(await data.clientOrders.albumOpen(order))) return [];
 			const photos = await albumPhotos(order.photographerId, order.albumId);

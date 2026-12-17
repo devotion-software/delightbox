@@ -50,12 +50,18 @@
 	let checkingOut = $state(false);
 	let email = $state('');
 	let name = $state('');
+	// Where to post prints, asked here only when payment is not online (Stripe asks otherwise).
+	// The name follows the buyer's until changed.
+	let shipName = $state<string | null>(null);
+	let address = $state({ line1: '', line2: '', city: '', county: '', postcode: '' });
+	let fieldErrors = $state<Record<string, string>>({});
 	let error = $state('');
 	let busy = $state(false);
 
 	async function placeOrder(event: SubmitEvent) {
 		event.preventDefault();
 		error = '';
+		fieldErrors = {};
 		busy = true;
 		try {
 			const res = await fetch(`/api/v1/galleries/${galleryKey}/orders`, {
@@ -65,7 +71,20 @@
 					photoIds: basket.wholeAlbum ? [] : [...basket.photoIds],
 					wholeAlbum: basket.wholeAlbum,
 					email: email.trim(),
-					name: name.trim()
+					name: name.trim(),
+					...(hasPrints
+						? {
+								prints: basket.prints,
+								...(online
+									? {}
+									: {
+											shipping: {
+												name: (shipName ?? name).trim(),
+												...address
+											}
+										})
+							}
+						: {})
 				})
 			});
 			const body = (await res.json().catch(() => ({}))) as {
@@ -74,15 +93,23 @@
 				orderPath?: string;
 				payUrl?: string | null;
 				message?: string;
-				issues?: { message: string }[];
+				issues?: { message: string; path?: (string | number)[] }[];
 			};
 			if (res.status === 429) error = 'Too many tries. Please wait a few minutes.';
-			else if (!res.ok || !body.token || !body.orderPath)
-				error =
-					body.issues?.[0]?.message ??
-					body.message ??
-					'The order was not placed. Please try again.';
-			else {
+			else if (!res.ok || !body.token || !body.orderPath) {
+				for (const issue of body.issues ?? []) {
+					const field = issue.path?.[0] === 'shipping' ? issue.path[1] : null;
+					if (typeof field === 'string' && ADDRESS_FIELDS.includes(field))
+						fieldErrors[field] ??= issue.message;
+				}
+				error = Object.keys(fieldErrors).length
+					? 'Check the address for your prints.'
+					: (body.issues?.[0]?.message ??
+						body.message ??
+						'The order was not placed. Please try again.');
+				// A print no longer offered as it was: the basket shows what changed.
+				if (body.issues?.some((i) => i.path?.[0] === 'prints')) void basket.refresh();
+			} else {
 				rememberOrder(galleryKey, { token: body.token, number: body.number ?? 0 });
 				basket.clear();
 				if (body.payUrl) location.assign(body.payUrl);
@@ -95,6 +122,8 @@
 		}
 		busy = false;
 	}
+
+	const ADDRESS_FIELDS = ['name', 'line1', 'line2', 'city', 'county', 'postcode'];
 
 	let dialog = $state<HTMLDialogElement>();
 
@@ -110,14 +139,46 @@
 	const total = $derived(quote.totalPence + (printQuote?.totalPence ?? 0));
 	const hasDownloads = $derived(basket.wholeAlbum || quote.lines.length > 0);
 	const hasPrints = $derived((printQuote?.lines.length ?? 0) > 0);
-	// Paying for prints arrives in step 33; until then a basket with prints cannot check out.
-	const printsWait = $derived(hasPrints);
 	const favouritesToAdd = $derived(
 		favourites && !basket.wholeAlbum
 			? photos.filter((p) => favourites.has(p.id) && !basket.photoIds.has(p.id))
 			: []
 	);
 </script>
+
+{#snippet field(
+	key: string,
+	label: string,
+	autocomplete: AutoFill,
+	maxlength: number,
+	required = false
+)}
+	<label>
+		<span>{label}</span>
+		{#if key === 'name'}
+			<input
+				{autocomplete}
+				{maxlength}
+				{required}
+				aria-invalid={!!fieldErrors[key]}
+				aria-describedby={fieldErrors[key] ? `ship-${key}-error` : undefined}
+				bind:value={() => shipName ?? name, (v) => (shipName = v)}
+			/>
+		{:else}
+			<input
+				{autocomplete}
+				{maxlength}
+				{required}
+				aria-invalid={!!fieldErrors[key]}
+				aria-describedby={fieldErrors[key] ? `ship-${key}-error` : undefined}
+				bind:value={address[key as keyof typeof address]}
+			/>
+		{/if}
+		{#if fieldErrors[key]}
+			<span class="field-error" id="ship-{key}-error">{fieldErrors[key]}</span>
+		{/if}
+	</label>
+{/snippet}
 
 <dialog bind:this={dialog} {style} aria-labelledby="basket-title" closedby="any">
 	<h2 id="basket-title">Your basket</h2>
@@ -243,14 +304,7 @@
 		<span>Total</span>
 		<strong>{formatPrice(total)}</strong>
 	</div>
-	{#if printsWait}
-		<p class="muted">
-			Ordering prints opens soon.{hasDownloads
-				? ' To buy the downloads now, remove the prints.'
-				: ''}
-		</p>
-	{/if}
-	{#if checkingOut && quote.totalPence > 0 && !printsWait}
+	{#if checkingOut && total > 0}
 		<form class="checkout" onsubmit={placeOrder} novalidate>
 			<label>
 				<span>Email</span>
@@ -260,14 +314,32 @@
 				<span>Name</span>
 				<input autocomplete="name" maxlength="200" required bind:value={name} />
 			</label>
+			{#if hasPrints && !online}
+				<fieldset>
+					<legend>Post your prints to</legend>
+					{@render field('name', "Recipient's name", 'shipping name', 200, true)}
+					{@render field('line1', 'Address line 1', 'shipping address-line1', 200, true)}
+					{@render field('line2', 'Address line 2 (optional)', 'shipping address-line2', 200)}
+					{@render field('city', 'Town or city', 'shipping address-level2', 100, true)}
+					{@render field('county', 'County (optional)', 'shipping address-level1', 100)}
+					{@render field('postcode', 'Postcode', 'shipping postal-code', 10, true)}
+					<p class="muted">UK addresses only.</p>
+				</fieldset>
+			{/if}
 			<p class="muted">
-				{online
-					? "You'll pay by card on Stripe's secure page. Your order link is emailed to you."
-					: "Next you'll see how to pay. Your downloads unlock once payment arrives."}
+				{#if online}
+					You'll pay by card on Stripe's secure page{hasPrints
+						? ', and give the address for your prints there'
+						: ''}. Your order link is emailed to you.
+				{:else if hasPrints}
+					Next you'll see how to pay. Your prints are posted once payment arrives.
+				{:else}
+					Next you'll see how to pay. Your downloads unlock once payment arrives.
+				{/if}
 			</p>
 			{#if error}<p class="error" role="alert">{error}</p>{/if}
 			<button type="submit" class="primary" disabled={busy}>
-				{online ? `Pay ${formatPrice(quote.totalPence)}` : 'Place order'}
+				{online ? `Pay ${formatPrice(total)}` : 'Place order'}
 			</button>
 		</form>
 	{/if}
@@ -285,7 +357,7 @@
 	{/if}
 
 	<div class="actions">
-		{#if !checkingOut && quote.totalPence > 0 && !printsWait}
+		{#if !checkingOut && total > 0}
 			<button type="button" class="primary" onclick={() => (checkingOut = true)}>Check out</button>
 		{/if}
 		<button type="button" onclick={() => dialog?.close()}>Close</button>
@@ -442,6 +514,22 @@
 	}
 	.checkout p {
 		margin: 0;
+	}
+	fieldset {
+		display: grid;
+		gap: 12px;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	legend {
+		margin-bottom: 12px;
+		font-size: 1.1em;
+		padding: 0;
+		font-weight: 600;
+	}
+	.field-error {
+		font-weight: 600;
 	}
 	.error {
 		color: var(--g-fg);

@@ -3,12 +3,18 @@
 	import { formatBytes } from '#lib/format.ts';
 	import { rememberOrder } from '#lib/gallery/orders.ts';
 	import { formatPrice } from '#lib/prices.ts';
+	import { sizeText } from '#lib/price-list.ts';
+	import { addressLines } from '#lib/orders.ts';
+	import CropThumb from '#lib/components/CropThumb.svelte';
 	import { textOn } from '#lib/design/colour.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
 	const o = $derived(data.order);
 	const brand = $derived(o.studio.brand.colour ?? '#161616');
+	const paid = $derived(['paid', 'in_progress', 'sent'].includes(o.status));
+	const hasDownloads = $derived(o.items.length > 0);
+	const hasPrints = $derived(o.prints.length > 0);
 
 	// Remembered in this browser, so the gallery can show what was bought.
 	$effect(() => {
@@ -68,10 +74,10 @@
 	<h1>Order #{o.number}</h1>
 	<p class="meta">{o.album} · {placed}</p>
 	<p class="status" role="status">
-		<span class="badge" class:paid={o.downloads}>{STATUS[o.status]}</span>
+		<span class="badge" class:paid>{STATUS[o.status]}</span>
 	</p>
 
-	{#if data.backFromStripe && o.downloads}
+	{#if data.backFromStripe && paid}
 		<p>Thank you. Your payment went through. We've emailed this page's link to {o.buyer.email}.</p>
 	{/if}
 
@@ -84,8 +90,12 @@
 				<p>{o.studio.name} will be in touch about payment.</p>
 			{/if}
 			<p class="muted">
-				Please include your order number, #{o.number}. Your downloads unlock here once {o.studio
-					.name} marks the order paid.
+				Please include your order number, #{o.number}.
+				{#if hasDownloads}
+					Your downloads unlock here once {o.studio.name} marks the order paid.
+				{:else}
+					{o.studio.name} will post your prints once they have your payment.
+				{/if}
 			</p>
 		</section>
 	{/if}
@@ -121,6 +131,43 @@
 		</section>
 	{/if}
 
+	{#if hasPrints}
+		<section aria-labelledby="prints-heading">
+			<h2 id="prints-heading">Your prints</h2>
+			<ul class="prints">
+				{#each o.prints as p (p.id)}
+					<li>
+						{#if p.photo}
+							<CropThumb
+								src={p.photo.thumbUrl}
+								width={p.photo.width}
+								height={p.photo.height}
+								crop={p.crop}
+							/>
+						{/if}
+						<span class="name">
+							{p.productName}, {sizeText(p.size)}
+							<span class="muted">
+								{p.quantity > 1 ? `${p.quantity} × ${formatPrice(p.unitPence)} · ` : ''}{p.filename}
+							</span>
+						</span>
+					</li>
+				{/each}
+			</ul>
+			{#if o.shipping}
+				<h3>Posting to</h3>
+				<address>
+					{#each addressLines(o.shipping) as line, i (i)}{line}<br />{/each}
+				</address>
+			{/if}
+			{#if paid && o.status !== 'sent'}
+				<p>{o.studio.name} will post your prints.</p>
+			{:else if o.status === 'sent'}
+				<p>{o.studio.name} has posted your prints.</p>
+			{/if}
+		</section>
+	{/if}
+
 	<section aria-labelledby="summary-heading">
 		<h2 id="summary-heading">Summary</h2>
 		<ul class="summary">
@@ -130,6 +177,18 @@
 					<span>{formatPrice(item.pricePence)}</span>
 				</li>
 			{/each}
+			{#each o.prints as p (p.id)}
+				<li>
+					<span>{p.quantity} × {p.productName}, {sizeText(p.size)}: {p.filename}</span>
+					<span>{formatPrice(p.pricePence)}</span>
+				</li>
+			{/each}
+			{#if hasPrints}
+				<li>
+					<span>UK postage</span>
+					<span>{o.postagePence ? formatPrice(o.postagePence) : 'Free'}</span>
+				</li>
+			{/if}
 			<li class="total"><span>Total</span><span>{formatPrice(o.totalPence)}</span></li>
 		</ul>
 	</section>
@@ -227,6 +286,7 @@
 		list-style: none;
 	}
 	.files li,
+	.prints li,
 	.summary li {
 		display: flex;
 		flex-wrap: wrap;
@@ -245,6 +305,22 @@
 		align-items: center;
 		min-height: 44px;
 		color: inherit;
+	}
+	.prints li {
+		flex-wrap: nowrap;
+		padding: 8px 0;
+	}
+	.prints .name .muted {
+		display: block;
+		font-size: 14px;
+	}
+	h3 {
+		margin: 20px 0 4px;
+		font-size: 15px;
+	}
+	address {
+		font-style: normal;
+		overflow-wrap: anywhere;
 	}
 	.summary li {
 		justify-content: space-between;

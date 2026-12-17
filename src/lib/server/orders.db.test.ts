@@ -559,3 +559,197 @@ describe('the photographer’s actions (step 29)', () => {
 		expect(sent[0].wipeAt).toBeInstanceOf(Date);
 	});
 });
+
+describe('orders with prints (step 33)', () => {
+	/** A seller whose album also sells prints: 6 × 4 in at £5, 10 × 8 in at £15, £3.50 postage. */
+	async function printSeller(name: string, how: 'offline' | 'online' = 'offline') {
+		const a = await seller(name, how);
+		const me = env.data.forPhotographer(a.id);
+		const list = await me.priceList.replace({
+			postagePence: 350,
+			products: [
+				{
+					name: 'Lustre print',
+					sizes: [
+						{ label: '', unit: 'in', widthTenths: 60, heightTenths: 40, pricePence: 500 },
+						{ label: '', unit: 'in', widthTenths: 100, heightTenths: 80, pricePence: 1500 }
+					]
+				}
+			]
+		});
+		await me.albums.update(a.albumId, { printOrdersEnabled: true });
+		const [small, large] = list.products[0].sizes;
+		// The fixture's photos are 3:2 landscape: 6 × 4 fills them; 10 × 8 is cut from the middle.
+		const prints = [
+			{ id: 'a', photoId: a.photoIds[0], sizeId: small.id, quantity: 2, crop: FULL },
+			{ id: 'b', photoId: a.photoIds[1], sizeId: large.id, quantity: 1, crop: TEN_BY_EIGHT }
+		];
+		return { ...a, me, small, large, prints };
+	}
+	const FULL = { x: 0, y: 0, w: 1, h: 1 };
+	const TEN_BY_EIGHT = { x: 1 / 12, y: 0, w: 5 / 6, h: 1 };
+	const address = {
+		name: 'Bea Buyer',
+		line1: '1 High Street',
+		line2: '',
+		city: 'Leeds',
+		county: '',
+		postcode: 'ls1 1aa'
+	};
+
+	it('offline: need a UK address, then wait for payment with prints and postage in the total', async () => {
+		const a = await printSeller('Prints offline');
+		const base = { photoIds: [a.photoIds[2]], wholeAlbum: false, ...buyer, prints: a.prints };
+		// No address, then a bad postcode: refused, nothing placed.
+		const noAddress = await orders
+			.place(await a.gallery(), a.urlKey, base)
+			.catch((e: unknown) => e);
+		expect(noAddress).toBeInstanceOf(InvalidInputError);
+		expect((noAddress as InvalidInputError).issues?.[0].path[0]).toBe('shipping');
+		const badPostcode = await orders
+			.place(await a.gallery(), a.urlKey, {
+				...base,
+				shipping: { ...address, postcode: '90210' }
+			})
+			.catch((e: unknown) => e);
+		expect((badPostcode as InvalidInputError).issues).toEqual([
+			{ path: ['shipping', 'postcode'], message: 'Enter a UK postcode, such as SW1A 1AA' }
+		]);
+		expect(await a.me.orders.list(a.albumId)).toHaveLength(1);
+
+		const placed = await orders.place(await a.gallery(), a.urlKey, { ...base, shipping: address });
+		const order = (await env.data.clientOrders.byTokenHash(sha256(placed.token)))!;
+		// 1 download £3 + 2 × £5 + 1 × £15 + £3.50 postage.
+		expect(order).toMatchObject({
+			status: 'awaiting_payment',
+			totalPence: 300 + 1000 + 1500 + 350,
+			postagePence: 350,
+			printCopies: 3,
+			shipName: 'Bea Buyer',
+			shipLine2: null,
+			shipCity: 'Leeds',
+			shipPostcode: 'LS1 1AA',
+			shipCountry: 'GB'
+		});
+		expect(
+			order.prints.map((p) => [p.photoId, p.widthTenths, p.quantity, p.unitPence, p.pricePence])
+		).toEqual([
+			[a.photoIds[0], 60, 2, 500, 1000],
+			[a.photoIds[1], 100, 1, 1500, 1500]
+		]);
+		expect(order.prints[1]).toMatchObject({
+			productName: 'Lustre print',
+			cropX: 83_333,
+			cropY: 0,
+			cropW: 833_333,
+			cropH: 1_000_000
+		});
+		// The emails list the prints and where they go.
+		expect(sent.map((m) => m.kind)).toEqual(['order', 'new_order']);
+		expect(sent[0].text).toContain('2 × Lustre print, 6 × 4 in');
+		expect(sent[0].text).toContain('Bea Buyer, 1 High Street, Leeds, LS1 1AA');
+		expect(sent[1].text).toContain('ordered 1 photo and 3 prints');
+		expect(sent[1].text).toContain('Post to: Bea Buyer, 1 High Street, Leeds, LS1 1AA');
+
+		// Marked paid: it stops at Paid for posting, and the download unlocks.
+		const paid = await orders.markPaid(a.id, order.id);
+		expect(paid.status).toBe('paid');
+		expect((await orders.photosFor(paid)).map((p) => p.id)).toEqual([a.photoIds[2]]);
+		expect(sent.at(-1)?.text).toContain('will post your prints');
+	});
+
+	it('online: Stripe asks for the address and adds postage once; paid stops at Paid', async () => {
+		const a = await printSeller('Prints online', 'online');
+		const placed = await orders.place(await a.gallery(), a.urlKey, {
+			photoIds: [],
+			wholeAlbum: false,
+			...buyer,
+			prints: a.prints,
+			// Ignored online: Stripe's page collects it.
+			shipping: { postcode: 'nonsense' }
+		});
+		const sessionId = placed.payUrl!.split('/').pop()!;
+		const checkout = stripe.checkouts.get(sessionId)!;
+		expect(checkout.postagePence).toBe(350);
+		expect(checkout.lines).toEqual([
+			{
+				name: 'Lustre print, 6 × 4 in: ' + checkout.lines[0].name.split(': ')[1],
+				unitPence: 500,
+				quantity: 2
+			},
+			expect.objectContaining({ unitPence: 1500, quantity: 1 })
+		]);
+		expect(checkout.lines[1].name).toMatch(/^Lustre print, 10 × 8 in: /);
+
+		stripe.pay(sessionId);
+		const paid = (await orders.open(placed.token))!;
+		expect(paid).toMatchObject({
+			status: 'paid',
+			totalPence: 1000 + 1500 + 350,
+			shipName: 'Priya Shah',
+			shipPostcode: 'BS1 4DJ',
+			shipCountry: 'GB'
+		});
+		// Prints only: nothing to download.
+		expect(await orders.photosFor(paid)).toEqual([]);
+		expect(sent.map((m) => m.kind)).toEqual(['new_order', 'order']);
+		expect(sent[0].text).toContain('Post to: Priya Shah, 12 Orchard Lane, Bristol, BS1 4DJ');
+		expect(sent[1].subject).toBe(`Your print order #${paid.number} is paid`);
+		expect(sent[1].text).not.toContain('Download');
+
+		// A refund that bounces reopens it at Paid, not Sent.
+		const refunded = await orders.refund(a.id, paid.id);
+		expect(refunded.status).toBe('refunded');
+		expect(await env.data.clientOrders.refundFailed(paid.id, refunded.stripeRefundId!)).toBe(true);
+		expect((await a.me.orders.get(paid.id)).status).toBe('paid');
+	});
+
+	it('downloads only still go straight to Sent and Stripe asks for no address', async () => {
+		const a = await printSeller('Prints digital', 'online');
+		const placed = await orders.place(await a.gallery(), a.urlKey, {
+			photoIds: [a.photoIds[0]],
+			wholeAlbum: false,
+			...buyer
+		});
+		const sessionId = placed.payUrl!.split('/').pop()!;
+		expect(stripe.checkouts.get(sessionId)!.postagePence).toBeNull();
+		stripe.pay(sessionId);
+		expect(await orders.open(placed.token)).toMatchObject({ status: 'sent', shipName: null });
+	});
+
+	it('refuse prints that are off, changed or badly cropped', async () => {
+		const a = await printSeller('Prints refused');
+		const place = async (prints: typeof a.prints) =>
+			orders
+				.place(await a.gallery(), a.urlKey, {
+					photoIds: [],
+					wholeAlbum: false,
+					...buyer,
+					prints,
+					shipping: address
+				})
+				.catch((e: unknown) => e);
+		// A crop the wrong shape for its size.
+		const badCrop = await place([{ ...a.prints[1], crop: FULL }]);
+		expect((badCrop as InvalidInputError).issues?.[0].path).toEqual(['prints']);
+		// A size no longer for sale since the client chose it.
+		await a.me.priceList.replace({
+			postagePence: 350,
+			products: [
+				{
+					id: (await a.me.priceList.get()).products[0].id,
+					name: 'Lustre print',
+					sizes: [{ ...a.small, pricePence: 500 }]
+				}
+			]
+		});
+		expect(await place(a.prints)).toBeInstanceOf(InvalidInputError);
+		// One print line still fits.
+		const ok = await place([a.prints[0]]);
+		expect((ok as { number: number }).number).toBeGreaterThan(1001);
+		// Prints switched off: refused.
+		await a.me.albums.update(a.albumId, { printOrdersEnabled: false });
+		expect(await place([a.prints[0]])).toBeInstanceOf(InvalidInputError);
+		expect(await a.me.orders.list(a.albumId)).toHaveLength(2);
+	});
+});

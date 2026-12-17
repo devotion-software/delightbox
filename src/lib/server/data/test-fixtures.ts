@@ -27,7 +27,8 @@ import {
 	clientOrder,
 	printProduct,
 	printSize,
-	clientOrderItem
+	clientOrderItem,
+	clientOrderPrint
 } from './schema.ts';
 import type { StartUploadInput } from './uploads.ts';
 
@@ -123,7 +124,29 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 		buyerName: 'Bea Buyer',
 		payment: 'offline',
 		stripeAccountId: null,
-		lines: [{ kind: 'photo', photoId: p1, filename: 'IMG_0001.jpg', pence: 300 }]
+		lines: [{ kind: 'photo', photoId: p1, filename: 'IMG_0001.jpg', pence: 300 }],
+		// A print too (step 33), so isolation covers its rows.
+		prints: [
+			{
+				photoId: p1,
+				filename: 'IMG_0001.jpg',
+				productName: 'Lustre print',
+				size: { label: '', unit: 'in', widthTenths: 60, heightTenths: 40 },
+				unitPence: 500,
+				quantity: 1,
+				crop: { x: 0, y: 0, w: 1, h: 1 }
+			}
+		],
+		postagePence: 350,
+		shipping: {
+			name: 'Bea Buyer',
+			line1: '1 High Street',
+			line2: null,
+			city: 'Leeds',
+			county: null,
+			postcode: 'LS1 1AA',
+			country: 'GB'
+		}
 	});
 
 	return {
@@ -231,6 +254,12 @@ export async function snapshot(db: Db, photographerId: string) {
 				.select()
 				.from(clientOrderItem)
 				.where(eq(clientOrderItem.photographerId, photographerId))
+		),
+		orderPrints: byId(
+			await db
+				.select()
+				.from(clientOrderPrint)
+				.where(eq(clientOrderPrint.photographerId, photographerId))
 		),
 		printProducts: byId(
 			await db.select().from(printProduct).where(eq(printProduct.photographerId, photographerId))

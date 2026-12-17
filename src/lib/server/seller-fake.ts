@@ -1,4 +1,5 @@
 /* eslint-disable @typescript-eslint/require-await -- the fake keeps the gateway's async signatures */
+import type { Shipping } from '../orders.ts';
 import type {
 	CheckoutState,
 	OrderCheckout,
@@ -8,6 +9,17 @@ import type {
 
 // An in-memory Stripe for photographers' accounts (step 26). Tests set each account's state as
 // Stripe would after sign-up, and send account events.
+
+/** An address as Stripe's page would collect it. */
+export const SAMPLE_ADDRESS: Shipping = {
+	name: 'Priya Shah',
+	line1: '12 Orchard Lane',
+	line2: null,
+	city: 'Bristol',
+	county: null,
+	postcode: 'BS1 4DJ',
+	country: 'GB'
+};
 
 export function createFakeSeller() {
 	let n = 0;
@@ -65,7 +77,8 @@ export function createFakeSeller() {
 				sessionId,
 				paid: false,
 				expired: false,
-				paymentIntentId: null
+				paymentIntentId: null,
+				shipping: null
 			});
 			return { sessionId, url: `https://checkout.stripe.test/${sessionId}` };
 		},
@@ -93,7 +106,8 @@ export function createFakeSeller() {
 		orderId: c.orderId,
 		paid: c.paid,
 		expired: c.expired,
-		paymentIntentId: c.paymentIntentId
+		paymentIntentId: c.paymentIntentId,
+		shipping: c.shipping
 	});
 
 	return {
@@ -103,11 +117,12 @@ export function createFakeSeller() {
 		checkouts,
 		settings,
 		refunds,
-		/** The buyer pays on Stripe's page. */
-		pay(sessionId: string) {
+		/** The buyer pays on Stripe's page, giving an address when it asks for one (prints). */
+		pay(sessionId: string, shipping: Shipping = SAMPLE_ADDRESS) {
 			const c = checkouts.get(sessionId)!;
 			c.paid = true;
 			c.paymentIntentId = `pi_${sessionId}`;
+			if (c.postagePence !== null) c.shipping = shipping;
 			return state(c);
 		},
 		/** Stripe's page expires unpaid. */

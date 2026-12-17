@@ -4,7 +4,7 @@ import { logoView } from './branding.ts';
 import { galleryPath, type Gallery } from './gallery-access.ts';
 import { RESTORE_WINDOW_DAYS } from './data/context.ts';
 import type { PhotographerData } from './data/layer.ts';
-import type { OrderWithItems } from './data/orders.ts';
+import { shippingOf, type OrderPrintRow, type OrderWithItems } from './data/orders.ts';
 import type { printSaleOf } from './selling.ts';
 
 // What the API and pages may show of an album or folder. Picked field by field, so secrets
@@ -189,6 +189,32 @@ export function galleryView(
 export type GalleryView = ReturnType<typeof galleryView>;
 export type ClientPhotoView = ReturnType<typeof clientPhotoView>;
 
+/** A print in an order (step 33), as the buyer and the photographer see it. */
+export function orderPrintView(p: OrderPrintRow) {
+	return {
+		id: p.id,
+		photoId: p.photoId,
+		filename: p.filename,
+		productName: p.productName,
+		size: {
+			label: p.sizeLabel,
+			unit: p.unit,
+			widthTenths: p.widthTenths,
+			heightTenths: p.heightTenths
+		},
+		quantity: p.quantity,
+		unitPence: p.unitPence,
+		pricePence: p.pricePence,
+		/** Fractions of the photo as shown. */
+		crop: {
+			x: p.cropX / 1_000_000,
+			y: p.cropY / 1_000_000,
+			w: p.cropW / 1_000_000,
+			h: p.cropH / 1_000_000
+		}
+	};
+}
+
 /**
  * An order as its photographer sees it (step 29): never the token hash or Stripe's session.
  * The payment's ID is shown, to find it in their Stripe Dashboard.
@@ -211,6 +237,11 @@ export function photographerOrderView(o: OrderWithItems) {
 			pricePence: i.pricePence
 		})),
 		wholeAlbum: o.items.some((i) => i.kind === 'album'),
+		prints: o.prints.map(orderPrintView),
+		printCopies: o.printCopies,
+		postagePence: o.postagePence,
+		/** Where to post the prints; null until known (online: once paid). */
+		shipping: shippingOf(o),
 		stripePaymentIntentId: o.stripePaymentIntentId,
 		placedAt: o.createdAt,
 		paidAt: o.paidAt,

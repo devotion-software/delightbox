@@ -1,15 +1,18 @@
 import { and, asc, desc, eq, inArray, isNull, lt, ne, or, sql } from 'drizzle-orm';
 import { owned, type Context } from './context.ts';
 import { ConflictError, ER_DUP_ENTRY, NotFoundError, dbErrno } from './errors.ts';
-import { album, clientOrder, clientOrderItem, photographer } from './schema.ts';
+import { album, clientOrder, clientOrderItem, clientOrderPrint, photographer } from './schema.ts';
+import type { Shipping } from '../../orders.ts';
 
-// Client orders (step 28): digital downloads bought from one album. Prices come from the
-// server's quote (src/lib/prices.ts), never from the client.
+// Client orders (step 28): digital downloads, and prints (step 33), bought from one album.
+// Prices come from the server's quote (src/lib/prices.ts, src/lib/price-list.ts), never from
+// the client.
 
 export type OrderStatus = (typeof clientOrder.$inferSelect)['status'];
 export type OrderRow = typeof clientOrder.$inferSelect;
 export type OrderItemRow = typeof clientOrderItem.$inferSelect;
-export type OrderWithItems = OrderRow & { items: OrderItemRow[] };
+export type OrderPrintRow = typeof clientOrderPrint.$inferSelect;
+export type OrderWithItems = OrderRow & { items: OrderItemRow[]; prints: OrderPrintRow[] };
 
 /** Statuses whose downloads are unlocked. */
 export const PAID_STATUSES: OrderStatus[] = ['paid', 'in_progress', 'sent'];
@@ -17,9 +20,40 @@ export const PAID_STATUSES: OrderStatus[] = ['paid', 'in_progress', 'sent'];
 export const WAITING_STATUSES: OrderStatus[] = ['awaiting_payment', 'paid', 'in_progress'];
 /**
  * The status a newly paid order takes. Digital downloads have nothing left to do, so they go
- * straight to Sent; print orders (Phase 5) will stop at Paid.
+ * straight to Sent; an order with prints stops at Paid, for posting (step 33).
  */
 export const PAID_DIGITAL: OrderStatus = 'sent';
+export const paidStatusOf = (o: Pick<OrderRow, 'printCopies'>): OrderStatus =>
+	o.printCopies > 0 ? 'paid' : PAID_DIGITAL;
+/** The same, in SQL, for changes made without reading the order first. */
+const paidStatusSql = sql<OrderStatus>`if(${clientOrder.printCopies} > 0, 'paid', 'sent')`;
+
+/** Where an order's prints go, if it has an address. */
+export function shippingOf(o: OrderRow): Shipping | null {
+	if (!o.shipName || !o.shipLine1 || !o.shipCity || !o.shipPostcode) return null;
+	return {
+		name: o.shipName,
+		line1: o.shipLine1,
+		line2: o.shipLine2,
+		city: o.shipCity,
+		county: o.shipCounty,
+		postcode: o.shipPostcode,
+		country: o.shipCountry ?? 'GB'
+	};
+}
+
+const shippingColumns = (s: Shipping | null) =>
+	s
+		? {
+				shipName: s.name.slice(0, 200),
+				shipLine1: s.line1.slice(0, 200),
+				shipLine2: s.line2?.slice(0, 200) || null,
+				shipCity: s.city.slice(0, 100),
+				shipCounty: s.county?.slice(0, 100) || null,
+				shipPostcode: s.postcode.slice(0, 16),
+				shipCountry: s.country.slice(0, 2).toUpperCase()
+			}
+		: {};
 
 export class OrderStatusError extends ConflictError {
 	constructor(message: string) {
@@ -30,17 +64,24 @@ export const FIRST_ORDER_NUMBER = 1001;
 
 async function withItems(ctx: Context, orders: OrderRow[]): Promise<OrderWithItems[]> {
 	if (orders.length === 0) return [];
-	const items = await ctx.db
-		.select()
-		.from(clientOrderItem)
-		.where(
-			inArray(
-				clientOrderItem.orderId,
-				orders.map((o) => o.id)
-			)
-		)
-		.orderBy(asc(clientOrderItem.position));
-	return orders.map((o) => ({ ...o, items: items.filter((i) => i.orderId === o.id) }));
+	const ids = orders.map((o) => o.id);
+	const [items, prints] = await Promise.all([
+		ctx.db
+			.select()
+			.from(clientOrderItem)
+			.where(inArray(clientOrderItem.orderId, ids))
+			.orderBy(asc(clientOrderItem.position)),
+		ctx.db
+			.select()
+			.from(clientOrderPrint)
+			.where(inArray(clientOrderPrint.orderId, ids))
+			.orderBy(asc(clientOrderPrint.position))
+	]);
+	return orders.map((o) => ({
+		...o,
+		items: items.filter((i) => i.orderId === o.id),
+		prints: prints.filter((p) => p.orderId === o.id)
+	}));
 }
 
 /** The photographer's orders (forPhotographer(id).orders). Unpaid online checkouts are hidden. */
@@ -141,7 +182,24 @@ export type NewOrder = {
 		filename: string | null;
 		pence: number;
 	}[];
+	/** Prints (step 33), priced by the server; their crops in fractions of the photo. */
+	prints?: {
+		photoId: string;
+		filename: string;
+		productName: string;
+		size: { label: string; unit: 'in' | 'cm'; widthTenths: number; heightTenths: number };
+		unitPence: number;
+		quantity: number;
+		crop: { x: number; y: number; w: number; h: number };
+	}[];
+	/** Once per order with prints. */
+	postagePence?: number;
+	/** Typed at checkout (online payment off); Stripe's page collects it otherwise. */
+	shipping?: Shipping | null;
 };
+
+/** A fraction from 0 to 1 as whole millionths. */
+const millionths = (f: number) => Math.min(1_000_000, Math.max(0, Math.round(f * 1_000_000)));
 
 /**
  * Orders as clients reach them (no account): placed from a gallery the server found, then by
@@ -159,7 +217,13 @@ export function clientOrderFunctions(ctx: Context) {
 	return {
 		/** Places an order with the next number for this photographer. */
 		async create(input: NewOrder) {
-			const totalPence = input.lines.reduce((n, l) => n + l.pence, 0);
+			const prints = input.prints ?? [];
+			const postagePence = prints.length ? (input.postagePence ?? 0) : 0;
+			const totalPence =
+				input.lines.reduce((n, l) => n + l.pence, 0) +
+				prints.reduce((n, p) => n + p.unitPence * p.quantity, 0) +
+				postagePence;
+			const printCopies = prints.reduce((n, p) => n + p.quantity, 0);
 			// Two orders at once may pick the same number: the unique key refuses one; try again.
 			for (let attempt = 0; attempt < 5; attempt++) {
 				try {
@@ -182,20 +246,46 @@ export function clientOrderFunctions(ctx: Context) {
 								status: input.payment === 'online' ? 'checkout' : 'awaiting_payment',
 								payment: input.payment,
 								totalPence,
-								stripeAccountId: input.stripeAccountId
+								stripeAccountId: input.stripeAccountId,
+								postagePence,
+								printCopies,
+								...shippingColumns(input.shipping ?? null)
 							})
 							.$returningId();
-						await tx.insert(clientOrderItem).values(
-							input.lines.map((l, position) => ({
-								orderId: row.id,
-								photographerId: input.photographerId,
-								kind: l.kind,
-								photoId: l.photoId,
-								filename: l.filename,
-								pricePence: l.pence,
-								position
-							}))
-						);
+						if (input.lines.length)
+							await tx.insert(clientOrderItem).values(
+								input.lines.map((l, position) => ({
+									orderId: row.id,
+									photographerId: input.photographerId,
+									kind: l.kind,
+									photoId: l.photoId,
+									filename: l.filename,
+									pricePence: l.pence,
+									position
+								}))
+							);
+						if (prints.length)
+							await tx.insert(clientOrderPrint).values(
+								prints.map((p, position) => ({
+									orderId: row.id,
+									photographerId: input.photographerId,
+									photoId: p.photoId,
+									filename: p.filename.slice(0, 255),
+									productName: p.productName.slice(0, 80),
+									sizeLabel: p.size.label.slice(0, 40),
+									unit: p.size.unit,
+									widthTenths: p.size.widthTenths,
+									heightTenths: p.size.heightTenths,
+									unitPence: p.unitPence,
+									quantity: p.quantity,
+									pricePence: p.unitPence * p.quantity,
+									cropX: millionths(p.crop.x),
+									cropY: millionths(p.crop.y),
+									cropW: millionths(p.crop.w),
+									cropH: millionths(p.crop.h),
+									position
+								}))
+							);
 						return { id: row.id, number, totalPence };
 					});
 				} catch (e) {
@@ -216,15 +306,23 @@ export function clientOrderFunctions(ctx: Context) {
 				.where(eq(clientOrder.id, orderId));
 		},
 
-		/** Stripe confirmed payment. True only the first time (so emails go once). */
-		async markPaidOnline(orderId: string, paymentIntentId: string | null) {
+		/**
+		 * Stripe confirmed payment, with the address collected on its page for prints. True only
+		 * the first time (so emails go once).
+		 */
+		async markPaidOnline(
+			orderId: string,
+			paymentIntentId: string | null,
+			shipping: Shipping | null = null
+		) {
 			const [result] = await db
 				.update(clientOrder)
 				.set({
-					status: PAID_DIGITAL,
+					status: paidStatusSql,
 					paidAt: ctx.now(),
 					statusChangedAt: ctx.now(),
-					stripePaymentIntentId: paymentIntentId
+					stripePaymentIntentId: paymentIntentId,
+					...shippingColumns(shipping)
 				})
 				.where(and(eq(clientOrder.id, orderId), eq(clientOrder.status, 'checkout')));
 			return result.affectedRows === 1;
@@ -276,7 +374,7 @@ export function clientOrderFunctions(ctx: Context) {
 			const [result] = await db
 				.update(clientOrder)
 				.set({
-					status: PAID_DIGITAL,
+					status: paidStatusSql,
 					refundedPence: 0,
 					refundedAt: null,
 					stripeRefundId: null,

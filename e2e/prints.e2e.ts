@@ -4,6 +4,7 @@ import {
 	apiToken,
 	checkOnPhone,
 	createAccount,
+	expectAccessible,
 	resetRateLimits,
 	signInWithCode
 } from './helpers.ts';
@@ -386,8 +387,7 @@ test('a client chooses prints and crops on a phone, and the basket keeps them', 
 	await expect(basket.getByText('£3.50')).toBeVisible();
 	// £3 download, 2 × £5 prints, £3.50 postage.
 	await expect(basket.getByText('£16.50')).toBeVisible();
-	await expect(basket.getByText('Ordering prints opens soon.')).toBeVisible();
-	await expect(basket.getByRole('button', { name: 'Check out' })).toBeHidden();
+	await expect(basket.getByRole('button', { name: 'Check out' })).toBeVisible();
 	await checkPhone(c, 'basket-mixed');
 
 	// Changing the print: a bigger size.
@@ -405,7 +405,7 @@ test('a client chooses prints and crops on a phone, and the basket keeps them', 
 	await c.getByRole('button', { name: 'Basket (2)' }).click();
 	await expect(basket.getByText('Lustre, 10 × 8 in')).toBeVisible();
 
-	// Without the prints, the downloads can be bought now.
+	// Removing the print leaves the download.
 	await basket.getByRole('button', { name: /^Remove 10 × 8 in print/ }).click();
 	await expect(basket.getByRole('heading', { name: 'Prints' })).toBeHidden();
 	await expect(basket.getByRole('button', { name: 'Check out' })).toBeVisible();
@@ -417,4 +417,132 @@ test('a client chooses prints and crops on a phone, and the basket keeps them', 
 	).toBeVisible();
 	await checkPhone(c, 'basket-empty');
 	await context.close();
+});
+
+// Step 33: checkout with prints.
+
+test('a client orders prints on a phone, paying their own way, through to paid', async ({
+	page,
+	request,
+	browser
+}) => {
+	const a = await printingAlbum(page, request, 'Phone Print Order');
+	const context = await browser.newContext({ viewport: PHONE });
+	const c = await context.newPage();
+	await c.goto(a.path);
+
+	// One 6 × 4 print, checked out with a delivery address.
+	await c.getByRole('button', { name: 'Order prints' }).click();
+	const panel = c.getByRole('dialog', { name: 'Order a print' });
+	await panel.getByRole('button', { name: 'Add to basket · £5.00' }).click();
+	await c.getByRole('dialog', { name: 'PR_1.jpg' }).getByRole('button', { name: 'Close' }).click();
+	await c.getByRole('button', { name: 'Basket (1)' }).click();
+	const basket = c.getByRole('dialog', { name: 'Your basket' });
+	await expect(basket.getByText('£8.50')).toBeVisible();
+	await basket.getByRole('button', { name: 'Check out' }).click();
+	await basket.getByLabel('Email').fill('bea@example.test');
+	await basket.getByLabel('Name', { exact: true }).fill('Bea Buyer');
+	const address = basket.getByRole('group', { name: 'Post your prints to' });
+	// The recipient follows the buyer's name until changed.
+	await expect(address.getByLabel("Recipient's name")).toHaveValue('Bea Buyer');
+	await address.getByLabel('Address line 1').fill('1 High Street');
+	await address.getByLabel('Town or city').fill('Leeds');
+	await address.getByLabel('Postcode').fill('90210');
+	await checkPhone(c, 'checkout-address');
+	await basket.getByRole('button', { name: 'Place order' }).click();
+	await expect(basket.getByText('Enter a UK postcode, such as SW1A 1AA')).toBeVisible();
+	await expect(address.getByLabel('Postcode')).toHaveAttribute('aria-invalid', 'true');
+	await address.getByLabel('Postcode').fill('ls1 1aa');
+	await basket.getByRole('button', { name: 'Place order' }).click();
+
+	// The order page: how to pay, the print with its crop, postage and the address.
+	await expect(c).toHaveURL(/\/orders\/[A-Za-z0-9_-]{20,}$/);
+	const token = c.url().split('/').pop()!;
+	await expect(c.getByRole('heading', { name: 'How to pay Phone Print Order' })).toBeVisible();
+	await expect(c.getByText('will post your prints once they have your payment')).toBeVisible();
+	const prints = c.getByRole('region', { name: 'Your prints' });
+	await expect(prints.getByText('Lustre, 6 × 4 in')).toBeVisible();
+	await expect(prints.locator('.crop-thumb img')).toBeVisible();
+	await expect(prints.getByText('LS1 1AA')).toBeVisible();
+	await expect(c.getByText('UK postage')).toBeVisible();
+	await expect(c.getByRole('region', { name: 'Your photos' })).toBeHidden();
+	await expectAccessible(c);
+	await checkPhone(c, 'order-awaiting');
+
+	// The photographer sees the print and where to post it, and marks it paid.
+	await signInWithCode(page, a.email);
+	await page.setViewportSize(PHONE);
+	await page.goto('/orders');
+	await page.getByRole('button', { name: /Bea Buyer/ }).click();
+	const detail = page.getByRole('dialog', { name: /^Order #/ });
+	await expect(detail.getByText('1 × Lustre, 6 × 4 in: PR_1.jpg')).toBeVisible();
+	await expect(detail.getByText('1 High Street')).toBeVisible();
+	await expect(detail.getByText('£8.50')).toBeVisible();
+	await checkPhone(page, 'orders-print-detail');
+	await detail.getByRole('button', { name: 'Mark paid' }).click();
+	await expect(detail.getByText('Paid', { exact: true })).toBeVisible();
+
+	// Paid, not sent: the buyer is told it will be posted, with no downloads.
+	const order = (await (await request.get(`/api/v1/orders/${token}`)).json()) as {
+		order: { status: string; downloads: unknown; shipping: { postcode: string } };
+	};
+	expect(order.order).toMatchObject({ status: 'paid', downloads: null });
+	expect(order.order.shipping.postcode).toBe('LS1 1AA');
+	await c.reload();
+	await expect(c.getByText('Phone Print Order will post your prints.')).toBeVisible();
+	await expect(c.getByRole('region', { name: 'Your photos' })).toBeHidden();
+	await checkPhone(c, 'order-paid');
+	await context.close();
+});
+
+test('placing an order re-prices prints and refuses ones no longer offered', async ({
+	page,
+	request
+}) => {
+	const a = await printingAlbum(page, request, 'Print Placing API');
+	const line = {
+		id: 'l1',
+		photoId: a.photoId,
+		sizeId: a.sixByFour,
+		quantity: 2,
+		crop: { x: 0, y: 0, w: 1, h: 1 }
+	};
+	const shipping = { name: 'Bea', line1: '1 High St', city: 'Leeds', postcode: 'LS1 1AA' };
+	const place = (body: object) =>
+		request.post(`/api/v1/galleries/${a.key}/orders`, {
+			data: { email: 'bea@example.test', name: 'Bea', ...body }
+		});
+	// No address: 400 on the shipping fields.
+	const noAddress = await place({ prints: [line] });
+	expect(noAddress.status()).toBe(400);
+	expect(((await noAddress.json()) as { issues: { path: string[] }[] }).issues[0].path[0]).toBe(
+		'shipping'
+	);
+	// Too many copies: refused before pricing.
+	expect((await place({ prints: [{ ...line, quantity: 21 }], shipping })).status()).toBe(400);
+	// Placed: 2 × £5 + £3.50.
+	const placed = await place({ prints: [line], shipping });
+	expect(placed.status()).toBe(201);
+	const { token } = (await placed.json()) as { token: string };
+	const { order } = (await (await request.get(`/api/v1/orders/${token}`)).json()) as {
+		order: { totalPence: number; postagePence: number; prints: { quantity: number }[] };
+	};
+	expect(order).toMatchObject({ totalPence: 1350, postagePence: 350, prints: [{ quantity: 2 }] });
+	// The photographer's API has the print and the address.
+	const mine = (await (await a.api.get('/me/orders')).json()) as {
+		orders: { prints: unknown[]; shipping: { city: string }; printCopies: number }[];
+	};
+	expect(mine.orders[0]).toMatchObject({ printCopies: 2, shipping: { city: 'Leeds' } });
+
+	// The size withdrawn from sale: refused, nothing placed.
+	const list = (await (await a.api.get('/me/price-list')).json()) as {
+		priceList: { postagePence: number; products: { sizes: { pricePence: number | null }[] }[] };
+	};
+	list.priceList.products[0].sizes[0].pricePence = null;
+	expect((await a.api.put('/me/price-list', list.priceList)).status()).toBe(200);
+	const refused = await place({ prints: [line], shipping });
+	expect(refused.status()).toBe(400);
+	expect(((await refused.json()) as { issues: { path: string[] }[] }).issues[0].path).toEqual([
+		'prints'
+	]);
 });

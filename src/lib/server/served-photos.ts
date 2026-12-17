@@ -1,5 +1,6 @@
 import { fontMap } from './branding.ts';
-import { forPhotographer, type PhotographerData } from './data/index.ts';
+import { clientOrders, forPhotographer, type PhotographerData } from './data/index.ts';
+import type { OrderWithItems } from './data/orders.ts';
 import type { Gallery } from './gallery-access.ts';
 import { createPhotoLinks, inAlbumOrder, type Viewer } from './photo-links.ts';
 import { printSaleOf, saleOf } from './selling.ts';
@@ -133,4 +134,24 @@ export async function clientPrintSale(gallery: Gallery) {
 	if (!gallery.printOrdersEnabled) return null;
 	const list = await forPhotographer(gallery.photographerId).priceList.get();
 	return printSaleOf(gallery, list, sellerGateway !== null);
+}
+
+/**
+ * Crop previews for an order's prints (step 33): the album's client copies, watermarked
+ * where it has a watermark (rule 3), while the album is still open. Keyed by photo ID.
+ */
+export async function orderPrintPhotos(order: OrderWithItems) {
+	const found = new Map<string, { thumbUrl: string; width: number; height: number }>();
+	if (!order.prints.length || !(await clientOrders.albumOpen(order))) return found;
+	const data = forPhotographer(order.photographerId);
+	const album = await data.albums.get(order.albumId);
+	const watermarkVersion = album.watermarkId
+		? (await data.watermarks.get(album.watermarkId)).version
+		: null;
+	const wanted = new Set(order.prints.map((p) => p.photoId));
+	const rows = (await data.photos.list(order.albumId)).filter((p) => wanted.has(p.id));
+	const { photos } = await photoLinks.links({ kind: 'client', watermarkVersion }, rows);
+	for (const p of photos)
+		found.set(p.photo.id, { thumbUrl: p.thumbUrl, width: p.photo.width, height: p.photo.height });
+	return found;
 }

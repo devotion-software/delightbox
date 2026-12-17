@@ -247,39 +247,54 @@ export function orderEmail(input: {
 	url: string;
 	/** Null once paid; otherwise how to pay the photographer. */
 	instructions: string | null;
+	/** Whether the order has downloads (defaults to yes). */
+	downloads?: boolean;
+	/** Prints (step 33), one line each. */
+	prints?: string[];
+	/** Where the prints go, as one line. */
+	shipTo?: string | null;
 }): RenderedEmail {
 	const { brand, number, album, total, itemCount, url, instructions } = input;
+	const downloads = input.downloads ?? true;
+	const prints = input.prints ?? [];
 	const paid = instructions === null;
 	const subject = paid
-		? `Your photos from ${album} are ready`
+		? downloads
+			? `Your photos from ${album} are ready`
+			: `Your print order #${number} is paid`
 		: `Your order #${number}: how to pay`;
 	const lines = paid
 		? [
 				`Thank you. Order #${number} (${itemCount} from ${album}, ${total}) is paid.`,
-				'Download your full-size photos from your order page. Keep this email: the link is private to you.'
+				...(downloads ? ['Download your full-size photos from your order page.'] : [])
 			]
 		: [
 				`Thank you. Order #${number} (${itemCount} from ${album}) comes to ${total}.`,
 				`To pay ${brand.name}:`
 			];
-	const note = paid
-		? []
-		: [
-				'Your downloads unlock once they mark the order paid. Keep this email: the link is private to you.'
-			];
+	const printLines = prints.length
+		? [
+				`Your prints:\n${prints.join('\n')}`,
+				input.shipTo
+					? `${brand.name} will post them to ${input.shipTo}${paid ? '.' : ' once your payment arrives.'}`
+					: `${brand.name} will post them to the address you gave.`
+			]
+		: [];
+	const note = [
+		...(paid ? [] : [downloads ? 'Your downloads unlock once they mark the order paid.' : '']),
+		'Keep this email: the link is private to you.'
+	].filter(Boolean);
+	const body = [...lines, ...(instructions ? [instructions] : []), ...printLines, ...note];
+	// Payment instructions come straight after "To pay …".
 	const html = brandedLayout(
 		brand,
-		paid ? 'Your photos are ready' : `Order #${number}`,
-		lines.map(para).join('\n') +
-			(instructions ? para(instructions) : '') +
-			note.map(para).join('\n') +
+		paid ? (downloads ? 'Your photos are ready' : 'Your order is paid') : `Order #${number}`,
+		body.map(para).join('\n') +
 			brandButton(brand, url, 'Open your order') +
 			`<p style="margin:0;color:#6b6b6b;font-size:14px">Reply to this email to reach ${escapeHtml(brand.name)}.</p>`
 	);
 	const text = [
-		...lines,
-		...(instructions ? [instructions] : []),
-		...note,
+		...body,
 		`Open your order: ${url}`,
 		`Reply to this email to reach ${brand.name}.`
 	].join('\n\n');
@@ -296,21 +311,36 @@ export function newOrderEmail(input: {
 	itemCount: string;
 	paid: boolean;
 	url: string;
+	/** Prints (step 33), one line each. */
+	prints?: string[];
+	/** Where to post them, as one line. */
+	shipTo?: string | null;
 }): RenderedEmail {
 	const { appName, number, album, buyer, total, itemCount, paid, url } = input;
+	const prints = input.prints ?? [];
 	const subject = `New order #${number}: ${total}`;
 	const lines = [
 		`${buyer} ordered ${itemCount} from ${album}, ${total}.`,
 		paid
-			? 'It is paid: their downloads are unlocked.'
-			: 'It is awaiting payment: they have your payment instructions. Mark it paid when the money arrives, and their downloads unlock.'
+			? prints.length
+				? 'It is paid. Any downloads are unlocked; the prints are yours to post.'
+				: 'It is paid: their downloads are unlocked.'
+			: 'It is awaiting payment: they have your payment instructions. Mark it paid when the money arrives.',
+		...(prints.length
+			? [
+					`Prints:\n${prints.join('\n')}`,
+					input.shipTo
+						? `Post to: ${input.shipTo}`
+						: 'Their address shows on the order once they have paid.'
+				]
+			: [])
 	];
 	const html = layout(
 		`New order #${number}`,
 		lines.map(para).join('\n') +
-			`\n<p style="margin:24px 0 0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#161616;color:#ffffff;text-decoration:none;font-weight:600">Open the album</a></p>`
+			`\n<p style="margin:24px 0 0"><a href="${escapeHtml(url)}" style="display:inline-block;padding:12px 20px;border-radius:999px;background:#161616;color:#ffffff;text-decoration:none;font-weight:600">Open the order</a></p>`
 	);
-	return { subject, html, text: [...lines, `Open the album: ${url}`, appName].join('\n\n') };
+	return { subject, html, text: [...lines, `Open the order: ${url}`, appName].join('\n\n') };
 }
 
 /**
@@ -325,24 +355,35 @@ export function orderUpdateEmail(input: {
 	total: string;
 	/** "16 December 2026": when the order email with the link was sent. */
 	placedOn: string;
+	/** Whether the order has downloads and prints (step 33); downloads only by default. */
+	downloads?: boolean;
+	prints?: boolean;
 }): RenderedEmail {
 	const { brand, change, number, album, total, placedOn } = input;
+	const downloads = input.downloads ?? true;
+	const prints = input.prints ?? false;
 	const subject = {
-		paid: `Order #${number} is paid: your photos are ready`,
+		paid: downloads
+			? `Order #${number} is paid: your photos are ready`
+			: `Order #${number} is paid`,
 		cancelled: `Order #${number} is cancelled`,
 		refunded: `Order #${number} is refunded`
 	}[change];
 	const lines = {
 		paid: [
 			`${brand.name} has received your payment of ${total} for order #${number} (${album}).`,
-			`Your full-size photos are ready to download. Open your order with the link in our email of ${placedOn}.`
+			...(downloads ? ['Your full-size photos are ready to download.'] : []),
+			...(prints ? [`${brand.name} will post your prints.`] : []),
+			`Open your order with the link in our email of ${placedOn}.`
 		],
 		cancelled: [
 			`${brand.name} has cancelled order #${number} (${album}). Nothing was paid, so there is nothing to refund.`
 		],
 		refunded: [
 			`${brand.name} has refunded order #${number} (${album}): ${total}.`,
-			'A card refund usually reaches your account within 5 to 10 working days. The downloads for this order are no longer available.'
+			downloads
+				? 'A card refund usually reaches your account within 5 to 10 working days. The downloads for this order are no longer available.'
+				: 'A card refund usually reaches your account within 5 to 10 working days.'
 		]
 	}[change];
 	const footer = `Reply to this email to reach ${brand.name}.`;

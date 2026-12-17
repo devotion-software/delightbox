@@ -363,6 +363,24 @@ your own business as a photographer, set a £1 price on a test album, buy one ph
 own card, download it, then refund it from the Orders page. Check the refund arrives on your
 card statement.
 
+### 3.5.5 Selling prints: the Stripe run-through (step 33; step 35 finishes it)
+
+In **test mode**, with the 3.5.4 setup:
+
+1. **Price list.** Account → Price list: one product, a priced size, postage £3.50. On an
+   album, design → Print orders → On; publish.
+2. **Prints online.** In a private window, order one print and one download. Stripe's page
+   should show the print line, the download, "UK postage £3.50", and ask for a UK address
+   (no other countries). Pay with `4242 4242 4242 4242`. The order page says Paid, shows the
+   address you gave and "{studio} will post your prints", and has the download.
+3. **The address by webhook.** Another print order; pay, then close the tab before it
+   returns. Within a minute the Orders page shows it Paid **with the address**. _This
+   confirms `collected_information.shipping_details` arrives on the webhook for a direct
+   charge on the connected account._ If the address is missing, stop and report it.
+4. **Free postage.** Set postage to £0; Stripe's page says "Free UK postage".
+5. **Online payment off.** Order a print: the checkout asks for the address; a US zip code is
+   refused. Awaiting payment shows the address; Mark paid → Paid (not Sent).
+
 ### 3.6 Check the visitor IP (once, and after any proxy change)
 
 Rate limits depend on the app seeing each visitor's real IP.

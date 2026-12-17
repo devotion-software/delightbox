@@ -109,7 +109,10 @@ with the browser), `src/lib/server/data/price-list.ts`, Account → Price list, 
 `/api/v1/me/price-list`. Choosing prints is step 32: crops and print pricing in
 `src/lib/price-list.ts`, `CropFrame.svelte` and `PrintPanel.svelte`, print lines in the basket
 (`src/lib/gallery/basket.svelte.ts`), and prints in `/api/v1/galleries/{key}/basket/quote`.
-Browser tests are in `e2e/prints.e2e.ts`.
+Checkout with prints is step 33: print lines, postage and the address in
+`src/lib/server/orders.ts` and `src/lib/server/data/orders.ts`, address rules in
+`src/lib/orders.ts`, Stripe's address in `src/lib/server/seller-gateway.ts`. Browser tests are
+in `e2e/prints.e2e.ts`.
 
 ## Arranging
 

@@ -1,5 +1,6 @@
 import Stripe from 'stripe';
 import type { SellerAccountState } from './data/selling.ts';
+import type { Shipping } from '../orders.ts';
 
 // Photographers' own Stripe accounts (step 26), behind one interface so tests use a fake
 // (seller-fake.ts). Stripe Accounts v2, checked against stripe-node 23.3: a full Stripe
@@ -18,6 +19,11 @@ export type OrderCheckout = {
 	description: string;
 	buyerEmail: string;
 	lines: { name: string; unitPence: number; quantity: number }[];
+	/**
+	 * Prints (step 33): Stripe's page asks for a UK address and adds this postage once. Null
+	 * for downloads only (no address).
+	 */
+	postagePence: number | null;
 	successUrl: string;
 	cancelUrl: string;
 	expiresAt: Date;
@@ -30,6 +36,8 @@ export type CheckoutState = {
 	paid: boolean;
 	expired: boolean;
 	paymentIntentId: string | null;
+	/** The address the buyer gave on Stripe's page, when it asked for one (prints). */
+	shipping: Shipping | null;
 };
 
 /** A charge refunded, fully or partly, by us or in the photographer's Stripe Dashboard. */
@@ -102,14 +110,34 @@ function chargeRefunded(c: Stripe.Charge): ChargeRefunded | null {
 	};
 }
 
-function checkoutState(s: Stripe.Checkout.Session): CheckoutState {
+/**
+ * The address collected on Stripe's page. Since API version 2025-03-31 it is under
+ * collected_information (no top-level shipping_details); checked against stripe-node 23.3.
+ */
+export function shippingOfSession(s: Stripe.Checkout.Session): Shipping | null {
+	const d = s.collected_information?.shipping_details;
+	const a = d?.address;
+	if (!d?.name || !a?.line1 || !a.city || !a.postal_code) return null;
+	return {
+		name: d.name,
+		line1: a.line1,
+		line2: a.line2 || null,
+		city: a.city,
+		county: a.state || null,
+		postcode: a.postal_code,
+		country: a.country ?? 'GB'
+	};
+}
+
+export function checkoutState(s: Stripe.Checkout.Session): CheckoutState {
 	const intent = s.payment_intent;
 	return {
 		sessionId: s.id,
 		orderId: s.metadata?.orderId ?? s.client_reference_id ?? null,
 		paid: s.status === 'complete' && s.payment_status === 'paid',
 		expired: s.status === 'expired',
-		paymentIntentId: typeof intent === 'string' ? intent : (intent?.id ?? null)
+		paymentIntentId: typeof intent === 'string' ? intent : (intent?.id ?? null),
+		shipping: shippingOfSession(s)
 	};
 }
 
@@ -211,6 +239,21 @@ export function createSellerGateway(
 							product_data: { name: l.name }
 						}
 					})),
+					// Prints: a UK address and one fixed postage price for the whole order.
+					...(input.postagePence === null
+						? {}
+						: {
+								shipping_address_collection: { allowed_countries: ['GB'] },
+								shipping_options: [
+									{
+										shipping_rate_data: {
+											type: 'fixed_amount',
+											fixed_amount: { amount: input.postagePence, currency: 'gbp' },
+											display_name: input.postagePence ? 'UK postage' : 'Free UK postage'
+										}
+									}
+								]
+							}),
 					expires_at: Math.floor(input.expiresAt.getTime() / 1000),
 					success_url: input.successUrl,
 					cancel_url: input.cancelUrl

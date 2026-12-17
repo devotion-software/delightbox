@@ -989,6 +989,18 @@ export const clientOrder = mysqlTable(
 		stripeRefundId: varchar('stripe_refund_id', { length: 255 }),
 		/** When the buyer's email with their link went (once per order; step 30). */
 		buyerEmailedAt: utc('buyer_emailed_at'),
+		// Prints (step 33). Postage is once per order with prints; the total includes it.
+		postagePence: int('postage_pence', { unsigned: true }).notNull().default(0),
+		/** Copies of prints ordered: an order with any stops at Paid, for posting. */
+		printCopies: int('print_copies', { unsigned: true }).notNull().default(0),
+		// Where the prints go: from Stripe's page (online) or the checkout form. UK only.
+		shipName: varchar('ship_name', { length: 200 }),
+		shipLine1: varchar('ship_line1', { length: 200 }),
+		shipLine2: varchar('ship_line2', { length: 200 }),
+		shipCity: varchar('ship_city', { length: 100 }),
+		shipCounty: varchar('ship_county', { length: 100 }),
+		shipPostcode: varchar('ship_postcode', { length: 16 }),
+		shipCountry: char('ship_country', { length: 2 }),
 		...timestamps
 	},
 	(t) => [
@@ -1017,4 +1029,38 @@ export const clientOrderItem = mysqlTable(
 		position: int('position', { unsigned: true }).notNull()
 	},
 	(t) => [index('client_order_item_order').on(t.orderId, t.position)]
+);
+
+/**
+ * A print in a client's order (step 33): a copy of what was chosen, so later changes to the
+ * price list or the album never change it. The crop is in millionths of the photo as shown
+ * (turned the right way up): x, y, width and height from 0 to 1,000,000.
+ */
+export const clientOrderPrint = mysqlTable(
+	'client_order_print',
+	{
+		id: id(),
+		orderId: ref('order_id')
+			.notNull()
+			.references(() => clientOrder.id, { onDelete: 'cascade' }),
+		photographerId: ref('photographer_id').notNull(),
+		/** No foreign key: a photo deleted later stays on the order by its filename. */
+		photoId: ref('photo_id').notNull(),
+		filename: varchar('filename', { length: 255 }).notNull(),
+		productName: varchar('product_name', { length: 80 }).notNull(),
+		sizeLabel: varchar('size_label', { length: 40 }).notNull().default(''),
+		unit: mysqlEnum('unit', ['in', 'cm']).notNull(),
+		widthTenths: smallint('width_tenths', { unsigned: true }).notNull(),
+		heightTenths: smallint('height_tenths', { unsigned: true }).notNull(),
+		unitPence: int('unit_pence', { unsigned: true }).notNull(),
+		quantity: smallint('quantity', { unsigned: true }).notNull(),
+		/** unitPence × quantity. */
+		pricePence: int('price_pence', { unsigned: true }).notNull(),
+		cropX: int('crop_x', { unsigned: true }).notNull(),
+		cropY: int('crop_y', { unsigned: true }).notNull(),
+		cropW: int('crop_w', { unsigned: true }).notNull(),
+		cropH: int('crop_h', { unsigned: true }).notNull(),
+		position: int('position', { unsigned: true }).notNull()
+	},
+	(t) => [index('client_order_print_order').on(t.orderId, t.position)]
 );

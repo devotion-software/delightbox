@@ -692,6 +692,9 @@ describe('isolation between photographers', () => {
 		const ids = (await bData.orders.list()).map((o) => o.id);
 		expect(ids).toEqual([b.orderId]);
 		expect(await bData.orders.list(a.albumId)).toEqual([]);
+		// Prints come with their own order only (step 33).
+		const prints = (await bData.orders.list()).flatMap((o) => o.prints);
+		expect(prints.map((p) => [p.orderId, p.photographerId])).toEqual([[b.orderId, b.id]]);
 	});
 
 	it("watermark lists and counts show only the caller's own", async () => {

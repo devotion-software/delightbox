@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { galleryDesignSchema } from '../design/schema.ts';
 import { priceListInput, printLinesInput } from '../price-list.ts';
+import { shippingInput } from '../orders.ts';
 import type { Auth } from './auth/create.ts';
 import { AUTH_BASE_PATH, HTTP_PATHS } from './auth/create.ts';
 
@@ -47,6 +48,55 @@ const printLinesJsonSchema: Record<string, unknown> = z.toJSONSchema(printLinesI
 	io: 'input'
 });
 delete printLinesJsonSchema.$schema;
+const shippingJsonSchema: Record<string, unknown> = z.toJSONSchema(shippingInput, { io: 'input' });
+delete shippingJsonSchema.$schema;
+
+/** A print in an order (step 33): a copy of what was chosen, kept as it was. */
+const orderPrintSchema = {
+	type: 'object',
+	properties: {
+		id: { type: 'string' },
+		photoId: { type: 'string' },
+		filename: { type: 'string' },
+		productName: { type: 'string' },
+		size: {
+			type: 'object',
+			properties: {
+				label: { type: 'string' },
+				unit: { enum: ['in', 'cm'] },
+				widthTenths: { type: 'integer' },
+				heightTenths: { type: 'integer' }
+			}
+		},
+		quantity: { type: 'integer' },
+		unitPence: { type: 'integer' },
+		pricePence: { type: 'integer' },
+		crop: {
+			type: 'object',
+			description: 'Fractions of the photo as shown, 0 to 1',
+			properties: {
+				x: { type: 'number' },
+				y: { type: 'number' },
+				w: { type: 'number' },
+				h: { type: 'number' }
+			}
+		}
+	}
+};
+/** Where an order's prints go (UK only). */
+const shippingSchema = {
+	type: ['object', 'null'],
+	description: 'Null until known: an online order gives it on Stripe’s page, once paid',
+	properties: {
+		name: { type: 'string' },
+		line1: { type: 'string' },
+		line2: { type: ['string', 'null'] },
+		city: { type: 'string' },
+		county: { type: ['string', 'null'] },
+		postcode: { type: 'string' },
+		country: { type: 'string', description: 'ISO 3166-1 alpha-2; GB' }
+	}
+};
 
 const SCHEMAS = {
 	GalleryDesign: {
@@ -2292,7 +2342,7 @@ const ORDER_PATHS = {
 			tags: ['Client orders'],
 			summary: "Place an order from the client's basket",
 			description:
-				"Priced again from the album's current prices (photos not in the album are left out). With online payment, payUrl is Stripe's payment page on the photographer's own account (it lasts an hour; an unpaid order is then removed). Otherwise payUrl is null, the order awaits payment and the buyer is emailed how to pay. The token is returned only here and in the buyer's email; keep it. 20 an hour per IP.",
+				"Priced again from the album's current prices (photos not in the album are left out). Prints (step 33) are priced again from the photographer's price list; if any is no longer offered as chosen, nothing is placed (400 with a prints issue). With prints and online payment, Stripe's page asks for a UK address and adds the postage; without online payment, shipping is required. With online payment, payUrl is Stripe's payment page on the photographer's own account (it lasts an hour; an unpaid order is then removed). Otherwise payUrl is null, the order awaits payment and the buyer is emailed how to pay. The token is returned only here and in the buyer's email; keep it. 20 an hour per IP.",
 			security: [],
 			requestBody: body({
 				type: 'object',
@@ -2302,7 +2352,12 @@ const ORDER_PATHS = {
 					photoIds: { type: 'array', items: { type: 'string' }, maxItems: 10000 },
 					wholeAlbum: { type: 'boolean' },
 					email: { type: 'string', format: 'email', maxLength: 254 },
-					name: { type: 'string', maxLength: 200 }
+					name: { type: 'string', maxLength: 200 },
+					prints: printLinesJsonSchema,
+					shipping: {
+						...shippingJsonSchema,
+						description: 'Where to post the prints; required with prints when payment is not online'
+					}
 				}
 			}),
 			responses: {
@@ -2331,7 +2386,7 @@ const ORDER_PATHS = {
 			tags: ['Client orders'],
 			summary: 'The order: status, items, total and, once paid, its downloads',
 			description:
-				"status is checkout (still on Stripe's page), awaiting_payment, paid, in_progress, sent, refunded or cancelled. An online order still in checkout is checked with Stripe on each read. paymentInstructions is set while awaiting payment. downloads is null until paid; then available is false once the album has expired or been deleted.",
+				"status is checkout (still on Stripe's page), awaiting_payment, paid, in_progress, sent, refunded or cancelled. An online order still in checkout is checked with Stripe on each read. paymentInstructions is set while awaiting payment. downloads is null until paid, and for an order of prints only; then available is false once the album has expired or been deleted. prints carry a crop preview (photo, with a thumbnail link that expires) while the album is open; postagePence and shipping are as for the photographer's orders. An order with prints stops at paid until the photographer posts them.",
 			security: [],
 			responses: {
 				200: okWith('Order', { type: 'object', properties: { order: { type: 'object' } } }),
@@ -2403,6 +2458,10 @@ const orderSchema = {
 		},
 		items: { type: 'array', items: { type: 'object' } },
 		wholeAlbum: { type: 'boolean' },
+		prints: { type: 'array', items: orderPrintSchema },
+		printCopies: { type: 'integer', description: 'Copies of prints in all' },
+		postagePence: { type: 'integer', description: 'Once per order with prints; in the total' },
+		shipping: shippingSchema,
 		stripePaymentIntentId: { type: ['string', 'null'] },
 		placedAt: { type: 'string', format: 'date-time' },
 		paidAt: { type: ['string', 'null'], format: 'date-time' },
