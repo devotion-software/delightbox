@@ -9,7 +9,8 @@ import type { RequestHandler } from './$types';
 // Only current files are served; their random names change with each upload, so they can be
 // cached for good.
 
-const LOGO = /^logo-[0-9a-z]{16}\.(webp|png|jpg)$/;
+// Gallery icons (18 Dec 2026) are served the same way as logos.
+const LOGO = /^(logo-[0-9a-z]{16}\.(webp|png|jpg)|icon-[0-9a-z]{16}\.png)$/;
 const FONT = /^font-[0-9a-z]{16}\.(woff2|woff|ttf|otf)$/;
 const ID = /^[0-9a-z]{25}$/;
 const TYPES: Record<string, string> = {

@@ -1,10 +1,12 @@
 import type { SellerStatus } from '../../selling.ts';
-import { and, eq, isNull, lte, or } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Context } from './context.ts';
-import { InvalidInputError, NotFoundError, parseInput } from './errors.ts';
+import { ConflictError, InvalidInputError, NotFoundError, parseInput } from './errors.ts';
+import { lockPhotographer } from './billing.ts';
+import { WAITING_STATUSES } from './orders.ts';
 import { MAX_PRICE_PENCE, MIN_PRICE_PENCE, pricesProblem } from '../../prices.ts';
-import { photographer, sellerAccount } from './schema.ts';
+import { clientOrder, photographer, sellerAccount } from './schema.ts';
 
 // Selling (step 26): the photographer's payment settings and their own Stripe account. Client
 // orders arrive in step 28. The account's status is set from what Stripe reports.
@@ -26,6 +28,7 @@ export function sellingFunctions(ctx: Context, photographerId: string) {
 			const [[me], [account]] = await Promise.all([
 				db
 					.select({
+						sellingEnabled: photographer.sellingEnabled,
 						onlinePayment: photographer.onlinePayment,
 						paymentInstructions: photographer.paymentInstructions,
 						defaultPhotoPricePence: photographer.defaultPhotoPricePence,
@@ -37,6 +40,8 @@ export function sellingFunctions(ctx: Context, photographerId: string) {
 			]);
 			if (!me) throw new NotFoundError('Photographer');
 			return {
+				/** Off: the account is a plain gallery site (owner, 18 Dec 2026). */
+				sellingEnabled: me.sellingEnabled,
 				onlinePayment: me.onlinePayment,
 				paymentInstructions: me.paymentInstructions ?? '',
 				/** Prices a new paid album starts with (step 27). */
@@ -115,6 +120,54 @@ export function sellingFunctions(ctx: Context, photographerId: string) {
 			if (Object.keys(set).length)
 				await db.update(photographer).set(set).where(eq(photographer.id, photographerId));
 			return this.settings();
+		},
+
+		/**
+		 * Turns selling on or off for the whole account. Turning it off waits until no order
+		 * needs the photographer and no client is part-way through paying, so nothing is left
+		 * stranded behind hidden screens. Albums keep their settings; galleries pause them.
+		 */
+		async setEnabled(enabled: boolean) {
+			await db.transaction(async (tx) => {
+				// Order placement reads the same row, so a new order cannot slip in unseen.
+				await lockPhotographer(tx, photographerId);
+				if (!enabled) {
+					const mineOrders = eq(clientOrder.photographerId, photographerId);
+					const [[waiting], [paying]] = await Promise.all([
+						tx
+							.select({ n: sql<number>`count(*)` })
+							.from(clientOrder)
+							.where(and(mineOrders, inArray(clientOrder.status, WAITING_STATUSES))),
+						tx
+							.select({ n: sql<number>`count(*)` })
+							.from(clientOrder)
+							.where(
+								and(
+									mineOrders,
+									eq(clientOrder.status, 'checkout'),
+									// Our Stripe payment pages last an hour (CHECKOUT_MINUTES); after two, the
+									// order is treated as abandoned, as settleAbandoned does.
+									gt(clientOrder.createdAt, new Date(ctx.now().getTime() - 2 * 3600_000))
+								)
+							)
+					]);
+					const open = Number(waiting?.n ?? 0);
+					if (open)
+						throw new ConflictError(
+							'orders_open',
+							`Finish or cancel ${open === 1 ? 'the order' : `the ${open} orders`} still waiting first.`
+						);
+					if (Number(paying?.n ?? 0))
+						throw new ConflictError(
+							'orders_open',
+							'A client is paying for an order right now. Try again in an hour or so.'
+						);
+				}
+				await tx
+					.update(photographer)
+					.set({ sellingEnabled: enabled })
+					.where(eq(photographer.id, photographerId));
+			});
 		},
 
 		/** Remembers the Stripe account made for this photographer. */

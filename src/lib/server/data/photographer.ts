@@ -45,6 +45,9 @@ const logoInput = z.strictObject({
 	height: z.number().int().min(16).max(4000)
 });
 
+/** A gallery icon stored in the photo bucket (icon.ts makes it). */
+const iconKey = z.string().regex(/^[0-9a-z]{25}\/brand\/icon-[0-9a-z]{16}\.png$/);
+
 export function photographerFunctions(ctx: Context, photographerId: string) {
 	return {
 		async get() {
@@ -98,6 +101,43 @@ export function photographerFunctions(ctx: Context, photographerId: string) {
 					.set({ logoKey: v.key, logoWidth: v.width, logoHeight: v.height })
 					.where(eq(photographer.id, photographerId));
 				if (row.logoKey) await queueDeletions(tx, ctx.now(), [{ key: row.logoKey }]);
+			});
+		},
+
+		/** Sets a new gallery icon; the old file is queued for deletion in the same transaction. */
+		async setIcon(key: string) {
+			const v = parseInput(iconKey, key);
+			if (!v.startsWith(`${photographerId}/`))
+				throw new InvalidInputError('The icon must be stored under this photographer');
+			await ctx.db.transaction(async (tx) => {
+				const [row] = await tx
+					.select({ iconKey: photographer.iconKey })
+					.from(photographer)
+					.where(eq(photographer.id, photographerId))
+					.for('update');
+				if (!row) throw new NotFoundError('Photographer');
+				await tx
+					.update(photographer)
+					.set({ iconKey: v })
+					.where(eq(photographer.id, photographerId));
+				if (row.iconKey) await queueDeletions(tx, ctx.now(), [{ key: row.iconKey }]);
+			});
+		},
+
+		/** Back to the Delightbox icon. */
+		async removeIcon() {
+			await ctx.db.transaction(async (tx) => {
+				const [row] = await tx
+					.select({ iconKey: photographer.iconKey })
+					.from(photographer)
+					.where(eq(photographer.id, photographerId))
+					.for('update');
+				if (!row?.iconKey) return;
+				await tx
+					.update(photographer)
+					.set({ iconKey: null })
+					.where(eq(photographer.id, photographerId));
+				await queueDeletions(tx, ctx.now(), [{ key: row.iconKey }]);
 			});
 		},
 

@@ -16,9 +16,11 @@ export const load: PageServerLoad = async ({ locals, url }) => {
 		? Object.fromEntries(await ownerPrintPhotos(locals.photographerId!, open))
 		: {};
 	return {
-		orders: orders.map(photographerOrderView),
+		// Selling off: the page only says so (owner, 18 Dec 2026).
+		orders: selling.sellingEnabled ? orders.map(photographerOrderView) : [],
 		selected,
 		printPhotos,
-		hasInstructions: !!selling.paymentInstructions
+		hasInstructions: !!selling.paymentInstructions,
+		sellingEnabled: selling.sellingEnabled
 	};
 };

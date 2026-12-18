@@ -386,8 +386,8 @@ test('the photographer marks an order paid, refunds it and sends a new link', as
 	const second = await place('Tom');
 
 	await signInWithCode(page, a.email);
-	await expect(page.getByText('Orders waiting')).toBeVisible();
-	await page.getByRole('link', { name: '2', exact: true }).click();
+	// Waiting orders show as a badge on the Orders button.
+	await page.getByRole('link', { name: 'Orders 2 waiting' }).click();
 	await expect(page).toHaveURL(/\/orders$/);
 	await expect(page.getByRole('link', { name: 'Orders' })).toHaveAttribute('aria-current', 'page');
 	const awaiting = page.getByRole('region', { name: 'Awaiting payment · 2' });
@@ -460,4 +460,81 @@ test('another photographer cannot see or change an order', async ({ page, reques
 	expect(((await (await other.api.get('/me/orders')).json()) as { orders: [] }).orders).toEqual([]);
 	// Signed out, the board is not there.
 	expect((await request.get('/api/v1/me/orders', { headers: { cookie: '' } })).status()).toBe(401);
+});
+
+test('turning selling off makes a plain gallery site, and back on restores it', async ({
+	page,
+	request,
+	browser
+}) => {
+	const a = await publishedAlbum(page, request, 'Plain Light');
+	await sellOwnWay(a);
+	await a.api.patch(`/albums/${a.albumId}`, { downloadMode: 'paid', photoPricePence: 300 });
+
+	await signInWithCode(page, a.email);
+	await page.getByRole('button', { name: 'Account' }).click();
+	await page.getByRole('link', { name: 'Selling' }).click();
+	await page.getByRole('button', { name: 'Turn selling off' }).click();
+	await expect(page.getByRole('button', { name: 'Turn selling on' })).toBeVisible();
+	await expect(page.getByRole('heading', { name: 'How clients pay' })).toHaveCount(0);
+	await expectAccessible(page);
+
+	// No Orders or Price list anywhere.
+	const nav = page.getByRole('navigation', { name: 'Main' });
+	await expect(nav.getByRole('link', { name: /Orders/ })).toHaveCount(0);
+	await page.getByRole('button', { name: 'Account' }).click();
+	await expect(page.getByRole('link', { name: 'Price list' })).toHaveCount(0);
+	await page.keyboard.press('Escape');
+
+	// The paid album is paused, its price kept.
+	await page.goto(`/albums/${a.albumId}`);
+	await expect(page.getByRole('heading', { name: 'Paid downloads, paused' })).toBeVisible();
+	await page.goto(`/albums/${a.albumId}/design?step=actions`);
+	await expect(page.getByRole('group', { name: 'Print orders' })).toHaveCount(0);
+	await expect(page.getByText(/Paused: selling is off/)).toBeVisible();
+	const view = await a.api.get(`/albums/${a.albumId}`);
+	expect(((await view.json()) as { album: { downloadMode: string } }).album.downloadMode).toBe(
+		'paid'
+	);
+
+	// Clients see the photos to view only: no basket, no downloads.
+	const c = await clientPage(browser);
+	await c.goto(a.path);
+	await c.getByRole('button', { name: 'Open PD_2.jpg' }).click();
+	const viewer = c.getByRole('dialog', { name: /^PD_/ });
+	await expect(viewer.getByRole('button', { name: /Add to basket/ })).toHaveCount(0);
+	await expect(viewer.getByRole('link', { name: /Download/ })).toHaveCount(0);
+	const order = await request.post(`/api/v1/galleries/${a.key}/orders`, {
+		data: { photoIds: [], wholeAlbum: true, email: 'bea@example.test', name: 'Bea' }
+	});
+	expect(order.status()).toBe(409);
+
+	// Back on: selling as before.
+	await page.goto('/account/selling');
+	await page.getByRole('button', { name: 'Turn selling on' }).click();
+	await expect(page.getByRole('heading', { name: 'How clients pay' })).toBeVisible();
+	await expect(nav.getByRole('link', { name: /Orders/ })).toBeVisible();
+	await c.reload();
+	await c.getByRole('button', { name: 'Open PD_2.jpg' }).click();
+	await expect(
+		c.getByRole('dialog', { name: /^PD_/ }).getByRole('button', { name: /Add to basket/ })
+	).toBeVisible();
+	await c.context().close();
+});
+
+test('selling cannot be turned off while an order is waiting', async ({ page, request }) => {
+	const a = await publishedAlbum(page, request, 'Busy Light');
+	await sellOwnWay(a);
+	await a.api.patch(`/albums/${a.albumId}`, { downloadMode: 'paid', photoPricePence: 300 });
+	const placed = await request.post(`/api/v1/galleries/${a.key}/orders`, {
+		data: { photoIds: [], wholeAlbum: true, email: 'bea@example.test', name: 'Bea' }
+	});
+	expect(placed.status()).toBe(201);
+	const refused = await a.api.patch('/me/selling', { sellingEnabled: false });
+	expect(refused.status()).toBe(409);
+	expect(await refused.json()).toMatchObject({ error: 'orders_open' });
+	await signInWithCode(page, a.email);
+	await page.goto('/account/selling');
+	await page.getByRole('button', { name: 'Turn selling off' }).click();
+	await expect(page.getByText('Finish or cancel the order still waiting first.')).toBeVisible();
 });

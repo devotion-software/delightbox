@@ -153,8 +153,9 @@
 				{folders}
 				coverPhotoId={data.album.coverPhotoId}
 				{saver}
-				downloadsOn={data.album.downloadMode !== 'off'}
-				printsOn={data.album.printOrdersEnabled}
+				downloadsOn={data.album.downloadMode === 'free' ||
+					(data.album.downloadMode === 'paid' && data.sellingEnabled)}
+				printsOn={data.album.printOrdersEnabled && data.sellingEnabled}
 			/>
 		</section>
 
@@ -274,6 +275,53 @@
 			</form>
 		</section>
 
+		<section aria-labelledby="categories-heading" class="panel">
+			<h2 id="categories-heading">Categories</h2>
+			<p class="muted">For finding albums on your Albums page. Clients don't see them.</p>
+			{#if noticeFor('categories')}<Notice kind="ok"><p>{noticeFor('categories')}</p></Notice>{/if}
+			{#if data.categories.length}
+				<form
+					method="POST"
+					action="?/categories"
+					use:enhance={() =>
+						({ update }) =>
+							update({ reset: false })}
+					class="categories"
+					onchange={async (e) => {
+						const form = e.currentTarget;
+						await tick();
+						form.requestSubmit();
+					}}
+				>
+					<fieldset>
+						<legend class="visually-hidden">This album's categories</legend>
+						{#each data.categories as c (c.id)}
+							<label class="tag">
+								<input
+									type="checkbox"
+									name="categoryId"
+									value={c.id}
+									checked={data.albumCategories.includes(c.id)}
+								/>
+								<span>{c.name}</span>
+							</label>
+						{/each}
+					</fieldset>
+					<noscript><Button type="submit">Save</Button></noscript>
+				</form>
+			{/if}
+			<form method="POST" action="?/addCategory" class="add-category" use:enhance={keepPlace}>
+				<Field
+					label={data.categories.length ? 'New category' : 'Add a category'}
+					name="name"
+					maxlength={60}
+					autocomplete="off"
+					error={errorsFor('categories').name}
+				/>
+				<Button type="submit">Add</Button>
+			</form>
+		</section>
+
 		<section aria-labelledby="metadata-heading" class="panel">
 			<h2 id="metadata-heading">Metadata</h2>
 			{#if noticeFor('metadata')}<Notice kind="ok"><p>{noticeFor('metadata')}</p></Notice>{/if}
@@ -300,7 +348,15 @@
 			</form>
 		</section>
 
-		{#if data.album.downloadMode === 'paid'}
+		{#if data.album.downloadMode === 'paid' && !data.sellingEnabled}
+			<section aria-labelledby="sales-heading" class="panel">
+				<h2 id="sales-heading">Paid downloads, paused</h2>
+				<p>
+					Selling is off, so clients see these photos to view only. The album's prices are kept for
+					when you <a href={resolve('/(app)/account/selling')}>turn selling back on</a>.
+				</p>
+			</section>
+		{:else if data.album.downloadMode === 'paid'}
 			<section aria-labelledby="sales-heading" class="panel">
 				<h2 id="sales-heading">Paid downloads</h2>
 				{#if data.album.photoPricePence !== null}
@@ -322,7 +378,7 @@
 			</section>
 		{/if}
 
-		{#if data.orders.length}
+		{#if data.orders.length && data.sellingEnabled}
 			<section aria-labelledby="orders-heading" class="panel">
 				<h2 id="orders-heading">Orders</h2>
 				<ul class="orders">
@@ -716,5 +772,38 @@
 	}
 	.removed {
 		margin-bottom: 24px;
+	}
+	.categories fieldset {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
+		margin: 0;
+		padding: 0;
+		border: 0;
+	}
+	.tag {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		padding: 0 14px;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		cursor: pointer;
+	}
+	.tag:has(input:checked) {
+		border-color: var(--fg);
+		background: var(--soft);
+	}
+	.tag input {
+		accent-color: var(--fg);
+	}
+	.add-category {
+		display: flex;
+		align-items: end;
+		gap: 8px;
+	}
+	.add-category :global(.field) {
+		flex: 1;
 	}
 </style>

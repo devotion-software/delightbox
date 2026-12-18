@@ -221,6 +221,27 @@ test('the branding page changes what clients see on galleries and locked pages',
 	await visitor.getByRole('button', { name: 'Open gallery' }).click();
 	await expect(visitor.locator('header').getByAltText('Wren Photography')).toBeVisible();
 	await expect(visitor.getByText('Photography by Wren Photography')).toBeVisible();
+	// No icon of their own yet: the Delightbox icon.
+	await expect(visitor.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveCount(1);
+
+	// Their own browser icon replaces it on their galleries, and only there.
+	await page.getByLabel('Upload icon').setInputFiles({
+		name: 'icon.jpg',
+		mimeType: 'image/jpeg',
+		buffer: await logoFile(page, 400, 400)
+	});
+	await expect(page.getByRole('status').filter({ hasText: 'Icon saved.' })).toBeVisible();
+	await expect(page.getByAltText('Your browser icon')).toBeVisible();
+	await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveCount(1);
+	await visitor.reload();
+	const icon = visitor.locator('link[rel="icon"]');
+	await expect(icon).toHaveCount(1);
+	const served = await visitor.request.get((await icon.getAttribute('href'))!);
+	expect(served.headers()['content-type']).toBe('image/png');
+	expect(served.headers()['cache-control']).toContain('immutable');
+	await page.getByRole('button', { name: 'Remove icon' }).click();
+	await expect(page.getByRole('status').filter({ hasText: 'Icon removed.' })).toBeVisible();
+	expect((await visitor.request.get((await icon.getAttribute('href'))!)).status()).toBe(404);
 	await visitor.context().close();
 });
 

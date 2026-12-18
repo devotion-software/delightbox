@@ -154,6 +154,7 @@ export function createSelling(deps: {
 					: null,
 				connectAvailable,
 				block: sellingBlock({
+					enabled: settings.sellingEnabled,
 					onlinePayment: settings.onlinePayment,
 					paymentInstructions: settings.paymentInstructions,
 					accountStatus: settings.account?.status ?? null,

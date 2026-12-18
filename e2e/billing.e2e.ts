@@ -63,9 +63,11 @@ test('billing shows this month, past months and the cost of an upload', async ({
 	await signInWithCode(page, account.email);
 	await page.goto('/dashboard');
 	const estimate = `£${(billing.current.estimatePence / 100).toFixed(2)}`;
-	const summary = page.getByRole('link', { name: estimate });
-	await expect(summary).toBeVisible();
-	await summary.click();
+	// The estimate is in the Account menu, next to the Billing link (18 Dec 2026).
+	await page.getByRole('button', { name: 'Account' }).click();
+	const menu = page.locator('#account-menu');
+	await expect(menu).toContainText(estimate);
+	await menu.getByRole('link', { name: 'Billing' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Billing' })).toBeVisible();
 	const past = page.getByRole('row', { name: new RegExp(`40 GB £1.95`) });
 	await expect(past).toBeVisible();

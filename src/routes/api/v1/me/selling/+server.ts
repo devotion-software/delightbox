@@ -13,6 +13,8 @@ export const GET: RequestHandler = api(async ({ locals }) =>
 );
 
 const settings = z.strictObject({
+	/** Off: the account sells nothing (owner, 18 Dec 2026). */
+	sellingEnabled: z.boolean().optional(),
 	onlinePayment: z.boolean().optional(),
 	paymentInstructions: z.string().optional(),
 	/** Prices a new paid album starts with, in pence (step 27); null for none. */
@@ -21,7 +23,9 @@ const settings = z.strictObject({
 });
 
 export const PATCH: RequestHandler = api(async ({ locals, request }) => {
-	const input = await jsonBody(request, settings);
-	await forPhotographer(locals.photographerId!).selling.update(input);
+	const { sellingEnabled, ...input } = await jsonBody(request, settings);
+	const mine = forPhotographer(locals.photographerId!).selling;
+	if (sellingEnabled !== undefined) await mine.setEnabled(sellingEnabled);
+	if (Object.keys(input).length) await mine.update(input);
 	return ok(await selling.view(locals.photographerId!));
 });

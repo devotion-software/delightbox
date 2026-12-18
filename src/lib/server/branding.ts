@@ -2,6 +2,7 @@ import type { PhotographerData } from './data/index.ts';
 import type { Brand } from './email/templates.ts';
 import type { UploadedFonts } from '../design/fonts.ts';
 import { fontPath } from './font-file.ts';
+import { iconPath } from './icon.ts';
 import { logoPath } from './logo.ts';
 
 type Me = Awaited<ReturnType<PhotographerData['photographer']['get']>>;
@@ -22,6 +23,8 @@ export const brandingView = (me: Me, origin: string) => ({
 	slug: me.slug,
 	brandColour: me.brandColour,
 	logo: logoView(me),
+	// The galleries' browser-tab icon (256px PNG), or null for the Delightbox icon.
+	icon: me.iconKey ? iconPath(me.iconKey) : null,
 	galleryBase: `${origin}/${me.slug}/`
 });
 

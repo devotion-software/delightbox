@@ -1,0 +1,1 @@
+ALTER TABLE `photographer` ADD `icon_key` varchar(255);

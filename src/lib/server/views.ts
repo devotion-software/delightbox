@@ -296,3 +296,10 @@ export function photographerOrderView(o: OrderWithItems) {
 }
 
 export type PhotographerOrderView = ReturnType<typeof photographerOrderView>;
+
+/** An album category (18 Dec 2026), with how many live albums are in it. */
+export const categoryView = (c: { id: string; name: string; albumCount?: number }) => ({
+	id: c.id,
+	name: c.name,
+	albumCount: c.albumCount ?? 0
+});

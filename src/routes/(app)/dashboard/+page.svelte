@@ -1,24 +1,41 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 	import AlbumCover from '#lib/components/admin/AlbumCover.svelte';
 	import Button from '#lib/components/admin/Button.svelte';
 	import Dialog from '#lib/components/admin/Dialog.svelte';
 	import Field from '#lib/components/admin/Field.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
-	import { formatPence } from '#lib/billing.ts';
-	import { albumMeta, daysLeft, formatBytes, formatDate, isExpired } from '#lib/format.ts';
+	import { albumMeta, daysLeft, formatDate, isExpired } from '#lib/format.ts';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
 	let createOpen = $state(false);
 	let creating = $state(false);
-	const createErrors = $derived(form?.form === 'create' ? form.fields : {});
+	const createErrors = $derived<Record<string, string | undefined>>(
+		form?.form === 'create' && 'fields' in form ? (form.fields ?? {}) : {}
+	);
 
 	// A failed create re-renders the page: open the dialog again so the errors are seen.
 	$effect(() => {
 		if (form?.form === 'create') createOpen = true;
+	});
+
+	// Album categories (owner, 18 Dec 2026): filter buttons, kept in the address so Back works.
+	const selected = $derived(
+		data.categories.find((c) => c.id === page.url.searchParams.get('category')) ?? null
+	);
+	const shown = $derived(
+		selected ? data.albums.filter((a) => a.categoryIds.includes(selected.id)) : data.albums
+	);
+	let categoriesOpen = $state(false);
+	const categoryMessage = $derived(
+		form && 'message' in form && form.form === 'categories' ? form.message : ''
+	);
+	$effect(() => {
+		if (form?.form === 'categories' && 'message' in form) categoriesOpen = true;
 	});
 
 	const startingPoints = [
@@ -33,32 +50,38 @@
 <h1 class="visually-hidden">Albums</h1>
 
 <div class="summary">
-	<dl>
-		<div>
-			<dt>This month (estimate)</dt>
-			<dd>
-				<a class="stat" href={resolve('/(app)/account/billing')}>
-					{formatPence(data.estimatePence)}
+	{#if data.categories.length}
+		<nav class="filters" aria-label="Categories">
+			<a href={resolve('dashboard')} aria-current={selected ? undefined : 'page'}>All</a>
+			{#each data.categories as c (c.id)}
+				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the resolved dashboard with its filter -->
+				<a
+					href="{resolve('dashboard')}?category={c.id}"
+					aria-current={selected?.id === c.id ? 'page' : undefined}
+				>
+					{c.name}<span class="count">{c.albumCount}</span>
 				</a>
-			</dd>
-		</div>
-		<div>
-			<dt>Stored</dt>
-			<dd>{formatBytes(data.storedBytes)}</dd>
-		</div>
-		<div>
-			<dt>Orders waiting</dt>
-			<dd><a class="stat" href={resolve('/(app)/orders')}>{data.ordersWaiting}</a></dd>
-		</div>
-	</dl>
+			{/each}
+			<button type="button" class="edit" onclick={() => (categoriesOpen = true)}>
+				Edit categories
+			</button>
+		</nav>
+	{:else}
+		<span></span>
+	{/if}
 	<Button variant="primary" onclick={() => (createOpen = true)}>Create new album</Button>
 </div>
 
 {#if form?.restored}<Notice kind="ok"><p>Album restored.</p></Notice>{/if}
 
-{#if data.albums.length}
-	<ul class="albums" aria-label="Albums">
-		{#each data.albums as album (album.id)}
+{#if data.albums.length && !shown.length && selected}
+	<div class="empty">
+		<h2>No albums in {selected.name}</h2>
+		<p class="muted">Add albums to it from each album's page, under Categories.</p>
+	</div>
+{:else if data.albums.length}
+	<ul class="albums" aria-label={selected ? `Albums in ${selected.name}` : 'Albums'}>
+		{#each shown as album (album.id)}
 			<li>
 				<article class:expired={isExpired(album.expiresAt)}>
 					<AlbumCover albumId={album.id} src={album.coverUrl} />
@@ -67,7 +90,7 @@
 							<h2>{album.title}</h2>
 							<p class="muted">{albumMeta(album)}</p>
 						</div>
-						<a class="pill" href={resolve('/(app)/albums/[id]', { id: album.id })}>
+						<a class="pill card-link" href={resolve('/(app)/albums/[id]', { id: album.id })}>
 							Manage<span class="visually-hidden">
 								{album.title}
 							</span>
@@ -112,6 +135,52 @@
 		</ul>
 	</section>
 {/if}
+
+<Dialog bind:open={categoriesOpen} title="Categories">
+	{#snippet children(close)}
+		<div class="category-dialog">
+			<p class="muted">
+				Your own labels for finding albums. An album can be in several; choose them on its page.
+				Clients don't see them.
+			</p>
+			{#if categoryMessage}<Notice kind="error"><p>{categoryMessage}</p></Notice>{/if}
+			<ul class="category-list">
+				{#each data.categories as c (c.id)}
+					<li>
+						<form
+							method="POST"
+							action="?/renameCategory"
+							class="rename"
+							use:enhance={() =>
+								({ update }) =>
+									update({ reset: false })}
+						>
+							<input type="hidden" name="id" value={c.id} />
+							<label class="visually-hidden" for="category-{c.id}">Name of {c.name}</label>
+							<input id="category-{c.id}" name="name" value={c.name} maxlength="60" required />
+							<Button type="submit">Rename<span class="visually-hidden"> {c.name}</span></Button>
+						</form>
+						<form method="POST" action="?/deleteCategory" use:enhance>
+							<input type="hidden" name="id" value={c.id} />
+							<Button type="submit" variant="quiet">
+								Delete<span class="visually-hidden"> {c.name}</span>
+							</Button>
+						</form>
+					</li>
+				{/each}
+			</ul>
+			<p class="muted">Deleting a category keeps its albums.</p>
+			<form method="POST" action="?/addCategory" class="rename" use:enhance>
+				<label class="visually-hidden" for="new-category">New category</label>
+				<input id="new-category" name="name" maxlength="60" placeholder="New category" required />
+				<Button type="submit">Add</Button>
+			</form>
+			<div class="dialog-actions">
+				<Button onclick={close}>Done</Button>
+			</div>
+		</div>
+	{/snippet}
+</Dialog>
 
 <Dialog bind:open={createOpen} title="New album">
 	{#snippet children(close)}
@@ -175,18 +244,75 @@
 		gap: 32px;
 		margin-bottom: 32px;
 	}
-	dl {
+	.filters {
 		display: flex;
-		gap: 48px;
-		margin: 0;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
 	}
-	dt {
+	.filters a,
+	.filters .edit {
+		display: inline-flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 44px;
+		padding: 0 16px;
+		border: 1px solid var(--line);
+		border-radius: 999px;
+		background: none;
+		color: inherit;
+		font: inherit;
+		text-decoration: none;
+		cursor: pointer;
+	}
+	.filters a[aria-current='page'] {
+		border-color: var(--fg);
+		background: var(--fg);
+		color: var(--bg);
+	}
+	.filters .count {
+		color: inherit;
+		opacity: 0.6;
+		font-size: 14px;
+	}
+	.filters .edit {
+		border-style: dashed;
 		color: var(--muted);
 	}
-	dd {
+	.category-list {
+		display: grid;
+		gap: 8px;
 		margin: 0;
-		font-size: 32px;
-		font-weight: 600;
+		padding: 0;
+		list-style: none;
+	}
+	.category-list li {
+		display: flex;
+		gap: 8px;
+		align-items: center;
+	}
+	.rename {
+		display: flex;
+		flex: 1;
+		gap: 8px;
+	}
+	.rename input[name='name'] {
+		flex: 1;
+		min-width: 0;
+		min-height: 44px;
+		padding: 0 12px;
+		border: 1px solid var(--line);
+		border-radius: 10px;
+		background: var(--bg);
+		color: var(--fg);
+		font: inherit;
+	}
+	.category-dialog {
+		display: grid;
+		gap: 12px;
+	}
+	.category-dialog > :global(p) {
+		margin: 0;
 	}
 	.summary :global(.button) {
 		min-height: 48px;
@@ -201,6 +327,7 @@
 		list-style: none;
 	}
 	article {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: 12px;
@@ -229,8 +356,24 @@
 		border-radius: 999px;
 		text-decoration: none;
 	}
-	.pill:hover {
+	.pill:hover,
+	article:hover .pill {
 		background: var(--soft);
+	}
+	/* The whole card opens the album (owner feedback, 18 Dec 2026): the Manage link's area is
+	   stretched over the card, so there is still one link per album for screen readers. */
+	.card-link::after {
+		content: '';
+		position: absolute;
+		inset: 0;
+		border-radius: 12px;
+	}
+	.card-link:focus-visible {
+		outline: none;
+	}
+	.card-link:focus-visible::after {
+		outline: 2px solid var(--fg);
+		outline-offset: 4px;
 	}
 	.empty {
 		padding: 48px 24px;
@@ -306,16 +449,5 @@
 	.expired :global(img) {
 		filter: grayscale(1);
 		opacity: 0.6;
-	}
-	.stat {
-		display: inline-flex;
-		align-items: center;
-		min-width: 44px;
-		min-height: 44px;
-		color: inherit;
-		text-decoration: none;
-	}
-	.stat:hover {
-		text-decoration: underline;
 	}
 </style>

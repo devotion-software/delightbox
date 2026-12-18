@@ -248,6 +248,15 @@ export function clientOrderFunctions(ctx: Context) {
 			for (let attempt = 0; attempt < 5; attempt++) {
 				try {
 					return await db.transaction(async (tx) => {
+						// Locked as Account → Selling locks it to turn selling off: an order is
+						// placed before that, and blocks it, or not at all.
+						const [owner] = await tx
+							.select({ sellingEnabled: photographer.sellingEnabled })
+							.from(photographer)
+							.where(eq(photographer.id, input.photographerId))
+							.for('update');
+						if (!owner?.sellingEnabled)
+							throw new ConflictError('cannot_sell', 'Photos cannot be bought right now.');
 						const [last] = await tx
 							.select({ n: sql<number | null>`max(${clientOrder.number})` })
 							.from(clientOrder)

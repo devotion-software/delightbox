@@ -79,6 +79,9 @@
 	const wasPaid = settings.downloadMode === 'paid';
 	// Selling stopped later: a paid album stays paid, but Paid cannot be chosen anew.
 	const paidBlocked = $derived(!!sellingBlock && !wasPaid);
+	// Selling turned off for the account (18 Dec 2026): no selling choices at all, except a
+	// note on an album that was already selling (its settings are kept, paused).
+	const sellingOff = $derived(sellingBlock === 'selling_off');
 
 	function commitPrices() {
 		const photo = poundsToPence(photoText);
@@ -153,14 +156,26 @@
 />
 <Choice
 	legend="Downloads"
-	options={[
-		{ value: 'free', label: 'Free' },
-		{ value: 'paid', label: 'Paid', disabled: paidBlocked },
-		{ value: 'off', label: 'Off' }
-	]}
+	options={sellingOff && !wasPaid
+		? [
+				{ value: 'free', label: 'Free' },
+				{ value: 'off', label: 'Off' }
+			]
+		: [
+				{ value: 'free', label: 'Free' },
+				{ value: 'paid', label: 'Paid', disabled: paidBlocked },
+				{ value: 'off', label: 'Off' }
+			]}
 	bind:value={downloads}
 />
-{#if paidBlocked && sellingBlock}
+{#if sellingOff && downloads === 'paid'}
+	<p class="muted">
+		Paused: selling is off, so clients see these photos to view only. Prices are kept for when you
+		<a href={resolve('/(app)/account/selling')}>turn selling back on</a>.
+	</p>
+{:else if sellingOff}
+	<!-- Nothing about selling. -->
+{:else if paidBlocked && sellingBlock}
 	<p class="muted">
 		To sell downloads: {SELLING_BLOCK_MESSAGES[sellingBlock]}
 		<a href={resolve('/(app)/account/selling')}>Selling settings</a>
@@ -202,15 +217,23 @@
 		{/if}
 	</p>
 {/if}
-<Choice
-	legend="Print orders"
-	options={[
-		{ value: 'on', label: 'On', disabled: printsBlocked },
-		{ value: 'off', label: 'Off' }
-	]}
-	bind:value={prints}
-/>
-{#if printsBlocked && !hasPrintSizes}
+{#if !sellingOff || hadPrints}
+	<Choice
+		legend="Print orders"
+		options={[
+			{ value: 'on', label: 'On', disabled: printsBlocked },
+			{ value: 'off', label: 'Off' }
+		]}
+		bind:value={prints}
+	/>
+{/if}
+{#if sellingOff && prints === 'on'}
+	<p class="muted">
+		Paused: selling is off, so clients can't order prints until you turn it back on.
+	</p>
+{:else if sellingOff}
+	<!-- Nothing about selling. -->
+{:else if printsBlocked && !hasPrintSizes}
 	<p class="muted">
 		To take print orders, add your sizes and prices:
 		<a href={resolve('/(app)/account/price-list')}>Price list</a>

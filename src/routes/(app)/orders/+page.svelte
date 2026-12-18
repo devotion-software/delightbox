@@ -127,7 +127,12 @@
 {#if !selected && notice}<Notice kind="ok"><p>{notice}</p></Notice>{/if}
 {#if !selected && error}<Notice kind="error"><p>{error}</p></Notice>{/if}
 
-{#if data.orders.length === 0}
+{#if !data.sellingEnabled}
+	<p class="empty">
+		Selling is turned off for your account, so there are no orders to show. You can turn it back on
+		in <a href={resolve('/(app)/account/selling')}>Account → Selling</a>.
+	</p>
+{:else if data.orders.length === 0}
 	<p class="empty">
 		No orders yet. When clients buy photos from a paid album, their orders appear here.
 	</p>

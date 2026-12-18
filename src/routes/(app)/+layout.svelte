@@ -2,6 +2,8 @@
 	import '#lib/styles/admin.css';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
+	import { formatPence } from '#lib/billing.ts';
+	import { formatBytes } from '#lib/format.ts';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
@@ -27,16 +29,43 @@
 		<a class="brand" href={resolve('dashboard')}>{data.businessName}</a>
 		<nav aria-label="Main">
 			<a href={resolve('dashboard')} aria-current={onAlbums ? 'page' : undefined}>Albums</a>
-			<a href={resolve('/(app)/orders')} aria-current={onOrders ? 'page' : undefined}>Orders</a>
+			{#if data.sellingEnabled}
+				<a href={resolve('/(app)/orders')} aria-current={onOrders ? 'page' : undefined}>
+					Orders
+					{#if data.ordersWaiting}
+						<span class="badge">
+							{data.ordersWaiting > 99 ? '99+' : data.ordersWaiting}<span class="visually-hidden">
+								waiting
+							</span>
+						</span>
+					{/if}
+				</a>
+			{/if}
 		</nav>
 		<div class="tools">
 			<button class="menu-button" popovertarget="account-menu">Account</button>
 			<div id="account-menu" popover class="menu">
 				<p class="who">{data.email}</p>
+				<dl class="usage">
+					<div>
+						<dt>This month (estimate)</dt>
+						<dd>
+							{#await data.usage}…{:then usage}{formatPence(usage.estimatePence)}{:catch}–{/await}
+						</dd>
+					</div>
+					<div>
+						<dt>Stored</dt>
+						<dd>
+							{#await data.usage}…{:then usage}{formatBytes(usage.storedBytes)}{:catch}–{/await}
+						</dd>
+					</div>
+				</dl>
 				<a href={resolve('/(app)/account/branding')}>Branding</a>
 				<a href={resolve('/(app)/account/billing')}>Billing</a>
 				<a href={resolve('/(app)/account/selling')}>Selling</a>
-				<a href={resolve('/(app)/account/price-list')}>Price list</a>
+				{#if data.sellingEnabled}
+					<a href={resolve('/(app)/account/price-list')}>Price list</a>
+				{/if}
 				<a href={resolve('/(app)/account/uploads')}>Uploads</a>
 				<a href={resolve('/(app)/account/appearance')}>Appearance</a>
 				<a href={resolve('account/security')}>Security</a>
@@ -146,6 +175,36 @@
 		color: var(--muted);
 		font-size: 13px;
 		overflow-wrap: anywhere;
+	}
+	.badge {
+		display: inline-grid;
+		place-items: center;
+		min-width: 22px;
+		height: 22px;
+		margin-left: 8px;
+		padding: 0 6px;
+		border-radius: 999px;
+		background: var(--fg);
+		color: var(--bg);
+		font-size: 12px;
+		font-weight: 600;
+		line-height: 1;
+	}
+	.usage {
+		display: flex;
+		gap: 24px;
+		margin: 0 0 8px;
+		padding: 0 12px 12px;
+		border-bottom: 1px solid var(--line);
+	}
+	.usage dt {
+		color: var(--muted);
+		font-size: 13px;
+	}
+	.usage dd {
+		margin: 0;
+		font-size: 20px;
+		font-weight: 600;
 	}
 	.menu a,
 	.menu button {

@@ -479,6 +479,12 @@ const cases = (): Case[] => [
 		error: InvalidInputError
 	},
 	{
+		fn: 'photographer.setIcon',
+		does: "points B's gallery icon at A's stored file",
+		call: (d) => d.photographer.setIcon(`${a.id}/brand/icon-${'a'.repeat(16)}.png`),
+		error: InvalidInputError
+	},
+	{
 		fn: 'galleryEmails.record',
 		does: "records a send on A's album",
 		call: (d) => d.galleryEmails.record(a.albumId, [{ email: 'x@example.com', outboxId: a.id }]),
@@ -606,6 +612,38 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 
+	// Album categories (18 Dec 2026)
+	{
+		fn: 'categories.rename',
+		does: "renames A's category",
+		call: (d) => d.categories.rename(a.categoryId, 'Mine now'),
+		error: NotFoundError
+	},
+	{
+		fn: 'categories.delete',
+		does: "deletes A's category",
+		call: (d) => d.categories.delete(a.categoryId),
+		error: NotFoundError
+	},
+	{
+		fn: 'categories.setForAlbum',
+		does: "files A's album in B's own category",
+		call: (d) => d.categories.setForAlbum(a.albumId, [b.categoryId]),
+		error: NotFoundError
+	},
+	{
+		fn: 'categories.setForAlbum',
+		does: "files B's own album in A's category",
+		call: (d) => d.categories.setForAlbum(b.albumId, [a.categoryId]),
+		error: InvalidInputError
+	},
+	{
+		fn: 'categories.forAlbum',
+		does: "reads A's album's categories",
+		call: (d) => d.categories.forAlbum(a.albumId),
+		error: NotFoundError
+	},
+
 	// Per-file selling and print JPEGs (18 Dec 2026)
 	{
 		fn: 'photos.setSelling',
@@ -681,6 +719,7 @@ const SCOPED_WITHOUT_IDS = [
 	'presets.list',
 	'presets.create',
 	'photographer.removeLogo',
+	'photographer.removeIcon',
 	'photographer.emailWording',
 	'photographer.setEmailWording',
 	'photographer.metadataDefault',
@@ -703,8 +742,12 @@ const SCOPED_WITHOUT_IDS = [
 	'deletion.summary',
 	'deletion.saveCode',
 	'deletion.useCode',
+	'categories.list',
+	'categories.byAlbum',
+	'categories.create',
 	'selling.settings',
 	'selling.update',
+	'selling.setEnabled',
 	'selling.saveAccount',
 	'selling.setStatus',
 	'selling.forgetAccount',
@@ -748,6 +791,13 @@ describe('isolation between photographers', () => {
 		for (const row of await bData.presets.list()) expect(row.id).not.toBe(a.presetId);
 		expect(await bData.albums.list()).toHaveLength(2);
 		expect(await bData.albums.listDeleted()).toHaveLength(1);
+		expect((await bData.categories.list()).map((c) => c.id)).toEqual([b.categoryId]);
+		expect([...(await bData.categories.byAlbum()).keys()]).toEqual([b.albumId]);
+		// Creating as B: a "Weddings" of A's does not count as B's name being taken.
+		const before = await snapshot(env.db, a.id);
+		await expect(bData.categories.create('weddings')).rejects.toThrow(/already have/);
+		await bData.categories.create('Portraits');
+		expect(await snapshot(env.db, a.id)).toEqual(before);
 	});
 
 	it("order lists show only the caller's own", async () => {
@@ -864,6 +914,7 @@ describe('isolation between photographers', () => {
 		await bData.photographer.update({ businessName: 'Beta Renamed', brandColour: '#123456' });
 		await bData.photographer.setEmailWording({ subject: 'B', message: 'B' });
 		await bData.photographer.removeLogo();
+		await bData.photographer.removeIcon();
 		await bData.photographer.setMetadataDefault(['location', 'camera']);
 		expect(await snapshot(env.db, a.id)).toEqual(before);
 		expect(await env.data.forPhotographer(a.id).photographer.metadataDefault()).toEqual([

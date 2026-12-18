@@ -142,6 +142,8 @@ export const inputs = {
 	codeRequest: z.strictObject({ email: z.string().max(254) }),
 	codeVerify: z.strictObject({ email: z.string().max(254), code: z.string().max(20) }),
 	folderName: z.strictObject({ name: z.string() }),
+	categoryName: z.strictObject({ name: z.string() }),
+	albumCategories: z.strictObject({ categoryIds: z.array(z.string()).max(50) }),
 	/** Checked in full by the data layer (uploads.ts); any object gets that far. */
 	startUpload: z.record(z.string(), z.unknown()),
 	partNumbers: z.strictObject({

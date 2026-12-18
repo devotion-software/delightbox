@@ -6,30 +6,32 @@ import { createDb } from './db.ts';
 import { createDataLayer } from './layer.ts';
 import {
 	album,
+	albumCategory,
+	albumCategoryLink,
 	albumInvite,
+	billingCustomer,
+	clientOrder,
+	clientOrderItem,
+	clientOrderPrint,
 	clientSession,
-	uploadedFont,
-	favourite,
-	favouriteList,
+	deletionCode,
 	designPreset,
 	emailOutbox,
+	favourite,
+	favouriteList,
 	folder,
-	photo,
-	photographer,
-	photoUpload,
-	printUpload,
-	rateLimit,
-	watermark,
-	usageSnapshot,
-	billingCustomer,
 	invoice,
-	deletionCode,
-	sellerAccount,
-	clientOrder,
+	photo,
+	photoUpload,
+	photographer,
 	printProduct,
 	printSize,
-	clientOrderItem,
-	clientOrderPrint
+	printUpload,
+	rateLimit,
+	sellerAccount,
+	uploadedFont,
+	usageSnapshot,
+	watermark
 } from './schema.ts';
 import type { StartUploadInput } from './uploads.ts';
 
@@ -115,6 +117,9 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 		opacity: 60
 	});
 	await me.albums.update(second.id, { watermarkId: mark.id });
+	// A category holding the main album (18 Dec 2026).
+	const category = await me.categories.create('Weddings');
+	await me.categories.setForAlbum(main.id, [category.id]);
 	// An order placed with online payment off (step 28).
 	const order = await data.clientOrders.create({
 		photographerId: id,
@@ -167,7 +172,8 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 		inviteId: invite.id,
 		favouriteListId: favouriteList.id,
 		watermarkId: mark.id,
-		orderId: order.id
+		orderId: order.id,
+		categoryId: category.id
 	};
 }
 
@@ -272,7 +278,15 @@ export async function snapshot(db: Db, photographerId: string) {
 		),
 		printSizes: byId(
 			await db.select().from(printSize).where(eq(printSize.photographerId, photographerId))
-		)
+		),
+		categories: byId(
+			await db.select().from(albumCategory).where(eq(albumCategory.photographerId, photographerId))
+		),
+		categoryLinks: await db
+			.select()
+			.from(albumCategoryLink)
+			.where(eq(albumCategoryLink.photographerId, photographerId))
+			.orderBy(asc(albumCategoryLink.albumId), asc(albumCategoryLink.categoryId))
 	};
 }
 

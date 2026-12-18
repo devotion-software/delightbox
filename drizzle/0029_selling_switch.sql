@@ -1,0 +1,1 @@
+ALTER TABLE `photographer` ADD `selling_enabled` boolean DEFAULT true NOT NULL;

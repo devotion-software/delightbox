@@ -1,6 +1,7 @@
 import { error, fail, redirect, type RequestEvent } from '@sveltejs/kit';
 import { textOn } from '#lib/design/colour.ts';
 import { logoView } from '#lib/server/branding.ts';
+import { iconPath } from '#lib/server/icon.ts';
 import {
 	requestCode,
 	unlockWithSecret,
@@ -24,8 +25,12 @@ export const load: PageServerLoad = async (event) => {
 	const access = await accessFor(event, key);
 	if (access.status === 'limited') error(429, 'Too many requests. Please wait a few minutes.');
 	if (access.status === 'missing') error(404, 'Gallery not found');
+	// The photographer's own browser-tab icon, if they added one (the root layout then leaves
+	// out the Delightbox icon).
+	const galleryIcon = access.gallery.iconKey ? iconPath(access.gallery.iconKey) : null;
 	if (access.status === 'locked')
 		return {
+			galleryIcon,
 			locked: access.mode,
 			studio: access.gallery.businessName,
 			// Branding only: nothing about the album until it is unlocked.
@@ -49,6 +54,7 @@ export const load: PageServerLoad = async (event) => {
 	const ua = request.headers.get('user-agent') ?? '';
 	const phone = request.headers.get('sec-ch-ua-mobile') === '?1' || /Mobi|Android|iPhone/.test(ua);
 	return {
+		galleryIcon,
 		locked: null,
 		studio: gallery.studio.name,
 		brand: null,

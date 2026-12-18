@@ -1588,3 +1588,59 @@ iPhone and iPad (checked in Safari on the iOS Simulator):
   JPEGs and that Choose files, then Choose Files (the Files app) uploads originals. WebKit's
   source says the Files picker hands over files unchanged; not yet confirmed on a device.
 - iPads say they are Macs, so a "Mac" with a touch screen counts as an iPad. This is advice only.
+
+## Interface fixes from owner feedback (18 Dec 2026)
+
+- **Orders waiting is a badge on the Orders button**, on every page, instead of a number on
+  the dashboard. No badge when nothing is waiting; over 99 shows "99+".
+- **This month's estimate and storage are in the Account menu**, not on the dashboard. They
+  take several queries, so the layout streams them in after the page rather than holding up
+  every page; the menu shows "…" for that moment.
+- **The whole album card opens the album.** The Manage link's area is stretched over the card,
+  so there is still one link per album for screen readers and keyboards.
+- **Icons.** The Delightbox icon (devotion-assets, light tile) is the favicon on every page,
+  with a 32px PNG, an Apple touch icon and a web manifest (192, 512 and maskable).
+- **Photographers can add their own browser icon** (owner decision): Branding → Browser icon.
+  Their galleries, locked pages included, show it instead of the Delightbox icon. Any SVG, PNG,
+  JPEG or WebP up to 500 KB is drawn on the server into a 256px square PNG, centred on
+  transparency, and only that PNG is kept and served (public, like logos; an SVG never is).
+  API: `PUT`/`DELETE /api/v1/me/icon`; the branding view has `icon`.
+
+## Turning selling off (owner feedback, 18 Dec 2026)
+
+Owner decisions: one switch for the whole account, on Account → Selling; turning it off
+**pauses** what albums sell rather than changing them.
+
+- **On by default.** Off, the account is a plain gallery site: no Orders button, no Price list,
+  and Account → Selling shows only the switch. The album page and the design editor show no
+  selling choices, except a short "paused" note on an album that was already selling.
+- **What clients see.** The gallery lookup reports a paid album as view-only and print orders
+  as off, so every client path (gallery, viewer, basket, quotes, orders, downloads) treats it
+  as a plain gallery. Free downloads stay free. The album keeps its own settings and prices, so
+  turning selling back on restores everything as it was.
+- **Buyers keep what they paid for**: order links do not depend on the gallery's settings.
+- **It waits for open orders.** Turning off is refused (409 `orders_open`) while an order is
+  awaiting payment, paid or in progress, or a client opened Stripe's payment page in the last
+  two hours (the page lasts one). Placing an order locks the photographer's row and checks the switch inside
+  the same transaction that turning off locks, so an order cannot slip in between.
+- API: `sellingEnabled` on `GET`/`PATCH /api/v1/me/selling`, and the `selling_off` block.
+- Billing for storage (what the photographer pays Delightbox) is not affected.
+
+## Album categories (owner feedback, 18 Dec 2026)
+
+Owner decisions: an album can be in **several** categories (tags), and the Albums page filters by
+them with a row of buttons.
+
+- Categories are the photographer's own labels for finding albums; clients never see them.
+  Up to 50 per account, names up to 60 characters and unique ignoring case.
+- **Albums page:** buttons for All and each category (with its album count), and "Edit
+  categories", a dialog to add, rename and delete. The chosen filter is in the address
+  (`?category=`), so Back and reloads keep it. Albums in Recently deleted are not counted.
+- **Album page:** a Categories panel to tick the album's categories (saved as you tick) and add
+  a new one with the album already in it.
+- Deleting a category keeps its albums. Deleting an album removes its links with it.
+- API: `GET/POST /api/v1/categories`, `PATCH/DELETE /api/v1/categories/{id}`,
+  `GET/PUT /api/v1/albums/{id}/categories`, and `categoryIds` on each album in
+  `GET /api/v1/albums`. The link table carries the photographer ID in both foreign keys, so an
+  album can only be linked to the same photographer's category.
+- Not built yet (ask first): grouping albums by category on a public studio page.

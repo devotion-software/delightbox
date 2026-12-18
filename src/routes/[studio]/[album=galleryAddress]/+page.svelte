@@ -68,6 +68,10 @@
 	<title>{gallery ? `${gallery.title} · ${gallery.studio.name}` : `Gallery · ${data.studio}`}</title
 	>
 	<meta name="robots" content="noindex" />
+	{#if data.galleryIcon}
+		<link rel="icon" href={data.galleryIcon} type="image/png" />
+		<link rel="apple-touch-icon" href={data.galleryIcon} />
+	{/if}
 </svelte:head>
 
 {#if data.locked}

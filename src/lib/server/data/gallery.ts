@@ -1,4 +1,4 @@
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import type { Context } from './context.ts';
 import { album, photographer, sellerAccount, uploadedFont, watermark } from './schema.ts';
@@ -44,7 +44,9 @@ export async function findGalleryByKey(ctx: Context, key: string) {
 			brandColour: photographer.brandColour,
 			logoKey: photographer.logoKey,
 			logoWidth: photographer.logoWidth,
-			logoHeight: photographer.logoHeight
+			logoHeight: photographer.logoHeight,
+			iconKey: photographer.iconKey,
+			sellingEnabled: photographer.sellingEnabled
 		})
 		.from(album)
 		.innerJoin(photographer, eq(photographer.id, album.photographerId))
@@ -66,15 +68,27 @@ export async function findGalleryByKey(ctx: Context, key: string) {
 		);
 	if (!row) return null;
 	if (row.expiresAt && row.expiresAt <= ctx.now()) return null;
+	// Selling turned off for the account (18 Dec 2026): every client path sees a plain gallery.
+	// Paid downloads become view-only and print orders off; the album keeps its own settings
+	// for when selling is turned back on. Orders already paid are reached by their own links.
+	if (!row.sellingEnabled)
+		return {
+			...row,
+			downloadMode: row.downloadMode === 'paid' ? ('off' as const) : row.downloadMode,
+			printOrdersEnabled: false
+		};
 	return row;
 }
 
-/** Logos are public (shown in emails opened days later). Only a current logo is served. */
+/**
+ * Logos are public (shown in emails opened days later), and so are gallery icons (browser tabs).
+ * Only a current logo or icon is served.
+ */
 export async function isCurrentLogo(ctx: Context, key: string) {
 	const [row] = await ctx.db
 		.select({ id: photographer.id })
 		.from(photographer)
-		.where(eq(photographer.logoKey, key));
+		.where(or(eq(photographer.logoKey, key), eq(photographer.iconKey, key)));
 	return !!row;
 }
 

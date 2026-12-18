@@ -34,6 +34,8 @@
 	let studioNotice = $state('');
 	let logoError = $state('');
 	let logoNotice = $state('');
+	let iconError = $state('');
+	let iconNotice = $state('');
 	let wordingErrors = $state<Record<string, string>>({});
 	let wordingNotice = $state('');
 	let busy = $state('');
@@ -110,6 +112,47 @@
 			logoNotice = 'Logo removed. Your business name shows instead.';
 		} catch (e) {
 			logoError = e instanceof Error ? e.message : 'Not removed.';
+		} finally {
+			busy = '';
+		}
+	}
+
+	async function uploadIcon(event: Event) {
+		const input = event.currentTarget as HTMLInputElement;
+		const file = input.files?.[0];
+		if (!file) return;
+		iconError = '';
+		iconNotice = '';
+		busy = 'icon';
+		try {
+			// Large photos are made smaller first (to fit 800 × 400): the server makes the icon.
+			const blob = await resizeLogo(file);
+			const res = await fetch('/api/v1/me/icon', {
+				method: 'PUT',
+				headers: { 'content-type': blob.type },
+				body: blob
+			});
+			const body = (await res.json()) as { branding?: Branding; message?: string };
+			if (!res.ok || !body.branding) throw new Error(body.message ?? 'The icon was not saved.');
+			branding = body.branding;
+			iconNotice = 'Icon saved.';
+		} catch (e) {
+			iconError = e instanceof Error ? e.message : 'The icon was not saved.';
+		} finally {
+			busy = '';
+			input.value = '';
+		}
+	}
+
+	async function removeIcon() {
+		busy = 'icon';
+		iconError = '';
+		try {
+			await request('DELETE', '/me/icon');
+			branding = { ...branding, icon: null };
+			iconNotice = 'Icon removed. Your galleries show the Delightbox icon.';
+		} catch (e) {
+			iconError = e instanceof Error ? e.message : 'Not removed.';
 		} finally {
 			busy = '';
 		}
@@ -234,6 +277,37 @@
 		</div>
 	</section>
 
+	<section aria-labelledby="icon-heading">
+		<h2 id="icon-heading">Browser icon</h2>
+		<p class="muted">
+			The small picture in the browser tab when clients open your galleries, and on their home
+			screen if they save one. A square image works best: SVG, PNG, JPEG or WebP. Without one,
+			galleries show the Delightbox icon.
+		</p>
+		{#if iconError}<Notice kind="error"><p>{iconError}</p></Notice>{/if}
+		{#if branding.icon}
+			<div class="icon-preview">
+				<img src={branding.icon} alt="Your browser icon" width="64" height="64" />
+				<img src={branding.icon} alt="" width="16" height="16" />
+			</div>
+		{/if}
+		<div class="actions">
+			<label class="file">
+				<input
+					type="file"
+					accept="image/svg+xml,.svg,image/png,image/jpeg,image/webp"
+					onchange={uploadIcon}
+					disabled={busy === 'icon'}
+				/>
+				<span>{branding.icon ? 'Replace icon' : 'Upload icon'}</span>
+			</label>
+			{#if branding.icon}
+				<Button variant="quiet" busy={busy === 'icon'} onclick={removeIcon}>Remove icon</Button>
+			{/if}
+			<p role="status" class="muted">{iconNotice}</p>
+		</div>
+	</section>
+
 	<section aria-labelledby="wording-heading">
 		<h2 id="wording-heading">Gallery email</h2>
 		<p class="muted">
@@ -283,6 +357,20 @@
 </div>
 
 <style>
+	.icon-preview {
+		display: flex;
+		align-items: end;
+		gap: 16px;
+		margin-bottom: 12px;
+	}
+	.icon-preview img {
+		border: 1px solid var(--line);
+		border-radius: 8px;
+		background: var(--soft);
+	}
+	.icon-preview img + img {
+		border-radius: 3px;
+	}
 	.page {
 		max-width: 960px;
 	}

@@ -177,6 +177,9 @@ export const photographer = mysqlTable('photographer', {
 	logoKey: varchar('logo_key', { length: 255 }),
 	logoWidth: smallint('logo_width', { unsigned: true }),
 	logoHeight: smallint('logo_height', { unsigned: true }),
+	// The browser-tab icon on their galleries (owner, 18 Dec 2026): a 256px PNG made on the
+	// server (icon.ts). Null: the Delightbox icon. Its name changes with each new icon.
+	iconKey: varchar('icon_key', { length: 255 }),
 	// The photographer's wording for gallery emails; null means the default.
 	emailSubject: varchar('email_subject', { length: 200 }),
 	emailMessage: text('email_message'),
@@ -190,6 +193,10 @@ export const photographer = mysqlTable('photographer', {
 	// Selling (step 26). Online payment is on by default (spec); turned off, clients see these
 	// plain-text instructions and the photographer marks orders paid. Phase 4.
 	onlinePayment: boolean('online_payment').notNull().default(true),
+	// Selling turned off for the whole account (owner, 18 Dec 2026): no selling, orders or
+	// payment screens, and galleries are plain galleries. Paid albums show view-only and print
+	// orders are off; each album keeps its settings for when selling is turned back on.
+	sellingEnabled: boolean('selling_enabled').notNull().default(true),
 	paymentInstructions: varchar('payment_instructions', { length: 2000 }),
 	// Prices a new paid album starts with (step 27), in pence. Null: none set.
 	defaultPhotoPricePence: int('default_photo_price_pence', { unsigned: true }),
@@ -329,6 +336,51 @@ export const album = mysqlTable(
 			columns: [t.watermarkId, t.photographerId],
 			foreignColumns: [watermark.id, watermark.photographerId]
 		})
+	]
+);
+
+/**
+ * A photographer's album category (owner, 18 Dec 2026), for finding albums on the dashboard. An
+ * album can be in several (album_category_link). Seen only by the photographer for now.
+ */
+export const albumCategory = mysqlTable(
+	'album_category',
+	{
+		id: id(),
+		photographerId: ref('photographer_id')
+			.notNull()
+			.references(() => photographer.id, { onDelete: 'cascade' }),
+		name: varchar('name', { length: 60 }).notNull(),
+		...timestamps
+	},
+	(t) => [
+		uniqueIndex('album_category_id_photographer').on(t.id, t.photographerId),
+		// One "Weddings" per photographer (the collation ignores case).
+		uniqueIndex('album_category_name').on(t.photographerId, t.name)
+	]
+);
+
+/** Which albums are in which categories. Both sides must be the same photographer's. */
+export const albumCategoryLink = mysqlTable(
+	'album_category_link',
+	{
+		albumId: ref('album_id').notNull(),
+		categoryId: ref('category_id').notNull(),
+		photographerId: ref('photographer_id').notNull()
+	},
+	(t) => [
+		primaryKey({ columns: [t.albumId, t.categoryId] }),
+		index('album_category_link_category').on(t.categoryId),
+		foreignKey({
+			name: 'album_category_link_album_fk',
+			columns: [t.albumId, t.photographerId],
+			foreignColumns: [album.id, album.photographerId]
+		}).onDelete('cascade'),
+		foreignKey({
+			name: 'album_category_link_category_fk',
+			columns: [t.categoryId, t.photographerId],
+			foreignColumns: [albumCategory.id, albumCategory.photographerId]
+		}).onDelete('cascade')
 	]
 );
 

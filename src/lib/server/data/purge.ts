@@ -4,9 +4,10 @@ import { NotFoundError } from './errors.ts';
 import { queueDeletions } from './housekeeping.ts';
 import {
 	album,
+	albumCategoryLink,
 	photo,
-	photographer,
 	photoUpload,
+	photographer,
 	printUpload,
 	uploadedFont,
 	user,
@@ -82,12 +83,13 @@ export function purgeFunctions(ctx: Context, photographerId: string) {
 				const photos = owned(photo, photographerId);
 				const keys = await queuePhotoFiles(tx, ctx.now(), and(photos));
 				const [me] = await tx
-					.select({ logoKey: photographer.logoKey })
+					.select({ logoKey: photographer.logoKey, iconKey: photographer.iconKey })
 					.from(photographer)
 					.where(eq(photographer.id, photographerId));
-				if (me?.logoKey) {
-					await queueDeletions(tx, ctx.now(), [{ key: me.logoKey }]);
-					keys.push(me.logoKey);
+				for (const key of [me?.logoKey, me?.iconKey]) {
+					if (!key) continue;
+					await queueDeletions(tx, ctx.now(), [{ key }]);
+					keys.push(key);
 				}
 				const fonts = await tx
 					.select({ key: uploadedFont.objectKey })
@@ -109,6 +111,8 @@ export function purgeFunctions(ctx: Context, photographerId: string) {
 					keys.push(...logos.map((l) => l.key));
 				}
 				await tx.update(album).set({ watermarkId: null }).where(owned(album, photographerId));
+				// Category links hang off both albums and categories: clear them first, as above.
+				await tx.delete(albumCategoryLink).where(owned(albumCategoryLink, photographerId));
 				await tx.delete(photo).where(photos);
 				const [owner] = await tx
 					.select({ userId: photographer.userId })

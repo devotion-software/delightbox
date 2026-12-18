@@ -19,7 +19,6 @@ async function createAlbum(page: Page, title: string, shootDate?: string) {
 test('create an album, edit it, manage folders, delete and restore it', async ({ page }) => {
 	await signedIn(page);
 	await expect(page.getByRole('heading', { name: 'No albums yet' })).toBeVisible();
-	await expect(page.getByText('0 GB')).toBeVisible();
 	await expectAccessible(page);
 
 	// Create from the dialog; the starting point defaults to Editorial.
@@ -86,6 +85,36 @@ test('create an album, edit it, manage folders, delete and restore it', async ({
 	await expect(card).toContainText('No photos yet · Draft');
 	await card.getByRole('link', { name: 'Manage Amelia and Tom' }).click();
 	await expect(page.getByRole('heading', { level: 1, name: 'Amelia and Tom' })).toBeVisible();
+
+	// Clicking anywhere on the card opens the album too: here, its cover.
+	await page
+		.getByRole('navigation', { name: 'Main' })
+		.getByRole('link', { name: 'Albums' })
+		.click();
+	// The card's link lies over its title and cover, so these click those points on the screen.
+	await card.getByRole('heading', { name: 'Amelia and Tom' }).click({ force: true });
+	await expect(page.getByRole('heading', { level: 1, name: 'Amelia and Tom' })).toBeVisible();
+	await page.goBack();
+	await card.locator('svg, img').first().click({ force: true });
+	await expect(page.getByRole('heading', { level: 1, name: 'Amelia and Tom' })).toBeVisible();
+});
+
+test('the Account menu shows this month and storage; the tab has the Delightbox icon', async ({
+	page
+}) => {
+	await signedIn(page);
+	await expect(page.locator('link[rel="icon"][type="image/svg+xml"]')).toHaveCount(1);
+	await expect(page.getByText('This month (estimate)')).toBeHidden();
+	await page.getByRole('button', { name: 'Account' }).click();
+	const menu = page.locator('#account-menu');
+	await expect(menu.getByText('This month (estimate)')).toBeVisible();
+	await expect(menu).toContainText('£0.00');
+	await expect(menu.getByText('Stored')).toBeVisible();
+	await expect(menu).toContainText('0 GB');
+	// Nothing waiting: no badge on Orders.
+	await expect(page.getByRole('link', { name: 'Orders', exact: true })).toBeVisible();
+	const icon = await page.request.get('/apple-touch-icon.png');
+	expect(icon.headers()['content-type']).toBe('image/png');
 });
 
 test('says what is wrong with a bad title', async ({ page }) => {
@@ -155,5 +184,64 @@ test('fits a phone screen', async ({ page }) => {
 	await expectNoSideways(page);
 	await page.getByRole('button', { name: 'Account' }).click();
 	await expect(page.getByRole('button', { name: 'Sign out' })).toBeVisible();
+	await expectNoSideways(page);
+});
+
+test('categories: file albums in several, filter the Albums page, rename and delete', async ({
+	page
+}) => {
+	await signedIn(page, 'Category Light');
+	await createAlbum(page, 'Amelia & Tom');
+	const categories = page.getByRole('region', { name: 'Categories' });
+	await categories.getByLabel('Add a category').fill('Weddings');
+	await categories.getByRole('button', { name: 'Add' }).click();
+	await expect(categories.getByText('Added to Weddings.')).toBeVisible();
+	await expect(categories.getByRole('checkbox', { name: 'Weddings' })).toBeChecked();
+	await categories.getByLabel('New category').fill('Summer');
+	await categories.getByRole('button', { name: 'Add' }).click();
+	await expect(categories.getByRole('checkbox', { name: 'Summer' })).toBeChecked();
+	// The same name again, in another case.
+	await categories.getByLabel('New category').fill('weddings');
+	await categories.getByRole('button', { name: 'Add' }).click();
+	await expect(categories.getByText('You already have a category with that name.')).toBeVisible();
+	await expectAccessible(page);
+
+	const main = page.getByRole('navigation', { name: 'Main' });
+	await main.getByRole('link', { name: 'Albums' }).click();
+	await createAlbum(page, 'Rosa portraits');
+	await page
+		.getByRole('region', { name: 'Categories' })
+		.getByRole('checkbox', { name: 'Summer' })
+		.check();
+	await expect(page.getByRole('region', { name: 'Categories' }).getByText('Saved.')).toBeVisible();
+
+	// Filter buttons.
+	await main.getByRole('link', { name: 'Albums' }).click();
+	const filters = page.getByRole('navigation', { name: 'Categories' });
+	await expect(filters.getByRole('link', { name: 'All' })).toHaveAttribute('aria-current', 'page');
+	await filters.getByRole('link', { name: 'Weddings 1' }).click();
+	const list = page.getByRole('list', { name: 'Albums in Weddings' });
+	await expect(list.getByRole('listitem')).toHaveCount(1);
+	await expect(list).toContainText('Amelia & Tom');
+	await filters.getByRole('link', { name: 'Summer 2' }).click();
+	await expect(
+		page.getByRole('list', { name: 'Albums in Summer' }).getByRole('listitem')
+	).toHaveCount(2);
+	await expectAccessible(page);
+	await page.goBack();
+	await expect(page.getByRole('list', { name: 'Albums in Weddings' })).toBeVisible();
+
+	// Rename and delete; the albums stay.
+	await filters.getByRole('button', { name: 'Edit categories' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Categories' });
+	await expectAccessible(page);
+	await dialog.getByLabel('Name of Summer').fill('Summer 2026');
+	await dialog.getByRole('button', { name: 'Rename Summer' }).click();
+	await expect(filters.getByRole('link', { name: 'Summer 2026 2' })).toBeVisible();
+	await dialog.getByRole('button', { name: 'Delete Weddings' }).click();
+	await expect(filters.getByRole('link', { name: /^Weddings/ })).toHaveCount(0);
+	await dialog.getByRole('button', { name: 'Done' }).click();
+	await filters.getByRole('link', { name: 'All' }).click();
+	await expect(page.getByRole('list', { name: 'Albums' }).getByRole('listitem')).toHaveCount(2);
 	await expectNoSideways(page);
 });

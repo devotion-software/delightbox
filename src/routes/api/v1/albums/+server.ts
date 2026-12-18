@@ -3,8 +3,11 @@ import { albumView } from '#lib/server/views.ts';
 import type { RequestHandler } from './$types';
 
 export const GET: RequestHandler = api(async (event) => {
-	const albums = await dataFor(event).albums.list();
-	return ok({ albums: albums.map(albumView) });
+	const data = dataFor(event);
+	const [albums, categories] = await Promise.all([data.albums.list(), data.categories.byAlbum()]);
+	return ok({
+		albums: albums.map((a) => ({ ...albumView(a), categoryIds: categories.get(a.id) ?? [] }))
+	});
 });
 
 export const POST: RequestHandler = api(async (event) => {

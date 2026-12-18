@@ -90,6 +90,41 @@ describe('logo', () => {
 	});
 });
 
+describe('gallery icon', () => {
+	const iconKey = (id: string, n: string) => `${id}/brand/icon-${n.repeat(16)}.png`;
+
+	it('is served while current; replacing or removing queues the old file', async () => {
+		const p = a.me.photographer;
+		await p.setIcon(iconKey(a.id, 'a'));
+		expect(await env.data.isCurrentLogo(iconKey(a.id, 'a'))).toBe(true);
+		await p.setIcon(iconKey(a.id, 'b'));
+		expect(await queued(iconKey(a.id, 'a'))).toBe(1);
+		expect(await env.data.isCurrentLogo(iconKey(a.id, 'a'))).toBe(false);
+		expect((await p.get()).iconKey).toBe(iconKey(a.id, 'b'));
+		await p.removeIcon();
+		expect(await queued(iconKey(a.id, 'b'))).toBe(1);
+		expect((await p.get()).iconKey).toBeNull();
+		expect(await env.data.isCurrentLogo(iconKey(a.id, 'b'))).toBe(false);
+		await p.removeIcon();
+	});
+
+	it('refuses keys that are not icon PNGs in the brand folder', async () => {
+		for (const key of [
+			`${a.id}/brand/icon-${'c'.repeat(16)}.svg`,
+			`${a.id}/brand/logo-${'c'.repeat(16)}.png`,
+			`${a.id}/${a.albumId}/x/original.png`
+		])
+			await expect(a.me.photographer.setIcon(key), key).rejects.toThrow(InvalidInputError);
+	});
+
+	it('account deletion queues the icon', async () => {
+		const c = await makeAccount(env, 'Icon Gone Studio');
+		await c.me.photographer.setIcon(iconKey(c.id, 'd'));
+		expect(await c.me.purge.account()).toContain(iconKey(c.id, 'd'));
+		expect(await queued(iconKey(c.id, 'd'))).toBe(1);
+	});
+});
+
 describe('email wording', () => {
 	it('defaults, saves, refuses blanks, and resets', async () => {
 		const p = a.me.photographer;

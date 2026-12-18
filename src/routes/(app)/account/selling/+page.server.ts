@@ -40,6 +40,18 @@ export const actions: Actions = {
 		}
 		return { saved: true };
 	},
+	enabled: async ({ locals, request }) => {
+		const form = await request.formData();
+		try {
+			await forPhotographer(locals.photographerId!).selling.setEnabled(
+				text(form, 'enabled') === 'on'
+			);
+		} catch (e) {
+			if (e instanceof ConflictError) return fail(409, { form: 'enabled', error: e.message });
+			throw e;
+		}
+		return { switched: true };
+	},
 	connect: async ({ locals }) => {
 		const id = locals.photographerId!;
 		const limit = await checkLimit('sellerConnect', { account: id });

@@ -1,6 +1,12 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import { describeRemoval, kindsFromForm } from '#lib/metadata/kinds.ts';
-import { forPhotographer, NotFoundError, type PhotographerData } from '#lib/server/data/index.ts';
+import {
+	ConflictError,
+	forPhotographer,
+	InvalidInputError,
+	NotFoundError,
+	type PhotographerData
+} from '#lib/server/data/index.ts';
 import { attempt, optionalDate, text } from '#lib/server/form.ts';
 import { favouriteLists } from '#lib/server/favourite-lists.ts';
 import { galleryPath } from '#lib/server/gallery-access.ts';
@@ -28,18 +34,31 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 	const data = forPhotographer(locals.photographerId!);
 	return orNotFound(async () => {
 		const album = await data.albums.get(params.id);
-		const [me, albums, folders, photos, pending, sending, favourites, watermarks, watermarking] =
-			await Promise.all([
-				data.photographer.get(),
-				data.albums.list(),
-				data.folders.list(album.id),
-				ownerPhotos(data, album.id),
-				data.uploads.listPending(album.id),
-				sendDialogData(data, album.id),
-				favouriteLists(data, album.id),
-				data.watermarks.list(),
-				watermarkProgress(data, album)
-			]);
+		const [
+			me,
+			albums,
+			folders,
+			photos,
+			pending,
+			sending,
+			favourites,
+			watermarks,
+			watermarking,
+			categories,
+			albumCategories
+		] = await Promise.all([
+			data.photographer.get(),
+			data.albums.list(),
+			data.folders.list(album.id),
+			ownerPhotos(data, album.id),
+			data.uploads.listPending(album.id),
+			sendDialogData(data, album.id),
+			favouriteLists(data, album.id),
+			data.watermarks.list(),
+			watermarkProgress(data, album),
+			data.categories.list(),
+			data.categories.forAlbum(album.id)
+		]);
 		const withTotals = albums.find((a) => a.id === album.id) ?? album;
 		return {
 			album: albumView(withTotals),
@@ -53,6 +72,11 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			// Only once published: until then the address opens nothing.
 			galleryPath:
 				album.status === 'published' ? galleryPath(me.slug, album.slug, album.urlKey) : null,
+			// Album categories (18 Dec 2026): all of the photographer's, and this album's.
+			categories: categories.map((c) => ({ id: c.id, name: c.name })),
+			albumCategories,
+			// Off: no selling controls on this page (owner, 18 Dec 2026).
+			sellingEnabled: me.sellingEnabled,
 			// Paid downloads (step 27): what stops clients buying, if anything.
 			sellingBlock:
 				album.downloadMode === 'paid' ? (await selling.view(locals.photographerId!)).block : null,
@@ -90,6 +114,39 @@ export const actions: Actions = {
 		);
 		if (!result.ok) return result.failure;
 		return { form: 'details', notice: 'Saved.' };
+	},
+
+	/** Exactly the categories ticked (18 Dec 2026). */
+	categories: async ({ locals, params, request }) => {
+		const ids = (await request.formData()).getAll('categoryId').map(String);
+		await orNotFound(() =>
+			forPhotographer(locals.photographerId!).categories.setForAlbum(params.id, ids)
+		);
+		return { form: 'categories', notice: 'Saved.' };
+	},
+
+	/** A new category, with this album in it. */
+	addCategory: async ({ locals, params, request }) => {
+		const form = await request.formData();
+		const data = forPhotographer(locals.photographerId!);
+		try {
+			const created = await data.categories.create(text(form, 'name'));
+			const current = await orNotFound(() => data.categories.forAlbum(params.id));
+			await data.categories.setForAlbum(params.id, [...current, created.id]);
+			return { form: 'categories', notice: `Added to ${created.name}.` };
+		} catch (e) {
+			if (e instanceof InvalidInputError || e instanceof ConflictError)
+				return fail(e instanceof ConflictError ? 409 : 400, {
+					form: 'categories',
+					fields: {
+						name:
+							e instanceof InvalidInputError
+								? (e.issues[0]?.message ?? 'Name the category')
+								: e.message
+					}
+				});
+			throw e;
+		}
 	},
 
 	addFolder: async ({ locals, params, request }) => {

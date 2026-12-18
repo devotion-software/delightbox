@@ -238,6 +238,11 @@ const SCHEMAS = {
 					height: { type: 'integer' }
 				}
 			},
+			icon: {
+				type: ['string', 'null'],
+				description:
+					"The galleries' browser-tab icon: a 256px PNG, public and cached for good. Null: the Delightbox icon."
+			},
 			galleryBase: { type: 'string', format: 'uri' }
 		}
 	},
@@ -534,6 +539,11 @@ const SCHEMAS = {
 		type: 'object',
 		description: 'How clients pay, and the connected Stripe account (step 26).',
 		properties: {
+			sellingEnabled: {
+				type: 'boolean',
+				description:
+					'Off: the account sells nothing. Galleries show paid albums view-only and take no print orders; albums keep their settings for when it is turned back on.'
+			},
 			onlinePayment: { type: 'boolean' },
 			paymentInstructions: { type: 'string' },
 			defaultPhotoPricePence: { type: ['integer', 'null'] },
@@ -556,6 +566,7 @@ const SCHEMAS = {
 			block: {
 				type: ['string', 'null'],
 				enum: [
+					'selling_off',
 					'connect_unavailable',
 					'connect_stripe',
 					'stripe_details',
@@ -629,6 +640,15 @@ const SCHEMAS = {
 			position: { type: 'integer' },
 			photoCount: { type: 'integer' }
 		}
+	},
+	Category: {
+		type: 'object',
+		description: 'An album category: your own label for finding albums. Clients never see it.',
+		properties: {
+			id: { type: 'string' },
+			name: { type: 'string', maxLength: 60 },
+			albumCount: { type: 'integer', description: 'Albums in it, not counting deleted ones' }
+		}
 	}
 };
 
@@ -636,11 +656,24 @@ const ALBUM_PATHS = {
 	'/api/v1/albums': {
 		get: {
 			tags: ['Albums'],
-			summary: 'List albums, newest first',
+			summary: 'List albums, newest first, each with its categoryIds',
 			responses: {
 				200: okWith('Albums', {
 					type: 'object',
-					properties: { albums: { type: 'array', items: ref('Album') } }
+					properties: {
+						albums: {
+							type: 'array',
+							items: {
+								allOf: [
+									ref('Album'),
+									{
+										type: 'object',
+										properties: { categoryIds: { type: 'array', items: { type: 'string' } } }
+									}
+								]
+							}
+						}
+					}
 				})
 			}
 		},
@@ -762,6 +795,86 @@ const ALBUM_PATHS = {
 			summary: 'Restore a deleted album',
 			responses: {
 				200: okWith('Restored', { type: 'object', properties: { album: ref('Album') } }),
+				404: notFound
+			}
+		}
+	},
+	'/api/v1/categories': {
+		get: {
+			tags: ['Categories'],
+			summary: 'Your album categories, A to Z',
+			responses: {
+				200: okWith('Categories', {
+					type: 'object',
+					properties: { categories: { type: 'array', items: ref('Category') } }
+				})
+			}
+		},
+		post: {
+			tags: ['Categories'],
+			summary: 'Add a category (up to 50; names are unique, ignoring case)',
+			requestBody: body({
+				type: 'object',
+				required: ['name'],
+				properties: { name: { type: 'string', minLength: 1, maxLength: 60 } }
+			}),
+			responses: {
+				201: okWith('Created', { type: 'object', properties: { category: ref('Category') } }),
+				400: invalid,
+				409: error('category_exists or too_many_categories')
+			}
+		}
+	},
+	'/api/v1/categories/{id}': {
+		parameters: [idParam('id')],
+		patch: {
+			tags: ['Categories'],
+			summary: 'Rename a category',
+			requestBody: body({
+				type: 'object',
+				required: ['name'],
+				properties: { name: { type: 'string', minLength: 1, maxLength: 60 } }
+			}),
+			responses: {
+				204: { description: 'Renamed' },
+				400: invalid,
+				404: notFound,
+				409: error('category_exists')
+			}
+		},
+		delete: {
+			tags: ['Categories'],
+			summary: 'Delete a category (its albums are kept)',
+			responses: { 204: { description: 'Deleted' }, 404: notFound }
+		}
+	},
+	'/api/v1/albums/{id}/categories': {
+		parameters: [idParam('id')],
+		get: {
+			tags: ['Categories'],
+			summary: "An album's categories",
+			responses: {
+				200: okWith('Category IDs', {
+					type: 'object',
+					properties: { categoryIds: { type: 'array', items: { type: 'string' } } }
+				}),
+				404: notFound
+			}
+		},
+		put: {
+			tags: ['Categories'],
+			summary: "Set an album's categories: exactly these (an empty list takes it out of all)",
+			requestBody: body({
+				type: 'object',
+				required: ['categoryIds'],
+				properties: { categoryIds: { type: 'array', items: { type: 'string' }, maxItems: 50 } }
+			}),
+			responses: {
+				200: okWith('Category IDs', {
+					type: 'object',
+					properties: { categoryIds: { type: 'array', items: { type: 'string' } } }
+				}),
+				400: invalid,
 				404: notFound
 			}
 		}
@@ -1709,13 +1822,14 @@ const BILLING_PATHS = {
 		},
 		patch: {
 			tags: ['Selling'],
-			summary: 'Turn online payment on or off, and set the payment instructions',
+			summary: 'Turn selling or online payment on or off, and set the payment instructions',
 			description:
-				'Instructions are plain text (up to 2,000 characters), shown to clients when online payment is off.',
+				'Instructions are plain text (up to 2,000 characters), shown to clients when online payment is off. sellingEnabled false turns selling off for the whole account; it is refused (409 orders_open) while orders still need you or a client is part-way through paying.',
 			requestBody: body({
 				type: 'object',
 				additionalProperties: false,
 				properties: {
+					sellingEnabled: { type: 'boolean' },
 					onlinePayment: { type: 'boolean' },
 					paymentInstructions: { type: 'string', maxLength: 2000 },
 					defaultPhotoPricePence: { type: ['integer', 'null'], minimum: 30, maximum: 1000000 },
@@ -1724,7 +1838,8 @@ const BILLING_PATHS = {
 			}),
 			responses: {
 				200: okWith('Selling', { $ref: '#/components/schemas/Selling' }),
-				400: invalid
+				400: invalid,
+				409: error('orders_open: finish or cancel waiting orders first')
 			}
 		}
 	},
@@ -1862,6 +1977,33 @@ const BRANDING_PATHS = {
 		delete: {
 			tags: ['Branding'],
 			summary: 'Remove the logo (the business name shows instead)',
+			responses: { 204: { description: 'Removed' } }
+		}
+	},
+	'/api/v1/me/icon': {
+		put: {
+			tags: ['Branding'],
+			summary:
+				'Upload the browser-tab icon for your galleries: the image itself as the body. SVG, PNG, JPEG or WebP, up to 500 KB, at least 32 pixels a side. It is drawn into a 256px square PNG (centred, transparent around it) and only that is kept; an SVG that links to other files is refused. Without one, galleries show the Delightbox icon.',
+			requestBody: {
+				required: true,
+				content: {
+					'image/svg+xml': { schema: { type: 'string', format: 'binary' } },
+					'image/png': { schema: { type: 'string', format: 'binary' } },
+					'image/jpeg': { schema: { type: 'string', format: 'binary' } },
+					'image/webp': { schema: { type: 'string', format: 'binary' } }
+				}
+			},
+			responses: {
+				200: brandingBody,
+				413: error('rejected_file with reason too_large'),
+				415: error('unsupported_media_type: the body is not an image type'),
+				422: error('rejected_file, with reason not_an_image, too_small or svg_links')
+			}
+		},
+		delete: {
+			tags: ['Branding'],
+			summary: 'Remove the icon (galleries show the Delightbox icon)',
 			responses: { 204: { description: 'Removed' } }
 		}
 	},
