@@ -1,12 +1,5 @@
+import { monitor } from '#lib/server/monitor.ts';
 import type { RequestHandler } from './$types';
-import { checkDatabase } from '#lib/server/data/index.ts';
 
-// Coolify's health check. 503 when the database is unreachable so a bad deploy is not
-// promoted. Says nothing else about the server.
-export const GET: RequestHandler = async () => {
-	const database = await checkDatabase();
-	return Response.json(
-		{ status: database ? 'ok' : 'error', database: database ? 'ok' : 'unreachable' },
-		{ status: database ? 200 : 503, headers: { 'cache-control': 'no-store' } }
-	);
-};
+// Coolify's health check and the admin monitor (src/lib/server/monitor.ts).
+export const GET: RequestHandler = ({ request }) => monitor.handler(request);

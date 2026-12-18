@@ -25,6 +25,8 @@ export default defineConfig({
 			EMAIL_MONTHLY_LIMIT: '0',
 			// The platform admin's sign-in (step 24): e2e/admin.e2e.ts makes this account.
 			ADMIN_EMAILS: E2E.adminEmail,
+			MONITOR_TOKEN: E2E.monitorToken,
+			SOURCE_COMMIT: E2E.commit,
 			// Selling through Stripe stays off: no test reaches Stripe (database tests use a fake).
 			CONNECT_ENABLED: '0',
 			S3_ENDPOINT: E2E.storage.endpoint,

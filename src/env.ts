@@ -140,6 +140,22 @@ export const variables = defineEnvVars({
 				.filter(Boolean)
 	},
 
+	// --- Status endpoint (@devotion/monitor) ---
+	MONITOR_TOKEN: {
+		description:
+			'Unlocks the details at /api/v1/health for the devotion.software admin monitor: openssl rand -hex 32. Empty: only { ok, status } is shown.',
+		schema: (v) => {
+			if (!v) return undefined;
+			if (v.length < 32) throw new Error('MONITOR_TOKEN must be at least 32 characters');
+			return v;
+		}
+	},
+	SOURCE_COMMIT: {
+		description:
+			'The git commit of this build, shown by the admin monitor. Set by Coolify with "Include Source Commit in Build".',
+		schema: (v) => v || undefined
+	},
+
 	DEBUG_CLIENT_IP: {
 		description: 'Set to 1 to enable GET /api/v1/debug/client-ip (deploy check). Leave off.',
 		schema: (v) => v === '1'

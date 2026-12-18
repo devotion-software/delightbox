@@ -1790,3 +1790,22 @@ terms forbid automated access.
 - **Known limit.** Two files with the same name and size in different folders of one album:
   the second is skipped as "already there", because uploads are matched by name and size
   within an album.
+
+## Status endpoint on @devotion/monitor (Duet task, 18 Dec 2026)
+
+- `/api/v1/health` is served by `@devotion/monitor` v1.0.0, so the admin monitor at
+  devotion.software can show Delightbox's version, commit and checks. The path is unchanged,
+  because Coolify's health check and the Cloudflare Tunnel check use it.
+- **Installed as GitHub's tarball of the tag**
+  (`https://github.com/devotion-software/monitor/archive/refs/tags/v1.0.0.tar.gz`), not as
+  `github:devotion-software/monitor#v1.0.0`. The `github:` form is recorded in the lockfile as
+  `git+ssh://`, which `npm ci` in the build image (no git, no SSH key) can't fetch. The tarball
+  is fetched over HTTPS and checked against its hash in the lockfile. To upgrade, change the
+  tag in the address.
+- One check, `database`, critical: 503 when it fails, as before. With the token, the monitor
+  shows the database's own error.
+- **Public answer changed** from `{"status":"ok","database":"ok"}` to `{"ok":true,"status":"ok"}`.
+  Coolify only looks at the HTTP code, so nothing else depends on the body.
+- `MONITOR_TOKEN` must be at least 32 characters if set. Unset, the details are never shown.
+  `SOURCE_COMMIT` comes from Coolify's "Include Source Commit in Build".
+- Results are reused for 5 seconds, so repeated calls can't flood the database.

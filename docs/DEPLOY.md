@@ -135,6 +135,17 @@ Coolify tries `curl` and then `wget`; "curl: not found" in its log is expected.
 The health check returns 503 when the database is unreachable, so a deploy that cannot reach
 the database never replaces a working one.
 
+The same endpoint feeds the admin monitor at devotion.software (`@devotion/monitor`). Anyone
+gets only `{"ok":true,"status":"ok"}`. A request with `Authorization: Bearer <MONITOR_TOKEN>`
+also gets the version, commit, uptime and each check. To set it up:
+
+1. In Coolify, set `MONITOR_TOKEN` to the output of `openssl rand -hex 32`, marked secret.
+2. In the admin monitor, edit Delightbox and paste the same token into "Health token".
+3. In Coolify → General, turn on **Include Source Commit in Build**, so `SOURCE_COMMIT` is set
+   in the running container and the commit shows.
+4. Redeploy. Delightbox's details in the monitor should show its version, commit and the
+   `database` check.
+
 ### 3.4 Environment variables
 
 | Name             | Value                                                           |
@@ -143,6 +154,7 @@ the database never replaces a working one.
 | `ORIGIN`         | `https://delightbox.app`                                        |
 | `ADDRESS_HEADER` | Cloudflare proxy on: `CF-Connecting-IP`. Off: `X-Forwarded-For` |
 | `XFF_DEPTH`      | Only when `ADDRESS_HEADER` is `X-Forwarded-For`: `1`            |
+| `MONITOR_TOKEN`  | `openssl rand -hex 32`, marked secret (see 3.3)                 |
 
 `ADDRESS_HEADER` decides which visitor IP the rate limits see (step 5). With the Cloudflare
 proxy on, the server must not be reachable except through Cloudflare; otherwise someone can
@@ -256,7 +268,7 @@ A growing `storage_deletion` count with errors means the app cannot delete from 
 Deploy. On start the container applies migrations (`scripts/start.sh`) and then serves. If a
 migration fails, the container never becomes healthy and the previous one keeps serving.
 
-Check: `https://delightbox.app/api/v1/health` returns `{"status":"ok","database":"ok"}`.
+Check: `https://delightbox.app/api/v1/health` returns `{"ok":true,"status":"ok"}`.
 
 ### 3.5.1 Invite a photographer
 

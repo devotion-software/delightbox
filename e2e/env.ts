@@ -14,6 +14,9 @@ export const E2E = {
 	mailpitUrl: process.env.MAILPIT_URL ?? 'http://localhost:8030',
 	origin: 'http://localhost:4173',
 	adminEmail: 'admin@e2e.delightbox.test',
+	/** A made-up token for the status endpoint's details (browser tests only). */
+	monitorToken: 'e2e-monitor-token-0123456789abcdef0123456789',
+	commit: 'e2e1234',
 	storage: {
 		endpoint: required('S3_ENDPOINT'),
 		region: process.env.S3_REGION || 'auto',

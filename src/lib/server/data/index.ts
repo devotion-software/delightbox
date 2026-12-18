@@ -54,6 +54,9 @@ export async function checkDatabase(): Promise<boolean> {
 	}
 }
 
+/** Throws with the database's own error when it is unreachable (for the status endpoint). */
+export const pingDatabase = () => ping(db);
+
 /** Closes the pool at shutdown; an open pool would keep the process alive. */
 export const closeDatabase = () => pool.end();
 export { FONT_FALLBACK, MAX_FONTS } from './fonts.ts';
