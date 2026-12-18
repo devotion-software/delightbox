@@ -1644,3 +1644,103 @@ them with a row of buttons.
   `GET /api/v1/albums`. The link table carries the photographer ID in both foreign keys, so an
   album can only be linked to the same photographer's category.
 - Not built yet (ask first): grouping albums by category on a public studio page.
+
+## Public portfolio (owner, 18 Dec 2026)
+
+Owner decisions: a page of the photographer's chosen albums at `/{studio}`.
+
+- Any album except invite-only can be listed; a PIN or password album asks for it when opened.
+- The portfolio has its own small design.
+- Categories can show as filter buttons (off by default).
+- Search engines are kept out unless the photographer switches them in.
+
+Built in three steps:
+
+1. Data and API.
+2. The public page.
+3. The Portfolio screen.
+
+**Step 1 (data and API)**
+
+- `photographer.portfolio_enabled` (off by default) and `photographer.portfolio`: validated
+  JSON settings (`src/lib/portfolio/schema.ts`). Null means the default.
+- `album.portfolio_position`: null when the album isn't listed.
+- **Settings are data only.** Colours are hex, fonts come from the library or the
+  photographer's uploads, and numbers have ranges. The intro is plain text, up to 1,000
+  characters. Contact details are checked values that Delightbox turns into links:
+  - email;
+  - phone;
+  - website (https only, so it can't run script);
+  - Instagram name;
+  - Facebook page name.
+- **Restyling.** "Start from" a starting point or a preset replaces only the look (colours,
+  fonts, title size, columns, gap, corners, alignment), keeping the intro, contact details and
+  switches. Columns are capped at 4.
+- **Which albums can be listed**
+  - Drafts can be listed; they show once published.
+  - Invite-only and taken-down albums are refused (409 `not_listable`).
+  - Making an album invite-only takes it off the portfolio, in the same update as the change
+    of access.
+  - Deleted albums keep their place, after the live ones, so a restore puts them back.
+- API:
+  - `GET/PATCH /api/v1/me/portfolio`: `enabled`, then either `settings` (replaces them all)
+    or `startFrom`;
+  - `PUT /api/v1/me/portfolio/albums`: the exact list, in order;
+  - `GET/PUT /api/v1/albums/{id}/portfolio`: `listed`, added at the end.
+
+**Step 2 (the public page at `/{studio}`)**
+
+- **What shows.** An album shows only if all of these hold:
+  - it is listed;
+  - it is published, not deleted and not expired;
+  - it is not taken down, and the account is not suspended;
+  - it is not invite-only.
+
+  The page lookup (`findPortfolio`) checks each of these itself, separately from the
+  listing rules.
+
+- **Locked albums.** PIN and password albums show their cover and title, marked "Private".
+  Opening one asks for its PIN or password as usual.
+- **Covers** are expiring links, made only for albums that pass those checks. A watermarked
+  album shows its watermarked cover, or the "waiting" image until that copy is made.
+- **Off, missing or suspended:** the same 404 "Not Found" page as an address that never
+  existed. The signed-in photographer sees their own portfolio with a note that only they can
+  see it.
+- **Old addresses.** After a studio address change, the old one doesn't redirect to the
+  portfolio; gallery links still redirect, by their key.
+- **Caching and search engines.** Never cached (`private, no-store`), because cover links
+  expire. Marked `noindex` (header and meta tag) unless it is on and the photographer allows
+  search engines.
+- **Page head.** The title is the business name and the description is the intro's first
+  paragraph. The browser icon is the photographer's own, if they uploaded one. There's no
+  `og:image`, because cover links expire.
+- **Layout.** The logo (or business name) is the heading, followed by the intro paragraphs and
+  the contact links.
+  - Category filters show when switched on. Like the Albums page, they use `?category=`.
+  - Cards wrap and line up like the header, using the chosen columns. Tablets show at most 2
+    columns, phones 1.
+  - Covers are 800 px thumbnails, or the larger preview when there's 1 column.
+
+**Step 3 (the Portfolio screen)**
+
+- **Account → Portfolio** (`/account/portfolio`), also in the Account menu. It has:
+  - the on/off switch and a "View portfolio" link;
+  - the albums on the portfolio, reordered by dragging or with the ↑ and ↓ buttons (keyboard
+    and touch), with Remove;
+  - the other albums, with Add. Invite-only and taken-down albums say why they can't be added.
+  - Notes on listed albums that aren't showing: "Shows once published", "Expired", "Private".
+- **Look.** "Start from" Editorial, Studio, Cinematic or any of the photographer's presets.
+  Then the gallery editor's own colour and font pickers (with font upload), sliders, cover
+  shape and alignment.
+- **About you and options.** The intro, the contact details, and the categories and
+  search-engine switches.
+- **Saving.** Album changes save at once. Look, details and options save together with "Save
+  changes", and invalid fields are explained beside each one.
+- **Live preview.** The preview is drawn by the same component as the public page
+  (`PortfolioView`). It shows the listed albums visitors would see, and its columns follow the
+  preview's own width.
+- **Album page:** a Portfolio panel with "Show on my portfolio". It says when the album will
+  show only once published, and when the portfolio is off. Invite-only albums show why they
+  can't be added.
+- Everything goes through the step 1 API. "Start from" happens in the browser, so unsaved
+  changes are kept until "Save changes".

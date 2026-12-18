@@ -61,6 +61,7 @@
 					</div>
 				</dl>
 				<a href={resolve('/(app)/account/branding')}>Branding</a>
+				<a href={resolve('/(app)/account/portfolio')}>Portfolio</a>
 				<a href={resolve('/(app)/account/billing')}>Billing</a>
 				<a href={resolve('/(app)/account/selling')}>Selling</a>
 				{#if data.sellingEnabled}

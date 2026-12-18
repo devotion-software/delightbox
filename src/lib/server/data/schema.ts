@@ -20,6 +20,7 @@ import {
 import { z } from 'zod';
 import { galleryDesignSchema } from '../../design/schema.ts';
 import { METADATA_KINDS } from '../../metadata/kinds.ts';
+import { portfolioSettingsSchema } from '../../portfolio/schema.ts';
 import { URL_KEY_LENGTH } from '../ids.ts';
 import { id, ref, timestamps, utc, validatedJson } from './columns.ts';
 
@@ -35,6 +36,7 @@ export const metadataKindsSchema = z
 	.max(METADATA_KINDS.length)
 	.refine((kinds) => new Set(kinds).size === kinds.length, 'Each kind once');
 const metadataKinds = validatedJson(metadataKindsSchema);
+const portfolioSettings = validatedJson(portfolioSettingsSchema);
 
 // --- Sign-in (Better Auth, step 6) --------------------------------------------------------
 // Better Auth's own tables, written out here so they follow our conventions (snake_case,
@@ -197,6 +199,10 @@ export const photographer = mysqlTable('photographer', {
 	// payment screens, and galleries are plain galleries. Paid albums show view-only and print
 	// orders are off; each album keeps its settings for when selling is turned back on.
 	sellingEnabled: boolean('selling_enabled').notNull().default(true),
+	// Public portfolio at /{studio} (owner, 18 Dec 2026). Off: that address is "not found".
+	// Null settings: the default portfolio (src/lib/portfolio/schema.ts).
+	portfolioEnabled: boolean('portfolio_enabled').notNull().default(false),
+	portfolio: portfolioSettings('portfolio'),
 	paymentInstructions: varchar('payment_instructions', { length: 2000 }),
 	// Prices a new paid album starts with (step 27), in pence. Null: none set.
 	defaultPhotoPricePence: int('default_photo_price_pence', { unsigned: true }),
@@ -324,6 +330,10 @@ export const album = mysqlTable(
 		takedownReason: varchar('takedown_reason', { length: 1000 }),
 		// Deleted albums are kept for 30 days so they can be restored.
 		deletedAt: utc('deleted_at'),
+		// Its place on the photographer's portfolio (owner, 18 Dec 2026), from 0. Null: not
+		// listed. Never set for invite-only albums. Unpublished, expired, taken-down and deleted
+		// albums keep their place but are not shown.
+		portfolioPosition: int('portfolio_position', { unsigned: true }),
 		...timestamps
 	},
 	(t) => [

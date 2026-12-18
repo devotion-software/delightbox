@@ -19,6 +19,7 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	// Photographer pages
 	'(app)/+layout.server.ts': { kind: 'photographer' },
 	'(app)/account/branding/+page.server.ts': { kind: 'photographer' },
+	'(app)/account/portfolio/+page.server.ts': { kind: 'photographer' },
 	'(app)/account/billing/+page.server.ts': { kind: 'photographer' },
 	'(app)/account/delete/+page.server.ts': { kind: 'photographer' },
 	'(app)/account/security/+page.server.ts': { kind: 'photographer' },
@@ -84,12 +85,19 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	'api/v1/me/logo/+server.ts': { kind: 'photographer' },
 	'api/v1/me/icon/+server.ts': { kind: 'photographer' },
 	'api/v1/categories/+server.ts': { kind: 'photographer' },
+	'api/v1/me/portfolio/+server.ts': { kind: 'photographer' },
+	'api/v1/me/portfolio/albums/+server.ts': { kind: 'photographer' },
+	'api/v1/albums/[id]/portfolio/+server.ts': { kind: 'photographer' },
 	'api/v1/categories/[id]/+server.ts': { kind: 'photographer' },
 	'api/v1/albums/[id]/categories/+server.ts': { kind: 'photographer' },
 	'api/v1/presets/+server.ts': { kind: 'photographer' },
 	'api/v1/presets/[id]/+server.ts': { kind: 'photographer' },
 
 	// Clients opening galleries: the access check runs on every request.
+	'[studio]/+page.server.ts': {
+		kind: 'public',
+		why: 'Public portfolio: shows only albums the photographer listed and that open by their address (findPortfolio); covers through expiring links; off is a 404'
+	},
 	'[studio]/[album=galleryAddress]/+page.server.ts': { kind: 'client' },
 	'api/v1/galleries/[key]/+server.ts': { kind: 'client' },
 	'api/v1/galleries/[key]/photos/+server.ts': { kind: 'client' },

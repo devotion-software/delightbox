@@ -1,6 +1,7 @@
 import { fontMap } from './branding.ts';
 import { clientOrders, forPhotographer, type PhotographerData } from './data/index.ts';
 import type { OrderWithItems } from './data/orders.ts';
+import type { PublicPortfolio } from './data/portfolio.ts';
 import type { Gallery } from './gallery-access.ts';
 import { canPrint } from '../files.ts';
 import { createPhotoLinks, inAlbumOrder, type Viewer } from './photo-links.ts';
@@ -40,6 +41,33 @@ export async function ownerPhotos(
 /** A thumbnail link for each album's cover (dashboard cards). */
 export async function coverThumbs(data: PhotographerData, coverIds: string[]) {
 	return photoLinks.thumbs({ kind: 'owner' }, await data.photos.thumbKeys(coverIds));
+}
+
+/**
+ * Cover links for a public portfolio (18 Dec 2026). Each album is already checked as shown
+ * (data/portfolio.ts findPortfolio). Rule 3: a watermarked album's cover is its watermarked copy,
+ * or the waiting image until that is made.
+ */
+export async function portfolioCovers(albums: PublicPortfolio['albums']) {
+	const covers = await Promise.all(
+		albums.map(async (a) =>
+			a.cover
+				? (
+						await photoLinks.links({ kind: 'client', watermarkVersion: a.watermarkVersion }, [
+							a.cover
+						])
+					).photos[0]
+				: null
+		)
+	);
+	return new Map(
+		albums.map((a, i) => [
+			a.id,
+			covers[i]?.thumbUrl && covers[i]?.previewUrl
+				? { thumbUrl: covers[i].thumbUrl, previewUrl: covers[i].previewUrl }
+				: null
+		])
+	);
 }
 
 /** Everything a client gallery needs except the photos: album, studio, folders, cover. */

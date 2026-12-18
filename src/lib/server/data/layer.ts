@@ -3,6 +3,7 @@ import { accessFunctions } from './access.ts';
 import { albumFunctions } from './albums.ts';
 import { clientAccessFunctions } from './client-access.ts';
 import { categoryFunctions } from './categories.ts';
+import { findPortfolio, portfolioFunctions } from './portfolio.ts';
 import { folderFunctions } from './folders.ts';
 import { galleryEmailFunctions } from './gallery-emails.ts';
 import { findGalleryByKey, isCurrentFont, isCurrentLogo } from './gallery.ts';
@@ -45,6 +46,7 @@ export function createDataLayer(ctx: Context) {
 				galleryEmails: galleryEmailFunctions(ctx, photographerId),
 				folders: folderFunctions(ctx, photographerId),
 				categories: categoryFunctions(ctx, photographerId),
+				portfolio: portfolioFunctions(ctx, photographerId),
 				photos: photoFunctions(ctx, photographerId),
 				uploads: uploadFunctions(ctx, photographerId),
 				printJpegs: printJpegFunctions(ctx, photographerId),
@@ -89,6 +91,9 @@ export function createDataLayer(ctx: Context) {
 
 		/** Clients (no account) opening a gallery by the key in its address. Read-only. */
 		findGalleryByKey: (key: string) => findGalleryByKey(ctx, key),
+
+		/** Visitors opening a portfolio at /{studio} (18 Dec 2026). Read-only. */
+		findPortfolio: (slug: string, ownerId: string | null) => findPortfolio(ctx, slug, ownerId),
 
 		/** The public logo route: is this stored file someone's current logo? Read-only. */
 		isCurrentLogo: (key: string) => isCurrentLogo(ctx, key),

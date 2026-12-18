@@ -612,6 +612,32 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 
+	// Portfolio (18 Dec 2026)
+	{
+		fn: 'portfolio.setAlbums',
+		does: "lists A's album on B's portfolio",
+		call: (d) => d.portfolio.setAlbums([b.albumId, a.secondAlbumId]),
+		error: NotFoundError
+	},
+	{
+		fn: 'portfolio.setListed',
+		does: "takes A's album off A's portfolio",
+		call: (d) => d.portfolio.setListed(a.albumId, false),
+		error: NotFoundError
+	},
+	{
+		fn: 'portfolio.isListed',
+		does: "reads whether A's album is listed",
+		call: (d) => d.portfolio.isListed(a.albumId),
+		error: NotFoundError
+	},
+	{
+		fn: 'portfolio.update',
+		does: "styles B's portfolio from A's preset",
+		call: (d) => d.portfolio.update({ startFrom: { presetId: a.presetId } }),
+		error: NotFoundError
+	},
+
 	// Album categories (18 Dec 2026)
 	{
 		fn: 'categories.rename',
@@ -742,6 +768,7 @@ const SCOPED_WITHOUT_IDS = [
 	'deletion.summary',
 	'deletion.saveCode',
 	'deletion.useCode',
+	'portfolio.get',
 	'categories.list',
 	'categories.byAlbum',
 	'categories.create',

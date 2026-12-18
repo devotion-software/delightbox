@@ -75,6 +75,12 @@ export const load: PageServerLoad = async ({ locals, params }) => {
 			// Album categories (18 Dec 2026): all of the photographer's, and this album's.
 			categories: categories.map((c) => ({ id: c.id, name: c.name })),
 			albumCategories,
+			// The portfolio (18 Dec 2026): whether this album is on it, and whether it is on.
+			portfolio: {
+				listed: album.portfolioPosition !== null,
+				enabled: me.portfolioEnabled,
+				inviteOnly: album.accessMode === 'invite_emails' || album.accessMode === 'invite_link'
+			},
 			// Off: no selling controls on this page (owner, 18 Dec 2026).
 			sellingEnabled: me.sellingEnabled,
 			// Paid downloads (step 27): what stops clients buying, if anything.

@@ -11,6 +11,7 @@ export const {
 	forPhotographer,
 	createPhotographer,
 	findGalleryByKey,
+	findPortfolio,
 	isCurrentLogo,
 	isCurrentFont,
 	clientAccess,

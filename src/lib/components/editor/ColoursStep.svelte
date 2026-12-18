@@ -1,14 +1,12 @@
-<script lang="ts">
+<script lang="ts" generics="D extends Pick<GalleryDesign, 'colors'>">
 	import { contrastWarnings } from '#lib/design/colour.ts';
 	import type { GalleryDesign } from '#lib/design/schema.ts';
 
 	// Step 3: background, text and accent, with quick colour sets from the mockups and a
 	// warning when text or buttons would be hard to read.
 
-	let {
-		design = $bindable(),
-		brandColour = null
-	}: { design: GalleryDesign; brandColour?: string | null } = $props();
+	let { design = $bindable(), brandColour = null }: { design: D; brandColour?: string | null } =
+		$props();
 
 	const BASE_SETS = [
 		{ name: 'Paper', background: '#ffffff', text: '#161616' },

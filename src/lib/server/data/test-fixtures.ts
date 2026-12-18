@@ -120,6 +120,9 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 	// A category holding the main album (18 Dec 2026).
 	const category = await me.categories.create('Weddings');
 	await me.categories.setForAlbum(main.id, [category.id]);
+	// On the portfolio (18 Dec 2026), which is switched on.
+	await me.portfolio.setAlbums([main.id]);
+	await me.portfolio.update({ enabled: true });
 	// An order placed with online payment off (step 28).
 	const order = await data.clientOrders.create({
 		photographerId: id,

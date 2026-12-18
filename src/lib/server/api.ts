@@ -143,6 +143,13 @@ export const inputs = {
 	codeVerify: z.strictObject({ email: z.string().max(254), code: z.string().max(20) }),
 	folderName: z.strictObject({ name: z.string() }),
 	categoryName: z.strictObject({ name: z.string() }),
+	portfolio: z.strictObject({
+		enabled: z.boolean().optional(),
+		settings: z.record(z.string(), z.unknown()).optional(),
+		startFrom: z.record(z.string(), z.unknown()).optional()
+	}),
+	portfolioAlbums: z.strictObject({ albumIds: z.array(z.string()).max(500) }),
+	portfolioListed: z.strictObject({ listed: z.boolean() }),
 	albumCategories: z.strictObject({ categoryIds: z.array(z.string()).max(50) }),
 	/** Checked in full by the data layer (uploads.ts); any object gets that far. */
 	startUpload: z.record(z.string(), z.unknown()),

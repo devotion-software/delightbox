@@ -106,6 +106,9 @@ export function accessFunctions(ctx: Context, photographerId: string) {
 				changes.inviteLinkEnabled = true;
 			}
 			if (v.mode !== a.accessMode) changes.accessMode = v.mode;
+			// Invite-only albums cannot be on the portfolio (owner, 18 Dec 2026).
+			if ((v.mode === 'invite_emails' || v.mode === 'invite_link') && a.portfolioPosition !== null)
+				changes.portfolioPosition = null;
 			if (Object.keys(changes).length > 0)
 				await db
 					.update(album)

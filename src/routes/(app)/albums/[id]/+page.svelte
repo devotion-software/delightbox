@@ -5,6 +5,7 @@
 	import { tick, untrack } from 'svelte';
 	import { dragHandle, dragHandleZone, SOURCES, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
 	import { Saver } from '#lib/arrange/saver.svelte.ts';
+	import { request } from '#lib/editor/request.ts';
 	import Button from '#lib/components/admin/Button.svelte';
 	import Dialog from '#lib/components/admin/Dialog.svelte';
 	import SendDialog from '#lib/components/admin/SendDialog.svelte';
@@ -24,6 +25,28 @@
 	let { data, form }: PageProps = $props();
 
 	let renaming = $state<string | null>(null);
+
+	// The portfolio switch (18 Dec 2026), through the API.
+	// svelte-ignore state_referenced_locally
+	let onPortfolio = $state(data.portfolio.listed);
+	let portfolioBusy = $state(false);
+	let portfolioError = $state('');
+	async function setOnPortfolio(listed: boolean) {
+		onPortfolio = listed;
+		portfolioBusy = true;
+		portfolioError = '';
+		try {
+			const res = await request<{ listed: boolean }>('PUT', `/albums/${data.album.id}/portfolio`, {
+				listed
+			});
+			onPortfolio = res.listed;
+		} catch (e) {
+			onPortfolio = !listed;
+			portfolioError = e instanceof Error ? e.message : 'Not changed.';
+		} finally {
+			portfolioBusy = false;
+		}
+	}
 	let deleteFolderOpen = $state(false);
 	let deleteAlbumOpen = $state(false);
 	const unposted = $derived(data.orders.filter((o) => o.printsToPost));
@@ -273,6 +296,29 @@
 				/>
 				<Button type="submit" variant="primary">Save details</Button>
 			</form>
+		</section>
+
+		<section aria-labelledby="portfolio-heading" class="panel">
+			<h2 id="portfolio-heading">Portfolio</h2>
+			{#if data.portfolio.inviteOnly}
+				<p class="muted">Invite-only albums can't go on your portfolio.</p>
+			{:else}
+				<label class="switch-row">
+					<input
+						type="checkbox"
+						checked={onPortfolio}
+						disabled={portfolioBusy}
+						onchange={(e) => setOnPortfolio(e.currentTarget.checked)}
+					/>
+					<span>Show on my portfolio</span>
+				</label>
+				{#if portfolioError}<Notice kind="error"><p>{portfolioError}</p></Notice>{/if}
+				<p class="muted">
+					{#if onPortfolio && data.album.status !== 'published'}Shows once published.{/if}
+					{#if !data.portfolio.enabled}Your portfolio is switched off.{/if}
+					<a href={resolve('/(app)/account/portfolio')}>Portfolio settings</a>
+				</p>
+			{/if}
 		</section>
 
 		<section aria-labelledby="categories-heading" class="panel">
@@ -796,6 +842,9 @@
 		background: var(--soft);
 	}
 	.tag input {
+		width: 24px;
+		height: 24px;
+		margin: 0;
 		accent-color: var(--fg);
 	}
 	.add-category {
@@ -805,5 +854,19 @@
 	}
 	.add-category :global(.field) {
 		flex: 1;
+	}
+	.switch-row {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		min-height: 44px;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.switch-row input {
+		width: 24px;
+		height: 24px;
+		margin: 0;
+		accent-color: var(--fg);
 	}
 </style>

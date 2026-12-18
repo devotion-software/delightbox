@@ -303,3 +303,18 @@ export const categoryView = (c: { id: string; name: string; albumCount?: number 
 	name: c.name,
 	albumCount: c.albumCount ?? 0
 });
+
+/** The photographer's portfolio (18 Dec 2026). `address` is where it is (or will be) public. */
+export const portfolioView = (
+	p: {
+		enabled: boolean;
+		settings: import('../portfolio/schema.ts').PortfolioSettings;
+		albumIds: string[];
+	},
+	studioSlug: string
+) => ({
+	enabled: p.enabled,
+	address: `/${studioSlug}`,
+	settings: p.settings,
+	albumIds: p.albumIds
+});

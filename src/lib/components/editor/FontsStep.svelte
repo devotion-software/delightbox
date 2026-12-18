@@ -1,4 +1,4 @@
-<script lang="ts">
+<script lang="ts" generics="D extends Pick<GalleryDesign, 'fonts'>">
 	import { fontStack, type UploadedFonts } from '#lib/design/fonts.ts';
 	import { LIBRARY_FONTS, type GalleryDesign } from '#lib/design/schema.ts';
 	import { ApiError, request } from '#lib/editor/request.ts';
@@ -12,7 +12,7 @@
 
 	type Font = ReturnType<typeof fontView>;
 	type Props = {
-		design: GalleryDesign;
+		design: D;
 		title: string;
 		fonts: Font[];
 		/** After a font is added or deleted: save, reload the page data and the preview. */
