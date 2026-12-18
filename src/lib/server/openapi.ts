@@ -718,6 +718,20 @@ const SCHEMAS = {
 	}
 };
 
+/** What POST /api/v1/imports returns. */
+const importResult = {
+	album: ref('Album'),
+	created: { type: 'boolean', description: 'False: the album these downloads made before' },
+	folders: {
+		type: 'array',
+		description: 'One for each name asked for, in the same order',
+		items: {
+			type: 'object',
+			properties: { name: { type: 'string' }, id: { type: 'string' } }
+		}
+	}
+};
+
 const ALBUM_PATHS = {
 	'/api/v1/albums': {
 		get: {
@@ -952,6 +966,47 @@ const ALBUM_PATHS = {
 				400: invalid,
 				404: notFound,
 				409: error('not_listable')
+			}
+		}
+	},
+	'/api/v1/imports': {
+		post: {
+			tags: ['Albums'],
+			summary: 'Find or make the album for an import, with its folders',
+			description:
+				'For importing downloads from other platforms. The key identifies the downloads (made ' +
+				'in the browser from the zip names, file count and size), so sending the same key ' +
+				'again returns the same album, unchanged, and the import carries on: uploads of ' +
+				'files already there are refused as duplicates. Folders are matched by name, ' +
+				"ignoring case; missing ones are added after the album's own. Then upload each " +
+				'file to the album with its folderId.',
+			requestBody: body({
+				type: 'object',
+				required: ['key', 'title', 'folders'],
+				properties: {
+					key: { type: 'string', pattern: '^imp-[0-9a-z]{1,20}$' },
+					title: { type: 'string', minLength: 1, maxLength: 200 },
+					folders: {
+						type: 'array',
+						maxItems: 500,
+						items: { type: 'string', minLength: 1, maxLength: 120 }
+					},
+					startingPoint: { type: 'string', enum: ['editorial', 'studio', 'cinematic'] },
+					presetId: { type: 'string', description: 'Start from a saved preset instead' },
+					metadataRemove: {
+						...ref('MetadataKinds'),
+						description: "For a new album; omitted, the account's default"
+					}
+				}
+			}),
+			responses: {
+				200: okWith('The album these downloads already made', {
+					type: 'object',
+					properties: importResult
+				}),
+				201: okWith('A new album', { type: 'object', properties: importResult }),
+				400: invalid,
+				404: notFound
 			}
 		}
 	},

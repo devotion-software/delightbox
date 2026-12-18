@@ -334,11 +334,16 @@ export const album = mysqlTable(
 		// listed. Never set for invite-only albums. Unpublished, expired, taken-down and deleted
 		// albums keep their place but are not shown.
 		portfolioPosition: int('portfolio_position', { unsigned: true }),
+		// The downloads an imported album came from (owner, 18 Dec 2026): a short code made in
+		// the browser from the zip names, file count and size (src/lib/import/plan.ts), so
+		// dropping the same zips again carries on in the same album. Null: not imported.
+		importKey: varchar('import_key', { length: 40 }),
 		...timestamps
 	},
 	(t) => [
 		uniqueIndex('album_id_photographer').on(t.id, t.photographerId),
 		index('album_photographer_created').on(t.photographerId, t.createdAt),
+		index('album_import_key').on(t.photographerId, t.importKey),
 		// The watermark must be this photographer's. A watermark that albums use cannot be
 		// deleted (the data layer refuses first, naming the albums).
 		foreignKey({

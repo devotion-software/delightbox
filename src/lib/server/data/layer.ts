@@ -5,6 +5,7 @@ import { clientAccessFunctions } from './client-access.ts';
 import { categoryFunctions } from './categories.ts';
 import { findPortfolio, portfolioFunctions } from './portfolio.ts';
 import { folderFunctions } from './folders.ts';
+import { importFunctions } from './imports.ts';
 import { galleryEmailFunctions } from './gallery-emails.ts';
 import { findGalleryByKey, isCurrentFont, isCurrentLogo } from './gallery.ts';
 import { fontFunctions } from './fonts.ts';
@@ -45,6 +46,7 @@ export function createDataLayer(ctx: Context) {
 				access: accessFunctions(ctx, photographerId),
 				galleryEmails: galleryEmailFunctions(ctx, photographerId),
 				folders: folderFunctions(ctx, photographerId),
+				imports: importFunctions(ctx, photographerId),
 				categories: categoryFunctions(ctx, photographerId),
 				portfolio: portfolioFunctions(ctx, photographerId),
 				photos: photoFunctions(ctx, photographerId),

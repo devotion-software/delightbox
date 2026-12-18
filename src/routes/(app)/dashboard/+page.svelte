@@ -69,7 +69,10 @@
 	{:else}
 		<span></span>
 	{/if}
-	<Button variant="primary" onclick={() => (createOpen = true)}>Create new album</Button>
+	<div class="create">
+		<a class="pill" href={resolve('/(app)/albums/import')}>Import albums</a>
+		<Button variant="primary" onclick={() => (createOpen = true)}>Create new album</Button>
+	</div>
 </div>
 
 {#if form?.restored}<Notice kind="ok"><p>Album restored.</p></Notice>{/if}
@@ -103,8 +106,14 @@
 {:else}
 	<div class="empty">
 		<h2>No albums yet</h2>
-		<p class="muted">Create your first album, then add photos to it.</p>
-		<Button variant="primary" onclick={() => (createOpen = true)}>Create new album</Button>
+		<p class="muted">
+			Create your first album, then add photos to it. Moving from another platform? Import the
+			galleries you downloaded there.
+		</p>
+		<div class="create">
+			<a class="pill" href={resolve('/(app)/albums/import')}>Import albums</a>
+			<Button variant="primary" onclick={() => (createOpen = true)}>Create new album</Button>
+		</div>
 	</div>
 {/if}
 
@@ -244,6 +253,12 @@
 		gap: 32px;
 		margin-bottom: 32px;
 	}
+	.create {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: 8px;
+	}
 	.filters {
 		display: flex;
 		flex-wrap: wrap;
@@ -374,6 +389,9 @@
 	.card-link:focus-visible::after {
 		outline: 2px solid var(--fg);
 		outline-offset: 4px;
+	}
+	.empty .create {
+		justify-content: center;
 	}
 	.empty {
 		padding: 48px 24px;

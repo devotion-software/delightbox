@@ -142,6 +142,8 @@ export const inputs = {
 	codeRequest: z.strictObject({ email: z.string().max(254) }),
 	codeVerify: z.strictObject({ email: z.string().max(254), code: z.string().max(20) }),
 	folderName: z.strictObject({ name: z.string() }),
+	/** Checked in full by the data layer (imports.ts). */
+	prepareImport: z.record(z.string(), z.unknown()),
 	categoryName: z.strictObject({ name: z.string() }),
 	portfolio: z.strictObject({
 		enabled: z.boolean().optional(),

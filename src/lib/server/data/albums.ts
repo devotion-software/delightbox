@@ -6,7 +6,7 @@ import {
 	startingDesign,
 	DEFAULT_STARTING_POINT
 } from '../../design/starting-points.ts';
-import { newUrlKey } from '../ids.ts';
+import { newId, newUrlKey } from '../ids.ts';
 import { slugify } from '../slugs.ts';
 import { owned, restoreCutoff, type Context, type Executor } from './context.ts';
 import { expiresAtFor, ukToday } from '../../expiry.ts';
@@ -19,7 +19,7 @@ import {
 	parseInput
 } from './errors.ts';
 import { MAX_PRICE_PENCE, MIN_PRICE_PENCE, pricesProblem } from '../../prices.ts';
-import { accountRemoves, albumRemoves, ordered } from '../../metadata/kinds.ts';
+import { accountRemoves, albumRemoves, ordered, type MetadataKind } from '../../metadata/kinds.ts';
 import { album, designPreset, metadataKindsSchema, photo, photographer } from './schema.ts';
 import { requireWatermark } from './watermarks.ts';
 import { storedBytesSum } from './stored-bytes.ts';
@@ -74,6 +74,64 @@ export async function requireAlbum(exec: Executor, photographerId: string, album
 		.where(and(eq(album.id, albumId), owned(album, photographerId), isNull(album.deletedAt)));
 	if (!row) throw new NotFoundError('Album');
 	return row;
+}
+
+/**
+ * Makes a draft album. Takes an executor so imports can make one inside their transaction.
+ * `extra` sets what albums made elsewhere need: an import's key, and the metadata choice made
+ * for the whole import.
+ */
+export async function createAlbum(
+	exec: Executor,
+	photographerId: string,
+	input: z.input<typeof createInput>,
+	extra: { importKey?: string; metadataRemove?: MetadataKind[] } = {}
+) {
+	const values = parseInput(createInput, input);
+	let design: GalleryDesign;
+	if (values.presetId) {
+		const [preset] = await exec
+			.select({ design: designPreset.design })
+			.from(designPreset)
+			.where(and(eq(designPreset.id, values.presetId), owned(designPreset, photographerId)));
+		if (!preset) throw new NotFoundError('Preset');
+		design = preset.design;
+	} else {
+		design = startingDesign(values.startingPoint ?? DEFAULT_STARTING_POINT);
+	}
+
+	// New albums remove what the account's default says (17 Dec 2026), unless told otherwise.
+	let metadataRemove = extra.metadataRemove && ordered(extra.metadataRemove);
+	if (!metadataRemove) {
+		const [me] = await exec
+			.select({ metadataRemove: photographer.metadataRemove })
+			.from(photographer)
+			.where(eq(photographer.id, photographerId));
+		metadataRemove = accountRemoves(me ?? { metadataRemove: null });
+	}
+
+	// The URL key is unique across everyone; retry on the rare collision.
+	for (let attempt = 0; attempt < 5; attempt++) {
+		const id = newId();
+		try {
+			await exec.insert(album).values({
+				id,
+				photographerId,
+				title: values.title,
+				slug: albumSlug(values.title),
+				urlKey: newUrlKey(),
+				shootDate: values.shootDate ?? null,
+				design,
+				metadataRemove,
+				keepLocation: !metadataRemove.includes('location'),
+				importKey: extra.importKey ?? null
+			});
+			return requireAlbum(exec, photographerId, id);
+		} catch (error) {
+			if (dbErrno(error) !== ER_DUP_ENTRY) throw error;
+		}
+	}
+	throw new Error('Could not allocate a gallery address');
 }
 
 export function albumFunctions(ctx: Context, photographerId: string) {
@@ -163,50 +221,7 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 			return row.total;
 		},
 
-		async create(input: z.input<typeof createInput>) {
-			const values = parseInput(createInput, input);
-			let design: GalleryDesign;
-			if (values.presetId) {
-				const [preset] = await db
-					.select({ design: designPreset.design })
-					.from(designPreset)
-					.where(and(eq(designPreset.id, values.presetId), owned(designPreset, photographerId)));
-				if (!preset) throw new NotFoundError('Preset');
-				design = preset.design;
-			} else {
-				design = startingDesign(values.startingPoint ?? DEFAULT_STARTING_POINT);
-			}
-
-			// New albums remove what the account's default says (17 Dec 2026).
-			const [me] = await db
-				.select({ metadataRemove: photographer.metadataRemove })
-				.from(photographer)
-				.where(eq(photographer.id, photographerId));
-			const metadataRemove = accountRemoves(me ?? { metadataRemove: null });
-
-			// The URL key is unique across everyone; retry on the rare collision.
-			for (let attempt = 0; attempt < 5; attempt++) {
-				try {
-					const [row] = await db
-						.insert(album)
-						.values({
-							photographerId,
-							title: values.title,
-							slug: albumSlug(values.title),
-							urlKey: newUrlKey(),
-							shootDate: values.shootDate ?? null,
-							design,
-							metadataRemove,
-							keepLocation: !metadataRemove.includes('location')
-						})
-						.$returningId();
-					return requireAlbum(db, photographerId, row.id);
-				} catch (error) {
-					if (dbErrno(error) !== ER_DUP_ENTRY) throw error;
-				}
-			}
-			throw new Error('Could not allocate a gallery address');
-		},
+		create: (input: z.input<typeof createInput>) => createAlbum(db, photographerId, input),
 
 		/** Changing the title changes the slug. Old links still work: lookups use the key. */
 		async update(albumId: string, input: z.input<typeof updateInput>) {

@@ -670,6 +670,15 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 
+	// Imports (18 Dec 2026). Same import key as A's: imports.db.test.ts.
+	{
+		fn: 'imports.prepare',
+		does: "starts an import from A's preset",
+		call: (d) =>
+			d.imports.prepare({ key: 'imp-iso', title: 'X', folders: [], presetId: a.presetId }),
+		error: NotFoundError
+	},
+
 	// Per-file selling and print JPEGs (18 Dec 2026)
 	{
 		fn: 'photos.setSelling',

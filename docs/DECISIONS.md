@@ -1744,3 +1744,49 @@ Built in three steps:
   can't be added.
 - Everything goes through the step 1 API. "Start from" happens in the browser, so unsaved
   changes are kept until "Save changes".
+
+## Importing albums from other platforms (owner, 18 Dec 2026)
+
+The research is in `docs/research/IMPORTS.md`. The owner chose to import from the zips and
+folders a photographer downloads from their old platform. There's no direct connection to
+another platform, and nothing reads their client gallery pages: Pixieset's and Cloudspot's
+terms forbid automated access.
+
+- **Where.** Albums → Import albums (`/albums/import`). Everything happens in the browser.
+  Zips are read there, and files go up through the normal upload, so the file-type rules,
+  the 100 GB limit, the metadata choice, previews, the cost estimate and the spending cap all
+  apply as usual.
+- **Zips** are read without a library (`src/lib/import/zip.ts`):
+  - Only the zip's index is read up front.
+  - Uncompressed files are sent as slices of the zip.
+  - Compressed files are unpacked one at a time, when their turn to upload comes, by the
+    browser's own `DecompressionStream('deflate-raw')`. Checked in Chrome, Node and Safari's
+    engine (iOS Simulator).
+  - It handles ZIP64 and non-English names, including older Windows zips.
+  - Password-protected and damaged zips are refused with a reason. A file that unpacks to
+    more than the zip says it holds is stopped.
+- **Zip to album** (`src/lib/import/plan.ts`):
+  - One zip or top-level folder makes one draft album, named from the zip, tidied, and
+    editable before importing.
+  - A single folder wrapping everything is skipped. The next level of folders becomes album
+    folders, and deeper ones join their top folder.
+  - Zips found inside a dropped folder become albums of their own.
+  - A gallery split across zips ("(1 of 3)", "Part 2") is joined back into one album.
+  - Files are put in number order (IMG_2 before IMG_10).
+  - macOS and Windows housekeeping files, empty files, and files packed in a way the browser
+    can't open are left out, and the screen says how many.
+- **One design and one metadata choice** for the whole import, chosen on the review screen.
+- **Carrying on.** Each imported album stores an import key (`album.import_key`): a short
+  code made from the zip names, file count and size, without the file names themselves.
+  `POST /api/v1/imports` finds the album with that key, or makes it, inside a lock on the
+  photographer, so two tabs make one album.
+  - Folders are matched by name, ignoring case.
+  - An existing album keeps any title, design or metadata changes made since.
+  - Uploads then skip files already in the album (same name and size), and resume unfinished
+    ones.
+  - An album in Recently deleted isn't carried on; a new one is made.
+- **Not brought across:** favourites, orders, client passwords, PINs and gallery designs. No
+  platform exports them.
+- **Known limit.** Two files with the same name and size in different folders of one album:
+  the second is skipped as "already there", because uploads are matched by name and size
+  within an album.

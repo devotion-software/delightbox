@@ -1,9 +1,11 @@
 import type { MetadataKind } from '#lib/metadata/kinds.ts';
 import { UPLOAD_BLOCK_CODES } from '../billing.ts';
 import { AbortedError, apiCall, HttpError, put, withRetries } from './http.ts';
+import { ZipError } from '../import/zip.ts';
 import { prepare, UnsupportedFileError, type Prepared } from './prepare.ts';
 
-// The upload queue on the album page. Files are prepared and registered one at a time, in the
+// The upload queue on the album page, and for imports (each file with its own album and
+// folder). Files are prepared and registered one at a time, in the
 // order they were added, so they keep that order in the album. They are then sent three at a
 // time; a large original goes up in parts, three at a time. A dropped connection is retried;
 // anything else stops that file with a message, and Retry carries on from where storage says
@@ -37,6 +39,25 @@ type Instructions = {
 
 let nextId = 0;
 
+/**
+ * Where a file goes. The album page sends everything to its album and the folder chosen
+ * there; an import (owner, 18 Dec 2026) gives each file its own album and folder.
+ */
+/** A file that is opened only when its turn comes: one inside a zip (owner, 18 Dec 2026). */
+export type FileSource = {
+	name: string;
+	size: number;
+	lastModified: number;
+	open: () => Promise<Blob>;
+};
+
+export type UploadTarget = {
+	albumId: string;
+	folderId: string | null;
+	/** The kinds of metadata that album removes from files. */
+	metadataRemove: readonly MetadataKind[];
+};
+
 export class UploadItem {
 	readonly id = ++nextId;
 	status = $state<UploadStatus>('waiting');
@@ -54,11 +75,20 @@ export class UploadItem {
 	photoId: string | null = null;
 	controller: AbortController | null = null;
 
-	constructor(readonly file: File) {
-		this.total = file.size;
+	readonly name: string;
+	constructor(
+		private readonly source: File | FileSource,
+		/** Set for imports; otherwise the queue's album and its chosen folder. */
+		readonly target: UploadTarget | null = null
+	) {
+		this.name = source.name;
+		this.total = source.size;
 	}
-	get name() {
-		return this.file.name;
+	/** The file itself. One from a zip is unpacked now, when its turn comes. */
+	async file(): Promise<File> {
+		const s = this.source;
+		if (s instanceof File) return s;
+		return new File([await s.open()], s.name, { lastModified: s.lastModified });
 	}
 	get active() {
 		return (
@@ -68,12 +98,13 @@ export class UploadItem {
 }
 
 export type QueueOptions = {
-	albumId: string;
+	/** The album page's album. Imports leave these out and give each file a target. */
+	albumId?: string;
 	/** The kinds of metadata the album removes from files (17 Dec 2026). */
-	metadataRemove: () => readonly MetadataKind[];
-	folderId: () => string | null;
+	metadataRemove?: () => readonly MetadataKind[];
+	folderId?: () => string | null;
 	/** Called after each photo goes live (to refresh the page's photo list). */
-	onUploaded: () => void;
+	onUploaded: (item: UploadItem) => void;
 };
 
 export class UploadQueue {
@@ -108,6 +139,24 @@ export class UploadQueue {
 	add(files: Iterable<File>) {
 		for (const file of files) this.items.push(new UploadItem(file));
 		this.pump();
+	}
+
+	/** An import's files, each with its own album and folder. */
+	addTargeted(files: Iterable<{ file: File | FileSource; target: UploadTarget }>) {
+		for (const { file, target } of files) this.items.push(new UploadItem(file, target));
+		this.pump();
+	}
+
+	/** Where a file goes: its own target, or the album page's album and chosen folder. */
+	private targetOf(item: UploadItem): UploadTarget {
+		if (item.target) return item.target;
+		const { albumId, folderId, metadataRemove } = this.options;
+		if (!albumId) throw new Error('This upload has no album');
+		return {
+			albumId,
+			folderId: folderId?.() ?? null,
+			metadataRemove: metadataRemove?.() ?? []
+		};
 	}
 
 	pause(item: UploadItem) {
@@ -146,7 +195,7 @@ export class UploadQueue {
 		item.controller?.abort();
 		this.items = this.items.filter((i) => i !== item);
 		if (item.photoId && item.status !== 'done') {
-			await apiCall('DELETE', this.url(`/uploads/${item.photoId}`)).catch(() => undefined);
+			await apiCall('DELETE', this.url(item, `/uploads/${item.photoId}`)).catch(() => undefined);
 		}
 		this.pump();
 	}
@@ -155,8 +204,8 @@ export class UploadQueue {
 		this.items = this.items.filter((i) => i.status !== 'done' && i.status !== 'skipped');
 	}
 
-	private url(path = '') {
-		return `/api/v1/albums/${this.options.albumId}${path}`;
+	private url(item: UploadItem, path = '') {
+		return `/api/v1/albums/${item.target?.albumId ?? this.options.albumId}${path}`;
 	}
 
 	private pump() {
@@ -185,7 +234,8 @@ export class UploadQueue {
 		const { signal } = controller;
 		try {
 			item.status = 'preparing';
-			item.prepared ??= await prepare(item.file, this.options.metadataRemove());
+			const target = this.targetOf(item);
+			item.prepared ??= await prepare(await item.file(), target.metadataRemove);
 			const p = item.prepared;
 			item.note = [p.metadataNote, p.previewNote].filter(Boolean).join(' ');
 			item.total = p.original.size + (p.preview?.size ?? 0) + (p.thumb?.size ?? 0);
@@ -194,7 +244,7 @@ export class UploadQueue {
 				() =>
 					apiCall<Start>(
 						'POST',
-						this.url('/uploads'),
+						this.url(item, '/uploads'),
 						{
 							filename: p.filename,
 							fingerprint: p.fingerprint,
@@ -207,7 +257,7 @@ export class UploadQueue {
 							height: p.height,
 							takenAt: p.takenAt,
 							metadataRemoved: p.metadataRemoved,
-							folderId: this.options.folderId()
+							folderId: target.folderId
 						},
 						signal
 					),
@@ -295,7 +345,7 @@ export class UploadQueue {
 						() =>
 							apiCall<{ parts: { partNumber: number; url: string }[] }>(
 								'POST',
-								this.url(`/uploads/${upload.photoId}/parts`),
+								this.url(item, `/uploads/${upload.photoId}/parts`),
 								{ partNumbers: batch },
 								signal
 							),
@@ -312,14 +362,14 @@ export class UploadQueue {
 
 			item.status = 'finishing';
 			await withRetries(
-				() => apiCall('POST', this.url(`/uploads/${upload.photoId}/complete`), {}, signal),
+				() => apiCall('POST', this.url(item, `/uploads/${upload.photoId}/complete`), {}, signal),
 				signal
 			);
 			item.status = 'done';
 			item.sent = item.total;
 			item.prepared = null; // free the copies
 			item.upload = null;
-			this.options.onUploaded();
+			this.options.onUploaded(item);
 		} catch (error) {
 			this.failed(item, error, signal);
 		} finally {
@@ -355,6 +405,7 @@ export class UploadQueue {
 			item.message = failureMessage(error);
 			if (
 				error instanceof UnsupportedFileError ||
+				error instanceof ZipError ||
 				(error instanceof HttpError && error.body.error === 'rejected_file')
 			) {
 				item.canRetry = false;
@@ -367,6 +418,8 @@ export class UploadQueue {
 
 function failureMessage(error: unknown) {
 	if (error instanceof UnsupportedFileError) return error.message;
+	// A file inside a damaged zip (owner, 18 Dec 2026).
+	if (error instanceof ZipError) return error.message;
 	if (error instanceof HttpError) {
 		if (error.status === 0) return 'Connection lost. Retry when you are back online.';
 		if (error.body.error === 'incomplete_upload')
