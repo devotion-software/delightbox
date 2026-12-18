@@ -254,7 +254,8 @@ export function createOrders(deps: {
 			const photos = await albumPhotos(gallery.photographerId, gallery.albumId);
 			const quote = priceBasket(
 				sale ?? { photoPricePence: null, albumPricePence: null },
-				photos.map((p) => p.id),
+				// Only files that can be downloaded (18 Dec 2026).
+				photos.filter((p) => p.downloadable).map((p) => p.id),
 				input
 			);
 			const wanted = input.prints ?? [];
@@ -599,7 +600,8 @@ export function createOrders(deps: {
 
 		/**
 		 * The photos an order unlocks, in album order: none until paid or once the album is
-		 * gone; the whole album covers every photo in it now, including ones added later.
+		 * gone; the whole album covers every downloadable photo in it now, including ones added
+		 * later.
 		 */
 		async photosFor(order: OrderWithItems) {
 			// Prints only: nothing to download.
@@ -607,7 +609,9 @@ export function createOrders(deps: {
 			if (!PAID_STATUSES.includes(order.status)) return [];
 			if (!(await data.clientOrders.albumOpen(order))) return [];
 			const photos = await albumPhotos(order.photographerId, order.albumId);
-			if (order.items.some((i) => i.kind === 'album')) return photos;
+			// The whole album: every file that can be downloaded now (18 Dec 2026). A photo bought
+			// on its own stays the client's even if the photographer stops selling it later.
+			if (order.items.some((i) => i.kind === 'album')) return photos.filter((p) => p.downloadable);
 			const bought = new Set(order.items.map((i) => i.photoId));
 			return photos.filter((p) => bought.has(p.id));
 		},

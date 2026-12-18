@@ -14,6 +14,8 @@ export type ClientPhoto = {
 	waiting: boolean;
 	/** False: a file the browser could not make a picture of, shown as a tile; links are null. */
 	hasPreview: boolean;
+	/** Whether it can be downloaded or bought (18 Dec 2026); false: view only. */
+	downloadable: boolean;
 	/** Whether prints can be ordered of it. */
 	printable: boolean;
 	thumbUrl: string | null;

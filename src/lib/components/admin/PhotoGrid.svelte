@@ -1,5 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
+	import { invalidateAll } from '$app/navigation';
+	import { apiCall, HttpError, put } from '#lib/upload/http.ts';
 	import { untrack } from 'svelte';
 	import {
 		dndzone,
@@ -31,6 +33,13 @@
 		height: number;
 		/** Null: a file without a preview, shown as a tile. */
 		thumbUrl: string | null;
+		mimeType: string;
+		hasPreview: boolean;
+		/** Per-file selling (18 Dec 2026). */
+		downloadable: boolean;
+		printable: boolean;
+		needsPrintJpeg: boolean;
+		printJpeg: { width: number; height: number; bytes: number } | null;
 	};
 	type Props = {
 		albumId: string;
@@ -38,8 +47,11 @@
 		folders: { id: string; name: string }[];
 		coverPhotoId: string | null;
 		saver: Saver;
+		/** Whether the album lets clients download (free or paid) and order prints. */
+		downloadsOn: boolean;
+		printsOn: boolean;
 	};
-	let { albumId, photos, folders, coverPhotoId, saver }: Props = $props();
+	let { albumId, photos, folders, coverPhotoId, saver, downloadsOn, printsOn }: Props = $props();
 
 	let selected = $state<string[]>([]);
 	let confirmOpen = $state(false);
@@ -173,6 +185,95 @@
 		destination = '';
 	}
 
+	// Per-file selling (18 Dec 2026): what clients can do with the selected files.
+	let selling = $state('');
+	let notice = $state('');
+	let busy = $state(false);
+	const SELLING = {
+		download: { downloadable: true },
+		'view-only': { downloadable: false },
+		prints: { printable: true },
+		'no-prints': { printable: false }
+	} as const;
+	async function applySelling() {
+		const choice = SELLING[selling as keyof typeof SELLING];
+		if (!choice || busy) return;
+		busy = true;
+		notice = '';
+		try {
+			await apiCall('POST', `/api/v1/albums/${albumId}/photos/selling`, {
+				photoIds: selected,
+				...choice
+			});
+			await invalidateAll();
+			notice = `${plural(selected.length, 'photo')} changed.`;
+			selling = '';
+		} catch (error) {
+			notice = error instanceof HttpError ? error.message : 'That did not save. Try again.';
+		} finally {
+			busy = false;
+		}
+	}
+
+	// A print JPEG: the high-resolution JPEG prints are made from, for files that are not
+	// JPEGs. It must be the photo's shape and counts towards storage.
+	const one = $derived(selected.length === 1 ? photos.find((p) => p.id === selected[0]) : null);
+	let printInput = $state<HTMLInputElement>();
+	let sent = $state<number | null>(null);
+	async function sendPrintJpeg(file: File) {
+		if (!one || busy) return;
+		const photo = one;
+		const base = `/api/v1/albums/${albumId}/photos/${photo.id}/print-jpeg`;
+		busy = true;
+		notice = '';
+		sent = 0;
+		const stop = new AbortController();
+		try {
+			const { upload } = await apiCall<{ upload: { url: string; contentType: string } }>(
+				'POST',
+				base,
+				{ bytes: file.size }
+			);
+			try {
+				await put(upload.url, file, {
+					contentType: upload.contentType,
+					signal: stop.signal,
+					onProgress: (n) => (sent = Math.round((n / file.size) * 100))
+				});
+				await apiCall('POST', `${base}/complete`);
+			} catch (error) {
+				await apiCall('POST', `${base}/cancel`).catch(() => {});
+				throw error;
+			}
+			await invalidateAll();
+			notice = `Print JPEG added to ${photo.filename}.`;
+		} catch (error) {
+			notice =
+				error instanceof HttpError && error.body.message
+					? error.body.message
+					: 'The print JPEG did not upload. Try again.';
+		} finally {
+			busy = false;
+			sent = null;
+			if (printInput) printInput.value = '';
+		}
+	}
+	async function removePrintJpeg() {
+		if (!one || busy) return;
+		busy = true;
+		notice = '';
+		try {
+			await apiCall('DELETE', `/api/v1/albums/${albumId}/photos/${one.id}/print-jpeg`);
+			await invalidateAll();
+			notice = 'Print JPEG removed.';
+		} catch {
+			notice = 'That did not save. Try again.';
+		} finally {
+			busy = false;
+		}
+	}
+	const pixels = (j: { width: number; height: number }) => `${j.width} × ${j.height} pixels`;
+
 	const done =
 		() =>
 		async ({ update }: { update: () => Promise<void> }) => {
@@ -200,15 +301,69 @@
 				</select>
 				<Button onclick={moveSelection} disabled={!destination}>Move</Button>
 			</span>
+			{#if downloadsOn || printsOn}
+				<span class="move">
+					<label for="selling" class="visually-hidden">What clients can do with them</label>
+					<select id="selling" bind:value={selling} disabled={busy}>
+						<option value="">Clients can…</option>
+						{#if downloadsOn}
+							<option value="download">Download or buy</option>
+							<option value="view-only">View only</option>
+						{/if}
+						{#if printsOn}
+							<option value="prints">Order prints</option>
+							<option value="no-prints">No prints</option>
+						{/if}
+					</select>
+					<Button onclick={applySelling} disabled={!selling || busy}>Apply</Button>
+				</span>
+			{/if}
+			{#if printsOn && one && one.printable && one.hasPreview && (one.mimeType !== 'image/jpeg' || one.printJpeg)}
+				<input
+					bind:this={printInput}
+					type="file"
+					accept="image/jpeg"
+					class="visually-hidden"
+					tabindex="-1"
+					aria-hidden="true"
+					onchange={(e) => {
+						const file = e.currentTarget.files?.[0];
+						if (file) void sendPrintJpeg(file);
+					}}
+				/>
+				<Button onclick={() => printInput?.click()} disabled={busy}>
+					{one.printJpeg ? 'Replace print JPEG' : 'Add print JPEG'}
+				</Button>
+				{#if one.printJpeg}
+					<Button variant="quiet" onclick={removePrintJpeg} disabled={busy}>
+						Remove print JPEG
+					</Button>
+				{/if}
+			{/if}
 			<Button onclick={() => (confirmOpen = true)}><span class="danger">Delete</span></Button>
 			<Button variant="quiet" onclick={() => (selected = [])}>Clear selection</Button>
 		{:else}
 			<span class="muted">
-				{plural(photos.length, 'photo')}. Drag to arrange, or select photos to move, delete or pick
-				the cover.
+				{plural(photos.length, 'photo')}. Drag to arrange, or select photos to move, delete, pick
+				the cover{downloadsOn || printsOn ? ' or choose what clients can do with them' : ''}.
 			</span>
 		{/if}
 	</div>
+	{#if sent !== null}
+		<p class="muted" role="status">Uploading print JPEG… {sent}%</p>
+	{:else if notice}
+		<p class="muted" role="status">{notice}</p>
+	{/if}
+	{#if one && printsOn && one.printable && one.hasPreview}
+		<p class="muted">
+			{#if one.printJpeg}
+				Prints of {one.filename} are made from its print JPEG ({pixels(one.printJpeg)}).
+			{:else if one.needsPrintJpeg}
+				Prints of {one.filename} need a print JPEG: a high-resolution JPEG of the same picture, the same
+				shape. It counts towards your storage.
+			{/if}
+		</p>
+	{/if}
 
 	{#each shown as group (group.folderId ?? 'none')}
 		<div class="group">
@@ -253,6 +408,13 @@
 							</span>
 						</label>
 						{#if photo.id === coverPhotoId}<span class="cover">Cover</span>{/if}
+						{#if (downloadsOn && !photo.downloadable) || (printsOn && (!photo.printable || photo.needsPrintJpeg))}
+							<span class="labels">
+								{#if downloadsOn && !photo.downloadable}<span>View only</span>{/if}
+								{#if printsOn && !photo.printable}<span>No prints</span>
+								{:else if printsOn && photo.needsPrintJpeg}<span>Needs print JPEG</span>{/if}
+							</span>
+						{/if}
 					</li>
 				{/each}
 			</ul>
@@ -387,6 +549,23 @@
 		position: absolute;
 		top: 8px;
 		left: 8px;
+		padding: 2px 8px;
+		border-radius: 999px;
+		background: var(--bg);
+		color: var(--fg);
+		font-size: 12px;
+		font-weight: 600;
+	}
+	.labels {
+		position: absolute;
+		top: 8px;
+		right: 8px;
+		display: grid;
+		justify-items: end;
+		gap: 4px;
+		pointer-events: none;
+	}
+	.labels span {
 		padding: 2px 8px;
 		border-radius: 999px;
 		background: var(--bg);

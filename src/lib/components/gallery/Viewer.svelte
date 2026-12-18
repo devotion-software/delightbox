@@ -85,7 +85,7 @@
 			<button type="button" onclick={() => step(-1)}>Previous</button>
 			<span>{(index ?? 0) + 1} of {photos.length}</span>
 			<button type="button" onclick={() => step(1)}>Next</button>
-			{#if downloadHref}
+			{#if downloadHref && current.downloadable}
 				<!-- eslint-disable-next-line svelte/no-navigation-without-resolve -- the page passes a resolve()d API path -->
 				<a class="download" href={downloadHref(current)} download={current.filename}>
 					Download<span class="visually-hidden"> {current.filename}</span>
@@ -96,7 +96,7 @@
 				<a class="download" href={boughtHref} download={current.filename}>
 					Bought · Download<span class="visually-hidden"> {current.filename}</span>
 				</a>
-			{:else if basket && photoPricePence !== null}
+			{:else if basket && photoPricePence !== null && current.downloadable}
 				{#if basket.wholeAlbum}
 					<span class="in-basket">In your basket with the whole album</span>
 				{:else}

@@ -11,8 +11,10 @@ import {
 	partBytesFor,
 	SINGLE_UPLOAD_MAX_BYTES,
 	type PhotographerData,
+	type StartPrintJpegInput,
 	type StartUploadInput
 } from './data/index.ts';
+import { SHAPE_TOLERANCE } from '#lib/price-list.ts';
 import { analyseMetadata } from '#lib/metadata/index.ts';
 import { albumRemoves } from '#lib/metadata/kinds.ts';
 import { cachedSource } from '#lib/metadata/source.ts';
@@ -53,6 +55,16 @@ export class IncompleteUploadError extends Error {
 }
 
 type Pending = Awaited<ReturnType<PhotographerData['uploads']['get']>>;
+
+/** Whether a print JPEG is the photo's shape, within the tolerance prints allow. */
+export function sameShape(
+	a: { width: number; height: number },
+	b: { width: number; height: number }
+) {
+	if (!a.width || !a.height || !b.width || !b.height) return false;
+	const ratio = a.width / a.height / (b.width / b.height);
+	return Math.abs(ratio - 1) <= SHAPE_TOLERANCE;
+}
 
 /**
  * `deleteSoon` asks the deletion queue to run now rather than at its next minute; files are
@@ -272,6 +284,81 @@ export function uploadService(
 		/** Stops an upload and removes whatever arrived. */
 		async cancel(photoId: string) {
 			await data.uploads.cancel(photoId);
+			deleteSoon();
+		},
+
+		/**
+		 * Print JPEGs (18 Dec 2026). Starts one for a photo in this album: a link to send it to
+		 * storage as image/jpeg. Replaces any unfinished one for the photo.
+		 */
+		async startPrintJpeg(albumId: string, photoId: string, input: StartPrintJpegInput) {
+			await data.photos.get(albumId, photoId);
+			const { upload } = await data.printJpegs.start(photoId, input, { cardRequired });
+			return {
+				photoId,
+				bytes: upload.bytes,
+				url: await storage.uploadLink(upload.key, JPEG),
+				contentType: JPEG
+			};
+		},
+
+		/**
+		 * Checks the print JPEG arrived as declared, is a JPEG, and is the photo's shape (within
+		 * the 1% prints allow), then makes it the photo's. A bad file removes the upload
+		 * (RejectedFileError).
+		 */
+		async completePrintJpeg(albumId: string, photoId: string) {
+			await data.photos.get(albumId, photoId);
+			const { photo, upload } = await data.printJpegs.get(photoId);
+			const stored = await storage.describe(upload.key);
+			if (!stored) throw new IncompleteUploadError(['print']);
+			type Result =
+				| { problem: { reason: string; message: string } }
+				| { size: { width: number; height: number } };
+			const refused = (reason: string, message: string): Result => ({
+				problem: { reason, message }
+			});
+			const problem = await (async (): Promise<Result> => {
+				if (stored.bytes !== upload.bytes)
+					return refused('wrong_size', 'The print JPEG is not the size declared.');
+				if (stored.contentType !== JPEG)
+					return refused('wrong_type', 'The print JPEG was not sent as image/jpeg.');
+				let info: JpegInfo;
+				try {
+					info = await readOriginalHeader(upload.key);
+				} catch (error) {
+					if (!(error instanceof NotJpegError)) throw error;
+					return refused('not_jpeg', 'The print file is not a JPEG.');
+				}
+				const shown = displaySize(info);
+				if (!sameShape(shown, photo))
+					return refused(
+						'wrong_shape',
+						`The print JPEG is ${shown.width} × ${shown.height}: it must be the same shape as ${photo.filename} (${photo.width} × ${photo.height}), so clients' crops fit.`
+					);
+				return { size: shown };
+			})();
+			if ('problem' in problem) {
+				await data.printJpegs.cancel(photoId);
+				deleteSoon();
+				throw new RejectedFileError(problem.problem.reason, problem.problem.message);
+			}
+			const done = await data.printJpegs.finish(photoId, problem.size);
+			deleteSoon();
+			return done;
+		},
+
+		/** Stops an unfinished print JPEG upload and removes whatever arrived. */
+		async cancelPrintJpeg(albumId: string, photoId: string) {
+			await data.photos.get(albumId, photoId);
+			await data.printJpegs.cancel(photoId);
+			deleteSoon();
+		},
+
+		/** Removes a photo's print JPEG. */
+		async removePrintJpeg(albumId: string, photoId: string) {
+			await data.photos.get(albumId, photoId);
+			await data.printJpegs.remove(photoId);
 			deleteSoon();
 		},
 

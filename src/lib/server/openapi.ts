@@ -360,6 +360,31 @@ const SCHEMAS = {
 			originalBytes: { type: 'integer' },
 			takenAt: { type: ['string', 'null'], format: 'date-time' },
 			createdAt: { type: 'string', format: 'date-time' },
+			downloadable: {
+				type: 'boolean',
+				description:
+					"Clients can download it (free or bought, as the album's downloads say); false: view only. The whole album includes only these."
+			},
+			printable: { type: 'boolean', description: 'The photographer allows prints of it' },
+			canPrint: {
+				type: 'boolean',
+				description:
+					'Clients can order prints of it now: allowed, has a preview, and has a JPEG to print from (a JPEG original or a print JPEG)'
+			},
+			needsPrintJpeg: {
+				type: 'boolean',
+				description: 'Prints are allowed, but a print JPEG is needed first'
+			},
+			printJpeg: {
+				type: ['object', 'null'],
+				description:
+					'The JPEG prints are made from instead of the original; counts towards storage',
+				properties: {
+					width: { type: 'integer' },
+					height: { type: 'integer' },
+					bytes: { type: 'integer' }
+				}
+			},
 			thumbUrl: { type: ['string', 'null'], description: 'Valid until linksExpireAt' },
 			previewUrl: { type: ['string', 'null'], description: 'Up to 2560 px on the long edge' }
 		}
@@ -376,6 +401,10 @@ const SCHEMAS = {
 			hasPreview: {
 				type: 'boolean',
 				description: 'False: a file shown as a tile with its name and type; links are null'
+			},
+			downloadable: {
+				type: 'boolean',
+				description: 'Can be downloaded or bought; false: view only'
 			},
 			printable: { type: 'boolean', description: 'Prints can be ordered of it' },
 			waiting: {
@@ -937,6 +966,98 @@ const UPLOAD_PATHS = {
 				properties: { photoIds: { type: 'array', items: { type: 'string' }, maxItems: 1000 } }
 			}),
 			responses: { 204: { description: 'Deleted' }, 404: notFound }
+		}
+	},
+	'/api/v1/albums/{id}/photos/selling': {
+		parameters: [idParam('id')],
+		post: {
+			tags: ['Photos'],
+			summary: 'Choose whether photos can be downloaded and printed',
+			description:
+				"downloadable: clients can download it, free or bought as the album's downloads say; false is view only, and the whole album leaves it out. printable: prints can be ordered of it (a file that is not a JPEG also needs a print JPEG). Give either or both. All photos must be in this album, or none changes.",
+			requestBody: body({
+				type: 'object',
+				required: ['photoIds'],
+				properties: {
+					photoIds: { type: 'array', items: { type: 'string' }, minItems: 1, maxItems: 10000 },
+					downloadable: { type: 'boolean' },
+					printable: { type: 'boolean' }
+				}
+			}),
+			responses: {
+				200: okWith('Changed', {
+					type: 'object',
+					properties: { changed: { type: 'integer' } }
+				}),
+				400: invalid,
+				404: notFound
+			}
+		}
+	},
+	'/api/v1/albums/{id}/photos/{photoId}/print-jpeg': {
+		parameters: [idParam('id'), idParam('photoId')],
+		post: {
+			tags: ['Photos'],
+			summary: 'Start uploading a print JPEG',
+			description:
+				'The high-resolution JPEG prints of this photo are made from, instead of the original. It must be the same shape as the photo (within 1%) and counts towards storage. PUT the file to `url` with the given content type, then call complete. Replaces any unfinished one.',
+			requestBody: body({
+				type: 'object',
+				required: ['bytes'],
+				properties: { bytes: { type: 'integer', minimum: 1, maximum: 500_000_000 } }
+			}),
+			responses: {
+				201: okWith('Started', {
+					type: 'object',
+					properties: {
+						upload: {
+							type: 'object',
+							properties: {
+								photoId: { type: 'string' },
+								bytes: { type: 'integer' },
+								url: { type: 'string' },
+								contentType: { type: 'string', enum: ['image/jpeg'] }
+							}
+						}
+					}
+				}),
+				400: invalid,
+				404: notFound,
+				409: error(
+					'no_preview (clients cannot choose a crop), or new uploads paused: spending_cap, card_needed, payment_overdue, suspended'
+				)
+			}
+		},
+		delete: {
+			tags: ['Photos'],
+			summary: "Remove the photo's print JPEG",
+			responses: { 204: { description: 'Removed' }, 404: notFound }
+		}
+	},
+	'/api/v1/albums/{id}/photos/{photoId}/print-jpeg/complete': {
+		parameters: [idParam('id'), idParam('photoId')],
+		post: {
+			tags: ['Photos'],
+			summary: "Check the print JPEG and make it the photo's",
+			responses: {
+				200: okWith('Done', {
+					type: 'object',
+					properties: { photo: ref('Photo') }
+				}),
+				404: notFound,
+				409: error('incomplete_upload: it has not arrived'),
+				422: error(
+					'rejected_file, with reason wrong_size, wrong_type, not_jpeg or wrong_shape; the upload was removed'
+				)
+			}
+		}
+	},
+	'/api/v1/albums/{id}/photos/{photoId}/print-jpeg/cancel': {
+		parameters: [idParam('id'), idParam('photoId')],
+		post: {
+			tags: ['Photos'],
+			summary: 'Stop an unfinished print JPEG upload',
+			responses: { 204: { description: 'Stopped' }, 404: notFound }
 		}
 	},
 	'/api/v1/albums/{id}/photos/place': {

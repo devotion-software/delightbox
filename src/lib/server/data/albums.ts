@@ -22,6 +22,7 @@ import { MAX_PRICE_PENCE, MIN_PRICE_PENCE, pricesProblem } from '../../prices.ts
 import { accountRemoves, albumRemoves, ordered } from '../../metadata/kinds.ts';
 import { album, designPreset, metadataKindsSchema, photo, photographer } from './schema.ts';
 import { requireWatermark } from './watermarks.ts';
+import { storedBytesSum } from './stored-bytes.ts';
 
 const title = z.string().trim().min(1).max(200);
 const shootDate = z.iso.date().nullable();
@@ -135,7 +136,7 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 				.select({
 					albumId: photo.albumId,
 					photoCount: sql<number>`count(*)`.mapWith(Number),
-					totalBytes: sql<number>`coalesce(sum(${photo.originalBytes}), 0)`.mapWith(Number)
+					totalBytes: storedBytesSum()
 				})
 				.from(photo)
 				.where(and(owned(photo, photographerId), eq(photo.uploadStatus, 'ready')))
@@ -156,7 +157,7 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 		 */
 		async storedBytes() {
 			const [row] = await db
-				.select({ total: sql<number>`coalesce(sum(${photo.originalBytes}), 0)`.mapWith(Number) })
+				.select({ total: storedBytesSum() })
 				.from(photo)
 				.where(and(owned(photo, photographerId), eq(photo.uploadStatus, 'ready')));
 			return row.total;

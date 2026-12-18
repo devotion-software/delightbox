@@ -5,7 +5,7 @@ import { owned, type Context } from './context.ts';
 import { ConflictError, InvalidInputError, NotFoundError, parseInput } from './errors.ts';
 import { requireFolder } from './folders.ts';
 import { writePositions } from './ordering.ts';
-import { album, photo } from './schema.ts';
+import { album, photo, printUpload } from './schema.ts';
 import { queueDeletions } from './housekeeping.ts';
 import { firstPhoto } from './uploads.ts';
 
@@ -15,6 +15,11 @@ const placeInput = z.strictObject({
 	photoIds: ids.min(1),
 	folderId: id.nullable(),
 	beforePhotoId: id.nullable()
+});
+
+const sellingInput = z.strictObject({
+	downloadable: z.boolean().optional(),
+	printable: z.boolean().optional()
 });
 
 // Photos are created by uploads (uploads.ts). Unfinished uploads (pending) are left out of
@@ -161,6 +166,33 @@ export function photoFunctions(ctx: Context, photographerId: string) {
 		},
 
 		/**
+		 * Per-file selling (18 Dec 2026): whether each photo can be downloaded (free or bought,
+		 * as the album says) and offered for prints. Returns how many changed.
+		 */
+		async setSelling(
+			albumId: string,
+			photoIds: string[],
+			values: { downloadable?: boolean; printable?: boolean }
+		) {
+			const list = parseInput(ids.min(1), photoIds);
+			const changes = parseInput(sellingInput, values);
+			if (Object.keys(changes).length === 0) throw new InvalidInputError('Nothing to change', []);
+			return db.transaction(async (tx) => {
+				await requireAlbum(tx, photographerId, albumId);
+				const scope = and(
+					owned(photo, photographerId),
+					eq(photo.albumId, albumId),
+					ready,
+					inArray(photo.id, list)
+				);
+				const found = await tx.select({ id: photo.id }).from(photo).where(scope);
+				if (found.length !== new Set(list).size) throw new NotFoundError('Photo');
+				await tx.update(photo).set(changes).where(scope);
+				return found.length;
+			});
+		},
+
+		/**
 		 * Deletes photos for good and queues their files for deletion. Returns the keys. If the cover went, the
 		 * first remaining photo becomes the cover.
 		 */
@@ -175,13 +207,18 @@ export function photoFunctions(ctx: Context, photographerId: string) {
 						p: photo.previewKey,
 						t: photo.thumbKey,
 						wp: photo.watermarkPreviewKey,
-						wt: photo.watermarkThumbKey
+						wt: photo.watermarkThumbKey,
+						pr: photo.printKey,
+						pu: printUpload.key
 					})
 					.from(photo)
+					.leftJoin(printUpload, eq(printUpload.photoId, photo.id))
 					.where(and(scope, inArray(photo.id, list)));
 				if (rows.length !== new Set(list).size) throw new NotFoundError('Photo');
 				await tx.delete(photo).where(and(scope, inArray(photo.id, list)));
-				const keys = rows.flatMap((r) => [r.o, r.p, r.t, r.wp, r.wt].filter((k) => k !== null));
+				const keys = rows.flatMap((r) =>
+					[r.o, r.p, r.t, r.wp, r.wt, r.pr, r.pu].filter((k) => k !== null)
+				);
 				await queueDeletions(
 					tx,
 					ctx.now(),

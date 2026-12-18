@@ -153,6 +153,8 @@
 				{folders}
 				coverPhotoId={data.album.coverPhotoId}
 				{saver}
+				downloadsOn={data.album.downloadMode !== 'off'}
+				printsOn={data.album.printOrdersEnabled}
 			/>
 		</section>
 

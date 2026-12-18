@@ -1,5 +1,5 @@
 import { deletedForGoodAt, expiryDay } from '../expiry.ts';
-import { canPrint } from '../files.ts';
+import { canPrint, needsPrintJpeg } from '../files.ts';
 import { albumRemoves } from '../metadata/kinds.ts';
 import type { UploadedFonts } from '../design/fonts.ts';
 import { logoView } from './branding.ts';
@@ -102,6 +102,19 @@ export function photoView(p: PhotoRow, links: Links) {
 		originalBytes: p.originalBytes,
 		takenAt: p.takenAt,
 		createdAt: p.createdAt,
+		/** Per-file selling (18 Dec 2026): can be downloaded (free or bought, as the album says). */
+		downloadable: p.downloadable,
+		/** The photographer allows prints of it. */
+		printable: p.printable,
+		/** Whether clients can order prints of it now: allowed, and a JPEG to print from. */
+		canPrint: canPrint(p),
+		/** Allowed, but a print JPEG is needed first. */
+		needsPrintJpeg: needsPrintJpeg(p),
+		/** The print JPEG, if any: its size as shown, and bytes (counted towards storage). */
+		printJpeg:
+			p.printKey && p.printWidth && p.printHeight
+				? { width: p.printWidth, height: p.printHeight, bytes: p.printBytes ?? 0 }
+				: null,
 		...links
 	};
 }
@@ -134,6 +147,9 @@ export function clientPhotoView(
 		| 'originalBytes'
 		| 'mimeType'
 		| 'hasPreview'
+		| 'downloadable'
+		| 'printable'
+		| 'printKey'
 	>,
 	links: Links & { waiting?: boolean }
 ) {
@@ -144,7 +160,9 @@ export function clientPhotoView(
 		waiting: links.waiting ?? false,
 		/** False: a file shown as a tile with its name and type; the links are null. */
 		hasPreview: p.hasPreview,
-		/** Whether prints can be ordered of it (only JPEGs for now). */
+		/** Whether it can be downloaded or bought (18 Dec 2026); false: view only. */
+		downloadable: p.downloadable,
+		/** Whether prints can be ordered of it. */
 		printable: canPrint(p),
 		filename: p.filename,
 		// A file without a preview has no size; galleries lay it out as a square tile.

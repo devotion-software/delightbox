@@ -17,6 +17,7 @@ import {
 	photo,
 	photographer,
 	photoUpload,
+	printUpload,
 	rateLimit,
 	watermark,
 	usageSnapshot,
@@ -206,6 +207,11 @@ export async function snapshot(db: Db, photographerId: string) {
 			.from(photoUpload)
 			.where(eq(photoUpload.photographerId, photographerId))
 			.orderBy(asc(photoUpload.photoId)),
+		printUploads: await db
+			.select()
+			.from(printUpload)
+			.where(eq(printUpload.photographerId, photographerId))
+			.orderBy(asc(printUpload.photoId)),
 		invites: byId(
 			await db.select().from(albumInvite).where(eq(albumInvite.photographerId, photographerId))
 		),

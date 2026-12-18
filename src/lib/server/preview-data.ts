@@ -38,6 +38,9 @@ export async function previewData(data: PhotographerData, albumId: string) {
 			fonts: fontMap(fonts),
 			favouritesEnabled: album.favouritesEnabled
 		},
-		photos: photos.photos.map((p) => clientPhotoView(p, p))
+		// The owner's view has no storage keys; whether there is a print JPEG is enough here.
+		photos: photos.photos.map((p) =>
+			clientPhotoView({ ...p, printKey: p.printJpeg ? 'print-jpeg' : null }, p)
+		)
 	};
 }

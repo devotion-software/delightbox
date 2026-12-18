@@ -14,6 +14,7 @@ import { purgeFunctions } from './purge.ts';
 import { deletionFunctions } from './deletion.ts';
 import { sellerAccountFunctions, sellingFunctions } from './selling.ts';
 import { priceListFunctions } from './price-list.ts';
+import { printJpegFunctions } from './print-jpegs.ts';
 import { clientOrderFunctions, orderFunctions } from './orders.ts';
 import { emailOutboxFunctions } from './email-outbox.ts';
 import { rateLimitFunctions } from './rate-limit.ts';
@@ -44,6 +45,7 @@ export function createDataLayer(ctx: Context) {
 				folders: folderFunctions(ctx, photographerId),
 				photos: photoFunctions(ctx, photographerId),
 				uploads: uploadFunctions(ctx, photographerId),
+				printJpegs: printJpegFunctions(ctx, photographerId),
 				presets: presetFunctions(ctx, photographerId),
 				fonts: fontFunctions(ctx, photographerId),
 				favourites: favouriteFunctions(ctx, photographerId),

@@ -381,6 +381,18 @@ export const photo = mysqlTable(
 		// The kinds of metadata removed in the browser before upload (17 Dec 2026). Null: from
 		// before, or nothing recorded.
 		metadataRemoved: metadataKinds('metadata_removed'),
+		// Per-file selling (18 Dec 2026). Download: can be downloaded or bought, as the album's
+		// download setting says; off is view only. Printable: offered for prints when the album
+		// takes print orders and there is a file to print from (a JPEG original, or a print JPEG).
+		downloadable: boolean('downloadable').notNull().default(true),
+		printable: boolean('printable').notNull().default(true),
+		// A JPEG the photographer uploaded to print from (18 Dec 2026), the same shape as the
+		// photo. Never shown or given to clients; counts towards storage with the original.
+		printKey: varchar('print_key', { length: 255 }),
+		printBytes: bigint('print_bytes', { mode: 'number', unsigned: true }),
+		printWidth: int('print_width', { unsigned: true }),
+		printHeight: int('print_height', { unsigned: true }),
+		printBackedUpAt: utc('print_backed_up_at'),
 		uploadStatus: mysqlEnum('upload_status', ['pending', 'ready']).notNull().default('pending'),
 		// When the original was copied to the backup bucket (step 8b). Null: not yet.
 		backedUpAt: utc('backed_up_at'),
@@ -703,6 +715,27 @@ export const photoUpload = mysqlTable(
 	(t) => [
 		index('photo_upload_photographer').on(t.photographerId, t.createdAt),
 		index('photo_upload_created').on(t.createdAt)
+	]
+);
+
+/**
+ * A print JPEG being uploaded (18 Dec 2026). Its bytes count towards storage until it finishes
+ * or is cancelled; abandoned after a day, like photo uploads.
+ */
+export const printUpload = mysqlTable(
+	'print_upload',
+	{
+		photoId: ref('photo_id')
+			.primaryKey()
+			.references(() => photo.id, { onDelete: 'cascade' }),
+		photographerId: ref('photographer_id').notNull(),
+		key: varchar('key', { length: 255 }).notNull(),
+		bytes: bigint('bytes', { mode: 'number', unsigned: true }).notNull(),
+		createdAt: utc('created_at').notNull()
+	},
+	(t) => [
+		index('print_upload_photographer').on(t.photographerId),
+		index('print_upload_created').on(t.createdAt)
 	]
 );
 

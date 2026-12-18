@@ -148,7 +148,7 @@ export const SOFT_PPI = 150;
 /** The smallest crop, as a share of the largest that fits. */
 const MIN_ZOOM_SHARE = 0.1;
 /** How far a crop's shape may be from its size's (rounding in fractions). */
-const SHAPE_TOLERANCE = 0.01;
+export const SHAPE_TOLERANCE = 0.01;
 
 /** The crop's width over its height, in pixels, for this size turned this way. */
 const cropAspect = (size: Pick<PrintSize, 'widthTenths' | 'heightTenths'>, o: Orientation) =>

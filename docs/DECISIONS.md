@@ -1467,3 +1467,47 @@ always keep camera data and maker notes; the server checks location only.
   only) and libvips, including that the pixels are unchanged.
 - **Not tested yet:** real camera raw and HEIC files from cameras and phones, and real videos
   from phones. To do in step 5.
+
+## Any file type, step 3: what clients can do with each file (Duet task, 18 Dec 2026)
+
+The owner: photographers choose which files can be bought or printed, and a file printed
+through the platform needs a high-resolution JPEG that counts towards storage. Answers to the
+step 3 questions, all the recommended options:
+
+- **Download switch, one per file.** On (the default): downloadable, free or paid as the
+  album's downloads say. Off: view only, in free and paid albums alike. View-only files still
+  show, can be favourited, and can be printed if prints are allowed.
+- **Whole album:** includes only downloadable files, including ones added later. A file
+  bought on its own stays the buyer's if the photographer makes it view only afterwards. Making
+  a file downloadable again brings it back into whole-album orders already paid.
+- **Prints switch, one per file** (default on). Clients can order prints of a file when it is
+  on, the file has a preview (clients choose the crop on it), and there is a JPEG to print
+  from: a JPEG original prints from itself; anything else needs a **print JPEG**.
+- **Print JPEG:** uploaded by the photographer for one photo, sent straight to storage like
+  originals, never shown or given to clients. Checked on completion: arrived at the declared
+  size, sent as `image/jpeg`, really a JPEG, and the same shape as the photo within 1% (so
+  clients' crops, which are fractions of the picture, fit it). Refusals: `wrong_size`,
+  `wrong_type`, `not_jpeg`, `wrong_shape`. Up to 500 MB. Replacing or removing one deletes the
+  old file. A JPEG original may have one too (a print-tuned edit, say); prints then use it.
+- **Resolution:** warn only. Clients see the existing "may look soft" warning below 150 ppi,
+  worked out on the photo's own size; the photographer sees the print JPEG's pixel size.
+  Nothing is refused for being small.
+- **Storage:** print JPEGs count towards stored bytes, the bill and the spending cap like
+  originals; one being uploaded counts towards the upload checks. One left unfinished for a
+  day is cancelled, and kept ones are backed up like originals.
+- **Fulfilment:** print files are cut from the print JPEG when there is one, else the original.
+- **Screens:** in the album, select photos and choose "Clients can…": Download or buy, View
+  only, Order prints, No prints. Tiles are labelled "View only", "No prints" and "Needs print
+  JPEG". With one photo selected: Add, Replace or Remove print JPEG.
+- **API:** `POST /api/v1/albums/{id}/photos/selling`; `POST`/`DELETE
+/api/v1/albums/{id}/photos/{photoId}/print-jpeg`, then `.../complete` or `.../cancel`. Owner
+  photo views gain `downloadable`, `printable`, `canPrint`, `needsPrintJpeg` and `printJpeg`;
+  client photo views gain `downloadable`. Downloads of a view-only file answer 403
+  `not_downloadable`.
+- **Database:** `photo.downloadable` and `photo.printable` (default true), nullable
+  `print_key`, `print_bytes`, `print_width`, `print_height`, `print_backed_up_at`, and a
+  `print_upload` table, added only. The release still running during a deploy ignores them:
+  everything stays downloadable and printable as before.
+- **Not covered:** a file without a preview cannot be printed, even with a print JPEG, because
+  clients have nothing to choose a crop on. Step 4 (HEIC previews in more browsers) makes more
+  files printable.

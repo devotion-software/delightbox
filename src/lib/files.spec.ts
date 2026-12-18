@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { canPrint, fileTypeLabel } from './files.ts';
+import { canPrint, fileTypeLabel, needsPrintJpeg } from './files.ts';
 
 describe('files of any type', () => {
 	it('names a file type from its extension', () => {
@@ -10,9 +10,17 @@ describe('files of any type', () => {
 		expect(fileTypeLabel('weird.<script>')).toBe('File');
 	});
 
-	it('offers prints only of JPEGs with a preview', () => {
-		expect(canPrint({ mimeType: 'image/jpeg', hasPreview: true })).toBe(true);
-		expect(canPrint({ mimeType: 'image/heic', hasPreview: true })).toBe(false);
-		expect(canPrint({ mimeType: 'image/jpeg', hasPreview: false })).toBe(false);
+	it('offers prints when allowed, with a preview and a JPEG to print from', () => {
+		const file = { mimeType: 'image/jpeg', hasPreview: true, printable: true, printKey: null };
+		expect(canPrint(file)).toBe(true);
+		expect(needsPrintJpeg(file)).toBe(false);
+		expect(canPrint({ ...file, printable: false })).toBe(false);
+		expect(canPrint({ ...file, hasPreview: false })).toBe(false);
+		const heic = { ...file, mimeType: 'image/heic' };
+		expect(canPrint(heic)).toBe(false);
+		expect(needsPrintJpeg(heic)).toBe(true);
+		expect(canPrint({ ...heic, printKey: 'a/b/c/print-x.jpg' })).toBe(true);
+		expect(needsPrintJpeg({ ...heic, printKey: 'a/b/c/print-x.jpg' })).toBe(false);
+		expect(needsPrintJpeg({ ...heic, printable: false })).toBe(false);
 	});
 });

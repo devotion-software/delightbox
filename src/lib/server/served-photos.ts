@@ -2,6 +2,7 @@ import { fontMap } from './branding.ts';
 import { clientOrders, forPhotographer, type PhotographerData } from './data/index.ts';
 import type { OrderWithItems } from './data/orders.ts';
 import type { Gallery } from './gallery-access.ts';
+import { canPrint } from '../files.ts';
 import { createPhotoLinks, inAlbumOrder, type Viewer } from './photo-links.ts';
 import { printSaleOf, saleOf } from './selling.ts';
 import { storage } from './storage/index.ts';
@@ -114,12 +115,15 @@ export async function allClientPhotos(gallery: Gallery) {
 	return { photos, linksExpireAt };
 }
 
-/** A client gallery's photo IDs in album order (pricing a basket, step 27). */
+/** A client gallery's downloadable photo IDs in album order (pricing a basket, step 27). */
 export async function clientPhotoIds(gallery: Gallery) {
-	return (await clientPhotoShapes(gallery)).map((p) => p.id);
+	return (await clientPhotoShapes(gallery)).filter((p) => p.downloadable).map((p) => p.id);
 }
 
-/** The gallery's photos in album order with their sizes, for checking print crops (step 32). */
+/**
+ * The gallery's photos in album order with their sizes (for checking print crops, step 32) and
+ * whether each can be downloaded and printed (18 Dec 2026).
+ */
 export async function clientPhotoShapes(gallery: Gallery) {
 	const data = forPhotographer(gallery.photographerId);
 	const [folders, photos] = await Promise.all([
@@ -129,7 +133,13 @@ export async function clientPhotoShapes(gallery: Gallery) {
 	return inAlbumOrder(
 		photos,
 		folders.map((f) => f.id)
-	).map((p) => ({ id: p.id, width: p.width, height: p.height }));
+	).map((p) => ({
+		id: p.id,
+		width: p.width,
+		height: p.height,
+		downloadable: p.downloadable,
+		printable: canPrint(p)
+	}));
 }
 
 /** The gallery's prints for clients (step 32): sizes on sale and postage; null when off. */

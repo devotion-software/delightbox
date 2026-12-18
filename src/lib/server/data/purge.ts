@@ -7,6 +7,7 @@ import {
 	photo,
 	photographer,
 	photoUpload,
+	printUpload,
 	uploadedFont,
 	user,
 	watermark
@@ -28,13 +29,17 @@ async function queuePhotoFiles(
 			t: photo.thumbKey,
 			wp: photo.watermarkPreviewKey,
 			wt: photo.watermarkThumbKey,
+			pr: photo.printKey,
+			pu: printUpload.key,
 			multipartId: photoUpload.multipartId
 		})
 		.from(photo)
 		.leftJoin(photoUpload, eq(photoUpload.photoId, photo.id))
+		.leftJoin(printUpload, eq(printUpload.photoId, photo.id))
 		.where(where);
+	/** Watermarked copies and print JPEGs (finished or on their way up). */
 	const copies = (r: (typeof rows)[number]) =>
-		[r.wp, r.wt].filter((k) => k !== null).map((key) => ({ key }));
+		[r.wp, r.wt, r.pr, r.pu].filter((k) => k !== null).map((key) => ({ key }));
 	await queueDeletions(
 		exec,
 		now,

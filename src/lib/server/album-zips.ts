@@ -43,8 +43,9 @@ async function photosFor(
 		data.folders.list(gallery.albumId),
 		data.photos.list(gallery.albumId)
 	]);
+	// Only files that can be downloaded (18 Dec 2026).
 	const ordered = inAlbumOrder(
-		all,
+		all.filter((p) => p.downloadable),
 		folders.map((f) => f.id)
 	);
 	switch (choice.kind) {

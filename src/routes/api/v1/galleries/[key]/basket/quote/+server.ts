@@ -36,11 +36,16 @@ export const POST: RequestHandler = api(async (event) => {
 		// Downloads that are not paid price nothing: any asked for come back as missing.
 		const downloads = priceBasket(
 			sale ?? { photoPricePence: null, albumPricePence: null },
-			photos.map((p) => p.id),
+			// Only files that can be downloaded (18 Dec 2026); others come back as missing.
+			photos.filter((p) => p.downloadable).map((p) => p.id),
 			basket
 		);
 		const printQuote = prints
-			? pricePrints(prints, photos, basket.prints)
+			? pricePrints(
+					prints,
+					photos.filter((p) => p.printable),
+					basket.prints
+				)
 			: basket.prints.length
 				? {
 						lines: [],

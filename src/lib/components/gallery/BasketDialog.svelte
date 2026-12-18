@@ -135,14 +135,17 @@
 	}
 
 	const byId = $derived(new Map(photos.map((p) => [p.id, p])));
-	const quote = $derived(basket.quote(photos.map((p) => p.id)));
-	const printQuote = $derived(printPrices ? basket.printQuote(photos) : null);
+	// Only files that can be downloaded, and printed (18 Dec 2026: set per file).
+	const quote = $derived(basket.quote(photos.filter((p) => p.downloadable).map((p) => p.id)));
+	const printQuote = $derived(
+		printPrices ? basket.printQuote(photos.filter((p) => p.printable)) : null
+	);
 	const total = $derived(quote.totalPence + (printQuote?.totalPence ?? 0));
 	const hasDownloads = $derived(basket.wholeAlbum || quote.lines.length > 0);
 	const hasPrints = $derived((printQuote?.lines.length ?? 0) > 0);
 	const favouritesToAdd = $derived(
 		favourites && !basket.wholeAlbum
-			? photos.filter((p) => favourites.has(p.id) && !basket.photoIds.has(p.id))
+			? photos.filter((p) => p.downloadable && favourites.has(p.id) && !basket.photoIds.has(p.id))
 			: []
 	);
 </script>

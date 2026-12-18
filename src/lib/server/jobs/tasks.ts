@@ -144,6 +144,19 @@ export function createTasks({
 			}
 			if (due.length < 100 || !timeLeft()) break;
 		}
+		// Print JPEGs (18 Dec 2026) likewise.
+		for (;;) {
+			const due = await housekeeping.abandonedPrintUploads(100);
+			for (const { photographerId, photoId } of due) {
+				try {
+					await data.forPhotographer(photographerId).printJpegs.cancel(photoId);
+					cancelled++;
+				} catch (error) {
+					if (!(error instanceof NotFoundError)) throw error;
+				}
+			}
+			if (due.length < 100 || !timeLeft()) break;
+		}
 		if (cancelled) await deleteQueuedFiles(timeLeft);
 		return `cancelled ${cancelled} uploads`;
 	}
@@ -170,7 +183,27 @@ export function createTasks({
 			await housekeeping.backups.markDone(done);
 			copied += done.length;
 		}
-		return `backed up ${copied} originals${failed.length ? `, ${failed.length} failed` : ''}`;
+		// Print JPEGs (18 Dec 2026), the same way.
+		const failedPrints: string[] = [];
+		while (failedPrints.length < BACKUP_MAX_FAILURES && timeLeft()) {
+			const due = await housekeeping.printBackups.due(BACKUP_BATCH, failedPrints);
+			if (due.length === 0) break;
+			const done: { id: string; key: string }[] = [];
+			await inParallel(due, BACKUP_COPIES_AT_ONCE, async (p) => {
+				try {
+					const bytes = await storage.backUp(p.key);
+					if (bytes !== p.bytes) throw new Error(`copy is ${bytes} bytes, expected ${p.bytes}`);
+					done.push({ id: p.id, key: p.key });
+				} catch (error) {
+					failedPrints.push(p.id);
+					log(`[jobs] backup of ${p.id}'s print JPEG failed, will retry: ${String(error)}`);
+				}
+			});
+			await housekeeping.printBackups.markDone(done);
+			copied += done.length;
+		}
+		const failures = failed.length + failedPrints.length;
+		return `backed up ${copied} files${failures ? `, ${failures} failed` : ''}`;
 	}
 
 	/** The CRC-32 of one stored file, and how many bytes it has. null: file is not there. */

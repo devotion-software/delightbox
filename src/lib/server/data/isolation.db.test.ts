@@ -50,6 +50,10 @@ beforeAll(async () => {
 	});
 	aProductId = list.products[0].id;
 	aSizeId = list.products[0].sizes[0].id;
+	// A's print JPEGs (18 Dec 2026): one finished, one still uploading.
+	await a.me.printJpegs.start(a.photoIds[0], { bytes: 5000 });
+	await a.me.printJpegs.finish(a.photoIds[0], { width: 4000, height: 3000 });
+	await a.me.printJpegs.start(a.photoIds[1], { bytes: 6000 });
 	const design = startingDesign('studio');
 	await a.me.albums.setDesign(a.albumId, {
 		...design,
@@ -601,6 +605,56 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 
+	// Per-file selling and print JPEGs (18 Dec 2026)
+	{
+		fn: 'photos.setSelling',
+		does: "makes A's photo view only",
+		call: (d) => d.photos.setSelling(a.albumId, [a.photoIds[0]], { downloadable: false }),
+		error: NotFoundError
+	},
+	{
+		fn: 'photos.setSelling',
+		does: "stops prints of A's photo through B's album",
+		call: (d) => d.photos.setSelling(b.albumId, [a.photoIds[0]], { printable: false }),
+		error: NotFoundError
+	},
+	{
+		fn: 'printJpegs.start',
+		does: "starts a print JPEG for A's photo",
+		call: (d) => d.printJpegs.start(a.photoIds[2], { bytes: 1000 }),
+		error: NotFoundError
+	},
+	{
+		fn: 'printJpegs.start',
+		does: "replaces A's unfinished print JPEG upload",
+		call: (d) => d.printJpegs.start(a.photoIds[1], { bytes: 1000 }),
+		error: NotFoundError
+	},
+	{
+		fn: 'printJpegs.get',
+		does: "reads A's print JPEG upload",
+		call: (d) => d.printJpegs.get(a.photoIds[1]),
+		error: NotFoundError
+	},
+	{
+		fn: 'printJpegs.finish',
+		does: "finishes A's print JPEG upload",
+		call: (d) => d.printJpegs.finish(a.photoIds[1], { width: 4000, height: 3000 }),
+		error: NotFoundError
+	},
+	{
+		fn: 'printJpegs.cancel',
+		does: "cancels A's print JPEG upload",
+		call: (d) => d.printJpegs.cancel(a.photoIds[1]),
+		error: NotFoundError
+	},
+	{
+		fn: 'printJpegs.remove',
+		does: "removes A's print JPEG",
+		call: (d) => d.printJpegs.remove(a.photoIds[0]),
+		error: NotFoundError
+	},
+
 	// Purge
 	{
 		fn: 'purge.album',
@@ -795,7 +849,8 @@ describe('isolation between photographers', () => {
 				.where(and(eq(photo.photographerId, id), eq(photo.uploadStatus, 'ready')));
 			return row.total;
 		};
-		const [aTotal, bTotal] = [await bytesOf(a.id), await bytesOf(b.id)];
+		// Print JPEGs count too (18 Dec 2026): A has one of 5000 bytes.
+		const [aTotal, bTotal] = [(await bytesOf(a.id)) + 5000, await bytesOf(b.id)];
 		expect(aTotal).toBeGreaterThan(bTotal);
 		expect(await env.data.forPhotographer(b.id).albums.storedBytes()).toBe(bTotal);
 		expect(await env.data.forPhotographer(a.id).albums.storedBytes()).toBe(aTotal);

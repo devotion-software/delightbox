@@ -11,7 +11,10 @@ import type { MadeFile } from './print-zip.ts';
 // as the zip downloads (print-zip.ts); nothing is stored. Pure parts here are unit-tested.
 
 type Shape = { width: number; height: number };
-/** What a print needs of its photo: the original's key and its size as shown. */
+/**
+ * What a print needs of its photo: the key of the JPEG to cut from (its print JPEG, or the
+ * original) and that file's size as shown.
+ */
 export type PrintPhoto = Shape & { id: string; originalKey: string };
 
 /** The crop in pixels of the original, turned the right way up. Never outside the photo. */

@@ -87,12 +87,17 @@
 		printNotice = '';
 		printPanel?.open(photo);
 	}
-	/** "Order prints": the basket when it has prints, otherwise the first photo's print panel. */
+	/** The first photo prints can be ordered of, if any (18 Dec 2026: set per file). */
+	const firstPrintable = $derived(allPhotos.find((p) => p.printable) ?? null);
+	/**
+	 * "Order prints": the basket when it has prints, otherwise the first printable photo's
+	 * print panel.
+	 */
 	function orderPrints() {
 		if (buying?.prints.length) basketDialog?.open();
-		else if (allPhotos[0]) {
-			viewer?.open(allPhotos[0]);
-			orderPrint(allPhotos[0]);
+		else if (firstPrintable) {
+			viewer?.open(firstPrintable);
+			orderPrint(firstPrintable);
 		}
 	}
 	function wholeAlbum() {
@@ -315,7 +320,7 @@
 				<button type="button" class="action" onclick={() => basketDialog?.open()}>
 					Basket ({buying.count})
 				</button>
-				{#if printing}
+				{#if printing && (firstPrintable || buying.prints.length)}
 					<button type="button" class="action" onclick={orderPrints}>Order prints</button>
 				{/if}
 				{#if sale && sale.albumPricePence !== null && !buying.wholeAlbum}

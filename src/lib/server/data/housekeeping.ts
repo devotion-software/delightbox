@@ -24,6 +24,7 @@ import {
 	photo,
 	photographer,
 	photoUpload,
+	printUpload,
 	scheduledTask,
 	storageDeletion,
 	usageSnapshot,
@@ -167,7 +168,7 @@ export function housekeepingFunctions(ctx: Context) {
 		async sampleUsage(day: string = ukToday(ctx.now())) {
 			const [result] = await db.execute(sql`
 				insert ignore into ${usageSnapshot} (photographer_id, day, bytes, taken_at)
-				select p.id, ${day}, coalesce(sum(ph.original_bytes), 0), ${ctx.now()}
+				select p.id, ${day}, coalesce(sum(ph.original_bytes + coalesce(ph.print_bytes, 0)), 0), ${ctx.now()}
 				from ${photographer} p
 				left join ${photo} ph on ph.photographer_id = p.id and ph.upload_status = 'ready'
 				where not exists (
@@ -235,6 +236,44 @@ export function housekeepingFunctions(ctx: Context) {
 				.where(and(lte(photoUpload.createdAt, cutoff), isNull(album.deletedAt)))
 				.orderBy(asc(photoUpload.createdAt))
 				.limit(limit);
+		},
+
+		/** Print JPEG uploads left unfinished for a day (18 Dec 2026). */
+		abandonedPrintUploads(limit: number) {
+			const cutoff = new Date(ctx.now().getTime() - ABANDONED_UPLOAD_HOURS * 3_600_000);
+			return db
+				.select({ photographerId: printUpload.photographerId, photoId: printUpload.photoId })
+				.from(printUpload)
+				.where(lte(printUpload.createdAt, cutoff))
+				.orderBy(asc(printUpload.createdAt))
+				.limit(limit);
+		},
+
+		/** Print JPEGs not yet copied to the backup bucket (18 Dec 2026). */
+		printBackups: {
+			due(limit: number, skip: string[] = []) {
+				return db
+					.select({ id: photo.id, key: photo.printKey, bytes: photo.printBytes })
+					.from(photo)
+					.where(
+						and(
+							isNotNull(photo.printKey),
+							isNull(photo.printBackedUpAt),
+							skip.length ? notInArray(photo.id, skip) : undefined
+						)
+					)
+					.orderBy(asc(photo.id))
+					.limit(limit) as Promise<{ id: string; key: string; bytes: number }[]>;
+			},
+
+			/** Marks each copied, unless its print JPEG was replaced meanwhile. */
+			async markDone(done: { id: string; key: string }[]) {
+				for (const { id, key } of done)
+					await db
+						.update(photo)
+						.set({ printBackedUpAt: ctx.now() })
+						.where(and(eq(photo.id, id), eq(photo.printKey, key)));
+			}
 		},
 
 		backups: {

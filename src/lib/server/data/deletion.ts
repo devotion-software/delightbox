@@ -4,6 +4,7 @@ import { owned, type Context } from './context.ts';
 import { UNPAID_STATUSES } from './billing.ts';
 import { NotFoundError } from './errors.ts';
 import { album, contentReport, deletionCode, invoice, photo, photographer } from './schema.ts';
+import { storedBytesSum } from './stored-bytes.ts';
 
 // Account deletion (step 25): what would go, and the emailed code that confirms it. The purge
 // itself is purge.account(); src/lib/server/account-deletion.ts runs the whole thing.
@@ -29,7 +30,7 @@ export function deletionFunctions(ctx: Context, photographerId: string) {
 				db
 					.select({
 						n: count(),
-						bytes: sql<number>`coalesce(sum(${photo.originalBytes}), 0)`.mapWith(Number)
+						bytes: storedBytesSum()
 					})
 					.from(photo)
 					.where(and(owned(photo, photographerId), eq(photo.uploadStatus, 'ready'))),

@@ -39,6 +39,8 @@ export async function downloadPhoto(
 		if (e instanceof NotFoundError) return apiError(404, 'not_found');
 		throw e;
 	}
+	// View only (18 Dec 2026).
+	if (!photo.downloadable) return apiError(403, 'not_downloadable');
 	return originalResponse(photo);
 }
 

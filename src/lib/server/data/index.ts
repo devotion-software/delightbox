@@ -37,6 +37,7 @@ export {
 	SINGLE_UPLOAD_MAX_BYTES,
 	type StartUploadInput
 } from './uploads.ts';
+export { MAX_PRINT_JPEG_BYTES, type StartPrintJpegInput } from './print-jpegs.ts';
 export { RESTORE_WINDOW_DAYS } from './context.ts';
 export type { PhotographerData } from './layer.ts';
 export type { Housekeeping } from './housekeeping.ts';

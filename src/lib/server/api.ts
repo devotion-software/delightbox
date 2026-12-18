@@ -111,6 +111,13 @@ export const inputs = {
 		brandColour: z.string().nullable().optional()
 	}),
 	emailWording: z.strictObject({ subject: z.string(), message: z.string() }),
+	/** Per-file selling (18 Dec 2026). */
+	photoSelling: z.strictObject({
+		photoIds: z.array(z.string()).min(1).max(10_000),
+		downloadable: z.boolean().optional(),
+		printable: z.boolean().optional()
+	}),
+	startPrintJpeg: z.strictObject({ bytes: z.number() }),
 	/** The metadata new albums remove at upload (17 Dec 2026). */
 	uploadSettings: z.strictObject({ metadataRemove: z.array(z.enum(METADATA_KINDS)) }),
 	sendGallery: z.strictObject({

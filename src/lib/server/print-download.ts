@@ -49,9 +49,17 @@ export async function printFilesResponse(photographerId: string, orderId: string
 	const limit = await checkLimit('printFiles', { account: photographerId });
 	if (!limit.allowed) return tooManyRequests(limit);
 	// Also from a deleted album still in its restore window; purged photos show as unavailable.
-	const photos: PrintPhoto[] = await me.photos.forPrints(
-		order.albumId,
-		order.prints.map((p) => p.photoId)
+	// Cut from the photo's print JPEG when it has one (18 Dec 2026), else from the original.
+	// Crops are fractions of the picture, and a print JPEG is the photo's shape, so they fit.
+	const photos: PrintPhoto[] = (
+		await me.photos.forPrints(
+			order.albumId,
+			order.prints.map((p) => p.photoId)
+		)
+	).map((p) =>
+		p.printKey && p.printWidth && p.printHeight
+			? { id: p.id, originalKey: p.printKey, width: p.printWidth, height: p.printHeight }
+			: { id: p.id, originalKey: p.originalKey, width: p.width, height: p.height }
 	);
 	const studio = (await me.photographer.get()).businessName;
 

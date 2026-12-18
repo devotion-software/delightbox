@@ -15,6 +15,7 @@ import {
 	photographer,
 	user
 } from './schema.ts';
+import { storedBytesSum } from './stored-bytes.ts';
 
 // The platform admin (step 24). Deliberately unscoped: an admin looks across every account.
 // Only /admin reaches it, after hooks.server.ts has checked the signed-in email against
@@ -82,7 +83,7 @@ export function adminFunctions(ctx: Context) {
 				db
 					.select({
 						id: photo.photographerId,
-						bytes: sql<number>`coalesce(sum(${photo.originalBytes}), 0)`.mapWith(Number)
+						bytes: storedBytesSum()
 					})
 					.from(photo)
 					.where(and(inArray(photo.photographerId, ids), eq(photo.uploadStatus, 'ready')))
@@ -160,7 +161,7 @@ export function adminFunctions(ctx: Context) {
 				.select({
 					albumId: photo.albumId,
 					photoCount: count(),
-					bytes: sql<number>`coalesce(sum(${photo.originalBytes}), 0)`.mapWith(Number)
+					bytes: storedBytesSum()
 				})
 				.from(photo)
 				.where(and(eq(photo.photographerId, photographerId), eq(photo.uploadStatus, 'ready')))

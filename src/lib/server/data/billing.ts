@@ -15,7 +15,16 @@ import {
 import { MIN_CAP_PENCE, uploadBlock } from '../../billing.ts';
 import type { Context, Executor } from './context.ts';
 import { InvalidInputError, NotFoundError } from './errors.ts';
-import { billingCustomer, invoice, photo, photographer, stripeEvent, user } from './schema.ts';
+import {
+	billingCustomer,
+	invoice,
+	photo,
+	photographer,
+	printUpload,
+	stripeEvent,
+	user
+} from './schema.ts';
+import { storedBytesSum } from './stored-bytes.ts';
 
 // Stripe billing records (step 22): a photographer's Stripe customer and card, and their
 // monthly invoices. Amounts are pence (CLAUDE.md rule 7).
@@ -53,7 +62,7 @@ export async function lockPhotographer(tx: Executor, photographerId: string) {
 
 /**
  * Whether this photographer may start storing `addingBytes` more (step 23). Counts finished
- * originals and uploads in progress.
+ * originals, print JPEGs and uploads in progress.
  */
 export async function uploadBlockFor(
 	db: Executor,
@@ -66,11 +75,16 @@ export async function uploadBlockFor(
 		.from(photographer)
 		.where(eq(photographer.id, photographerId));
 	if (!me) throw new NotFoundError('Photographer');
-	const [[stored], [customer], [unpaid]] = await Promise.all([
+	const [[stored], [printing], [customer], [unpaid]] = await Promise.all([
 		db
-			.select({ bytes: sql<number>`coalesce(sum(${photo.originalBytes}), 0)`.mapWith(Number) })
+			.select({ bytes: storedBytesSum() })
 			.from(photo)
 			.where(eq(photo.photographerId, photographerId)),
+		// Print JPEGs on their way up (18 Dec 2026).
+		db
+			.select({ bytes: sql<number>`coalesce(sum(${printUpload.bytes}), 0)`.mapWith(Number) })
+			.from(printUpload)
+			.where(eq(printUpload.photographerId, photographerId)),
 		db
 			.select({ card: billingCustomer.paymentMethodId })
 			.from(billingCustomer)
@@ -83,7 +97,7 @@ export async function uploadBlockFor(
 			)
 	]);
 	return uploadBlock({
-		storedBytes: stored.bytes,
+		storedBytes: stored.bytes + printing.bytes,
 		addingBytes,
 		capPence: me.cap,
 		cardRequired: options.cardRequired,
