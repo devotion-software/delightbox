@@ -187,7 +187,7 @@ export class UploadQueue {
 			item.status = 'preparing';
 			item.prepared ??= await prepare(item.file, this.options.metadataRemove());
 			const p = item.prepared;
-			item.note = p.metadataNote ?? '';
+			item.note = [p.metadataNote, p.previewNote].filter(Boolean).join(' ');
 			item.total = p.original.size + (p.preview?.size ?? 0) + (p.thumb?.size ?? 0);
 			if (signal.aborted) throw new AbortedError();
 			const { upload } = await withRetries(

@@ -1511,3 +1511,28 @@ step 3 questions, all the recommended options:
 - **Not covered:** a file without a preview cannot be printed, even with a print JPEG, because
   clients have nothing to choose a crop on. Step 4 (HEIC previews in more browsers) makes more
   files printable.
+
+## Any file type, step 4: HEIC previews in Chrome, Edge and Firefox (Duet task, 18 Dec 2026)
+
+The owner chose device decoders only: nothing that decodes HEVC is shipped, so there is no
+patent licence question.
+
+- **Order tried:** the browser's own decoding first (Safari opens HEIC itself), then the
+  computer's HEVC decoder through WebCodecs (`VideoDecoder`), then the file tile as before.
+- **How:** `src/lib/heic/heif.ts` reads the file's structure (the main picture, its grid of
+  tiles, each tile's bytes, the HEVC settings and the turn: `irot` and `imir`, applied in the
+  order listed). `src/lib/upload/heic.ts` checks the settings with `isConfigSupported`,
+  decodes each tile as a still frame, draws it into place and cuts off the tiles' overhang.
+  The usual preview and thumbnail are made from that. Only the preview is new; the original
+  is uploaded unchanged.
+- **Limits:** up to 200 megapixels and 4096 tiles, 30 seconds. Past those, or if anything
+  fails, the file is a tile.
+- **Without a decoder** the uploader notes "No preview: this browser cannot read HEIC photos on
+  this computer", and says Safari, or a computer that can play HEVC video, would make one.
+- **Tested:** real HEIC files from macOS (`sips`), as iPhones make them (512-pixel tiles, the
+  Main Still Picture profile): structure and turns in unit tests; previews in Google Chrome on
+  a Mac (colours of each quarter, a quarter turn); the fallback in Playwright's Chromium, which
+  has no HEVC decoder. A 48-megapixel HEIC made its preview in under a second.
+- **Not tested yet:** Edge and Firefox (Playwright cannot drive the installed Firefox),
+  Windows and Android, and photos straight from iPhones and Android phones (step 5). `clap`
+  (a crop some cameras store) is ignored; iPhones do not use it.

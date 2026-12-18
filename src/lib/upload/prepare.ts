@@ -1,7 +1,9 @@
 import { displaySize, NotJpegError, readJpeg, TruncatedJpegError } from '#lib/jpeg/read.ts';
 import { applyToBlob } from '#lib/metadata/edits.ts';
 import { analyseMetadata, type MetadataResult } from '#lib/metadata/index.ts';
+import { isHeic } from '#lib/heic/heif.ts';
 import { describeKinds, type MetadataKind } from '#lib/metadata/kinds.ts';
+import { decodeHeic, NoDecoderError } from './heic.ts';
 import { blobSource } from '#lib/metadata/source.ts';
 import {
 	extensionOf,
@@ -51,7 +53,13 @@ export type Prepared = {
 	metadataRemoved: MetadataKind[];
 	/** For the photographer when the choice could not all be applied to this file; else null. */
 	metadataNote: string | null;
+	/** For the photographer when a photo got no preview and another browser could make one. */
+	previewNote: string | null;
 };
+
+/** Said when a HEIC photo gets no preview because this computer cannot decode it. */
+export const HEIC_NO_DECODER_NOTE =
+	'No preview: this browser cannot read HEIC photos on this computer. Upload it from Safari, or a computer that can play HEVC video, to give it one.';
 
 export class UnsupportedFileError extends Error {
 	constructor(message: string) {
@@ -251,6 +259,28 @@ async function fromVideo(file: File): Promise<Picture | null> {
 	}
 }
 
+/**
+ * A HEIC photo decoded with the computer's own HEVC decoder (Chrome, Edge, Firefox), for
+ * browsers that cannot open HEIC themselves. `noDecoder`: none here, so the uploader can say.
+ */
+async function fromHeic(file: File): Promise<Picture | 'noDecoder' | null> {
+	try {
+		const { canvas, orientation } = await decodeHeic(new Uint8Array(await file.arrayBuffer()));
+		return {
+			source: canvas,
+			width: canvas.width,
+			height: canvas.height,
+			orientation,
+			close: () => {
+				canvas.width = 0;
+				canvas.height = 0;
+			}
+		};
+	} catch (error) {
+		return error instanceof NoDecoderError ? 'noDecoder' : null;
+	}
+}
+
 /** The best picture this browser can make of a file that is not a JPEG, or null. */
 async function pictureOf(file: File, head: Uint8Array): Promise<Picture | null> {
 	const ext = extensionOf(file.name);
@@ -258,6 +288,14 @@ async function pictureOf(file: File, head: Uint8Array): Promise<Picture | null> 
 	if (file.size > PICTURE_MAX_BYTES) return null;
 	if (RAW_EXTENSIONS.has(ext)) return fromRaw(file);
 	if (isTiff(head)) return (await decodedByBrowser(file)) ?? fromTiff(file);
+	if (isHeic(head)) {
+		// Safari opens HEIC itself; elsewhere the computer's HEVC decoder may.
+		const own = await decodedByBrowser(file);
+		if (own) return own;
+		const decoded = await fromHeic(file);
+		if (decoded === 'noDecoder') throw new NoDecoderError();
+		return decoded;
+	}
 	if (file.type.startsWith('image/') || IMAGE_EXTENSIONS.has(ext)) return decodedByBrowser(file);
 	return null;
 }
@@ -283,7 +321,8 @@ async function prepareJpeg(file: File, remove: readonly MetadataKind[]): Promise
 			height: shown.height,
 			takenAt: info.takenAt && !remove.includes('dates') ? `${info.takenAt}Z` : null,
 			metadataRemoved: removed,
-			metadataNote: note
+			metadataNote: note,
+			previewNote: null
 		};
 	} finally {
 		picture.close();
@@ -292,7 +331,7 @@ async function prepareJpeg(file: File, remove: readonly MetadataKind[]): Promise
 
 /** `remove`: the kinds of metadata the album removes. */
 export async function prepare(file: File, remove: readonly MetadataKind[]): Promise<Prepared> {
-	const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
+	const head = new Uint8Array(await file.slice(0, 64).arrayBuffer());
 	if (isJpeg(head)) return prepareJpeg(file, remove);
 
 	const { original, removed, note } = await withoutMetadata(
@@ -307,10 +346,22 @@ export async function prepare(file: File, remove: readonly MetadataKind[]): Prom
 		contentType: 'application/octet-stream' as const,
 		takenAt: null,
 		metadataRemoved: removed,
-		metadataNote: note
+		metadataNote: note,
+		previewNote: null
 	};
 	// The preview comes from the file as chosen (metadata never changes the picture).
-	const picture = await pictureOf(file, head).catch(() => null);
+	const picture = await pictureOf(file, head).catch((error: unknown) =>
+		error instanceof NoDecoderError ? ('noDecoder' as const) : null
+	);
+	if (picture === 'noDecoder')
+		return {
+			...asIs,
+			previewNote: HEIC_NO_DECODER_NOTE,
+			preview: null,
+			thumb: null,
+			width: 0,
+			height: 0
+		};
 	if (!picture) return { ...asIs, preview: null, thumb: null, width: 0, height: 0 };
 	try {
 		const made = await previews(picture);
