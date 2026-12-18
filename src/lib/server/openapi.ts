@@ -173,13 +173,28 @@ const SCHEMAS = {
 			publishedAt: { type: ['string', 'null'], format: 'date-time' },
 			keepLocation: {
 				type: 'boolean',
-				description: 'When false (default), uploads must have no GPS data; the server checks.'
+				description: 'False when metadataRemove includes location. Kept for older apps.'
 			},
+			metadataRemove: ref('MetadataKinds'),
 			photoCount: { type: 'integer' },
 			totalBytes: { type: 'integer', description: 'Original files, in bytes' },
 			createdAt: { type: 'string', format: 'date-time' },
 			updatedAt: { type: 'string', format: 'date-time' }
 		}
+	},
+	MetadataKinds: {
+		type: 'array',
+		uniqueItems: true,
+		items: {
+			type: 'string',
+			enum: ['location', 'dates', 'camera', 'creator', 'captions', 'other']
+		},
+		description:
+			'Kinds of metadata removed from files before upload (17 Dec 2026). Apps remove them ' +
+			'themselves; the server checks only that location is gone, refusing the upload ' +
+			'(location_data) in formats it can be removed from: JPEG, PNG, WebP, TIFF, HEIC, AVIF, ' +
+			'raw files and MP4/MOV videos. Raw files keep camera and other; videos can lose only ' +
+			'location. Colour profiles and orientation are always kept.'
 	},
 	AccessMode: {
 		type: 'string',
@@ -672,7 +687,12 @@ const ALBUM_PATHS = {
 				properties: {
 					title: { type: 'string', maxLength: 200 },
 					shootDate: { type: ['string', 'null'], format: 'date' },
-					keepLocation: { type: 'boolean' },
+					keepLocation: {
+						type: 'boolean',
+						description:
+							'Older form: adds location to metadataRemove (false) or takes it out (true)'
+					},
+					metadataRemove: ref('MetadataKinds'),
 					favouritesEnabled: { type: 'boolean' },
 					downloadMode: { type: 'string', enum: ['free', 'paid', 'off'] },
 					photoPricePence: { type: ['integer', 'null'], minimum: 30, maximum: 1000000 },
@@ -820,7 +840,15 @@ const UPLOAD_PATHS = {
 						description: 'As displayed, after EXIF orientation; 0 when hasPreview is false'
 					},
 					height: { type: 'integer' },
-					takenAt: { type: ['string', 'null'], format: 'date-time' },
+					takenAt: {
+						type: ['string', 'null'],
+						format: 'date-time',
+						description: 'Not kept when metadataRemoved includes dates'
+					},
+					metadataRemoved: {
+						...ref('MetadataKinds'),
+						description: 'The kinds the app removed from this file'
+					},
 					folderId: { type: ['string', 'null'] }
 				}
 			}),
@@ -1740,6 +1768,34 @@ const BRANDING_PATHS = {
 			tags: ['Branding'],
 			summary: 'Go back to the default wording',
 			responses: { 200: wordingBody }
+		}
+	},
+	'/api/v1/me/uploads': {
+		get: {
+			tags: ['Albums'],
+			summary: 'Upload settings: the metadata new albums remove from files (default: location)',
+			responses: {
+				200: okWith('Settings', {
+					type: 'object',
+					properties: { metadataRemove: ref('MetadataKinds') }
+				})
+			}
+		},
+		put: {
+			tags: ['Albums'],
+			summary: 'Change the default for new albums. Existing albums keep their own choice.',
+			requestBody: body({
+				type: 'object',
+				required: ['metadataRemove'],
+				properties: { metadataRemove: ref('MetadataKinds') }
+			}),
+			responses: {
+				200: okWith('Saved', {
+					type: 'object',
+					properties: { metadataRemove: ref('MetadataKinds') }
+				}),
+				400: invalid
+			}
 		}
 	},
 	'/api/v1/albums/{id}/send': {

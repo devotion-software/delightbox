@@ -1,5 +1,6 @@
 import { deletedForGoodAt, expiryDay } from '../expiry.ts';
 import { canPrint } from '../files.ts';
+import { albumRemoves } from '../metadata/kinds.ts';
 import type { UploadedFonts } from '../design/fonts.ts';
 import { logoView } from './branding.ts';
 import { galleryPath, type Gallery } from './gallery-access.ts';
@@ -27,6 +28,8 @@ export function albumView(a: AlbumRow & { photoCount?: number; totalBytes?: numb
 		coverFocalX: a.coverFocalX,
 		coverFocalY: a.coverFocalY,
 		keepLocation: a.keepLocation,
+		/** The kinds of metadata removed from files at upload (17 Dec 2026). */
+		metadataRemove: albumRemoves(a),
 		design: a.design,
 		favouritesEnabled: a.favouritesEnabled,
 		downloadMode: a.downloadMode,

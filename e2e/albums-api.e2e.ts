@@ -43,6 +43,7 @@ test('create, read, rename, fold, delete and restore an album', async ({ request
 			'favouritesEnabled',
 			'id',
 			'keepLocation',
+			'metadataRemove',
 			'photoCount',
 			'photoPricePence',
 			'printOrdersEnabled',

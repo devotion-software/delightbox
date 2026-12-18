@@ -75,6 +75,8 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	'api/v1/me/+server.ts': { kind: 'photographer' },
 	'api/v1/me/branding/+server.ts': { kind: 'photographer' },
 	'api/v1/me/email-wording/+server.ts': { kind: 'photographer' },
+	'api/v1/me/uploads/+server.ts': { kind: 'photographer' },
+	'(app)/account/uploads/+page.server.ts': { kind: 'photographer' },
 	'api/v1/me/logo/+server.ts': { kind: 'photographer' },
 	'api/v1/presets/+server.ts': { kind: 'photographer' },
 	'api/v1/presets/[id]/+server.ts': { kind: 'photographer' },

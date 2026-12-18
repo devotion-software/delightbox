@@ -19,7 +19,8 @@ import {
 	parseInput
 } from './errors.ts';
 import { MAX_PRICE_PENCE, MIN_PRICE_PENCE, pricesProblem } from '../../prices.ts';
-import { album, designPreset, photo, photographer } from './schema.ts';
+import { accountRemoves, albumRemoves, ordered } from '../../metadata/kinds.ts';
+import { album, designPreset, metadataKindsSchema, photo, photographer } from './schema.ts';
 import { requireWatermark } from './watermarks.ts';
 
 const title = z.string().trim().min(1).max(200);
@@ -42,7 +43,10 @@ const updateInput = z.strictObject({
 	photoPricePence: z.number().int().min(MIN_PRICE_PENCE).max(MAX_PRICE_PENCE).nullable().optional(),
 	albumPricePence: z.number().int().min(MIN_PRICE_PENCE).max(MAX_PRICE_PENCE).nullable().optional(),
 	printOrdersEnabled: z.boolean().optional(),
+	/** Older form of metadataRemove: true keeps location, false removes it. */
 	keepLocation: z.boolean().optional(),
+	/** The kinds of metadata removed from files at upload (17 Dec 2026). */
+	metadataRemove: metadataKindsSchema.optional(),
 	/** One of this photographer's watermarks, or null for none (step 19). */
 	watermarkId: id.nullable().optional(),
 	/** The last UK day the gallery opens, or null for never (step 20). */
@@ -172,6 +176,13 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 				design = startingDesign(values.startingPoint ?? DEFAULT_STARTING_POINT);
 			}
 
+			// New albums remove what the account's default says (17 Dec 2026).
+			const [me] = await db
+				.select({ metadataRemove: photographer.metadataRemove })
+				.from(photographer)
+				.where(eq(photographer.id, photographerId));
+			const metadataRemove = accountRemoves(me ?? { metadataRemove: null });
+
 			// The URL key is unique across everyone; retry on the rare collision.
 			for (let attempt = 0; attempt < 5; attempt++) {
 				try {
@@ -183,7 +194,9 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 							slug: albumSlug(values.title),
 							urlKey: newUrlKey(),
 							shootDate: values.shootDate ?? null,
-							design
+							design,
+							metadataRemove,
+							keepLocation: !metadataRemove.includes('location')
 						})
 						.$returningId();
 					return requireAlbum(db, photographerId, row.id);
@@ -196,8 +209,20 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 
 		/** Changing the title changes the slug. Old links still work: lookups use the key. */
 		async update(albumId: string, input: z.input<typeof updateInput>) {
-			const { expiresOn, ...values } = parseInput(updateInput, input);
+			const { expiresOn, keepLocation, metadataRemove, ...values } = parseInput(updateInput, input);
 			const current = await requireAlbum(db, photographerId, albumId);
+			// The metadata choice, and keepLocation to match for older releases. keepLocation
+			// alone adds or takes location out of the current choice.
+			let metadata = {};
+			if (metadataRemove !== undefined || keepLocation !== undefined) {
+				let kinds = metadataRemove ?? albumRemoves(current);
+				if (metadataRemove === undefined)
+					kinds = keepLocation
+						? kinds.filter((k) => k !== 'location')
+						: ordered([...kinds, 'location']);
+				kinds = ordered(kinds);
+				metadata = { metadataRemove: kinds, keepLocation: !kinds.includes('location') };
+			}
 			if (values.watermarkId) await requireWatermark(db, photographerId, values.watermarkId);
 			let expiry = {};
 			if (expiresOn !== undefined) {
@@ -213,6 +238,7 @@ export function albumFunctions(ctx: Context, photographerId: string) {
 			const prices = await pricesFor(current, values);
 			const changes = {
 				...values,
+				...metadata,
 				...prices,
 				...expiry,
 				...(values.title ? { slug: albumSlug(values.title) } : {})

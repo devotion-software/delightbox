@@ -443,6 +443,34 @@ describe('uploads', () => {
 		}
 	});
 
+	it('records the metadata removed, and drops the date taken when dates were removed', async () => {
+		const { id } = await env.data.createPhotographer({ businessName: 'Plain Studio' });
+		const me = env.data.forPhotographer(id);
+		const albumRow = await me.albums.create({ title: 'Plain' });
+		const takenAt = '2026-06-14T13:05:00Z';
+		const kept = await me.uploads.start(
+			albumRow.id,
+			uploadInput('IMG_1.jpg', { takenAt, metadataRemoved: ['location'] })
+		);
+		expect(kept.photo).toMatchObject({ metadataRemoved: ['location'] });
+		expect(kept.photo.takenAt?.toISOString()).toBe('2026-06-14T13:05:00.000Z');
+		const dropped = await me.uploads.start(
+			albumRow.id,
+			uploadInput('IMG_2.jpg', { takenAt, metadataRemoved: ['location', 'dates'] })
+		);
+		expect(dropped.photo).toMatchObject({ takenAt: null, metadataRemoved: ['location', 'dates'] });
+		const old = await me.uploads.start(albumRow.id, uploadInput('IMG_3.jpg'));
+		expect(old.photo.metadataRemoved).toBeNull();
+		expect(
+			await fails(
+				me.uploads.start(
+					albumRow.id,
+					uploadInput('IMG_4.jpg', { metadataRemoved: ['gps' as 'location'] })
+				)
+			)
+		).toBeInstanceOf(InvalidInputError);
+	});
+
 	it('cancelling returns the files to delete and the multipart upload to abort', async () => {
 		const { id } = await env.data.createPhotographer({ businessName: 'Cancel Studio' });
 		const me = env.data.forPhotographer(id);

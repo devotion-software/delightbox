@@ -11,7 +11,8 @@ import {
 	parseInput
 } from './errors.ts';
 import type { Context } from './context.ts';
-import { photographer } from './schema.ts';
+import { accountRemoves } from '../../metadata/kinds.ts';
+import { metadataKindsSchema, photographer } from './schema.ts';
 
 const businessName = z.string().trim().min(1).max(120);
 const hexColour = z
@@ -128,6 +129,27 @@ export function photographerFunctions(ctx: Context, photographerId: string) {
 				message: row.message ?? DEFAULT_EMAIL_MESSAGE,
 				custom: row.subject !== null || row.message !== null
 			};
+		},
+
+		/** The metadata new albums remove at upload (17 Dec 2026). */
+		async metadataDefault() {
+			const [row] = await ctx.db
+				.select({ metadataRemove: photographer.metadataRemove })
+				.from(photographer)
+				.where(eq(photographer.id, photographerId));
+			if (!row) throw new NotFoundError('Photographer');
+			return accountRemoves(row);
+		},
+
+		/** Sets it. Existing albums keep their own choice. */
+		async setMetadataDefault(kinds: z.input<typeof metadataKindsSchema>) {
+			const value = accountRemoves({ metadataRemove: parseInput(metadataKindsSchema, kinds) });
+			const [result] = await ctx.db
+				.update(photographer)
+				.set({ metadataRemove: value })
+				.where(eq(photographer.id, photographerId));
+			if (result.affectedRows === 0) throw new NotFoundError('Photographer');
+			return value;
 		},
 
 		/** Saves the wording; null goes back to the default. */

@@ -628,6 +628,8 @@ const SCOPED_WITHOUT_IDS = [
 	'photographer.removeLogo',
 	'photographer.emailWording',
 	'photographer.setEmailWording',
+	'photographer.metadataDefault',
+	'photographer.setMetadataDefault',
 	'galleryEmails.countSince',
 	'fonts.list',
 	'watermarks.list',
@@ -806,7 +808,11 @@ describe('isolation between photographers', () => {
 		await bData.photographer.update({ businessName: 'Beta Renamed', brandColour: '#123456' });
 		await bData.photographer.setEmailWording({ subject: 'B', message: 'B' });
 		await bData.photographer.removeLogo();
+		await bData.photographer.setMetadataDefault(['location', 'camera']);
 		expect(await snapshot(env.db, a.id)).toEqual(before);
+		expect(await env.data.forPhotographer(a.id).photographer.metadataDefault()).toEqual([
+			'location'
+		]);
 		expect((await env.data.forPhotographer(a.id).photographer.emailWording()).custom).toBe(false);
 	});
 

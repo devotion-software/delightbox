@@ -17,7 +17,9 @@ import {
 	char,
 	text
 } from 'drizzle-orm/mysql-core';
+import { z } from 'zod';
 import { galleryDesignSchema } from '../../design/schema.ts';
+import { METADATA_KINDS } from '../../metadata/kinds.ts';
 import { URL_KEY_LENGTH } from '../ids.ts';
 import { id, ref, timestamps, utc, validatedJson } from './columns.ts';
 
@@ -27,6 +29,12 @@ import { id, ref, timestamps, utc, validatedJson } from './columns.ts';
 // backstop. See CLAUDE.md rule 1.
 
 const design = validatedJson(galleryDesignSchema);
+/** Kinds of metadata (src/lib/metadata/kinds.ts), each once. */
+export const metadataKindsSchema = z
+	.array(z.enum(METADATA_KINDS))
+	.max(METADATA_KINDS.length)
+	.refine((kinds) => new Set(kinds).size === kinds.length, 'Each kind once');
+const metadataKinds = validatedJson(metadataKindsSchema);
 
 // --- Sign-in (Better Auth, step 6) --------------------------------------------------------
 // Better Auth's own tables, written out here so they follow our conventions (snake_case,
@@ -188,6 +196,8 @@ export const photographer = mysqlTable('photographer', {
 	defaultAlbumPricePence: int('default_album_price_pence', { unsigned: true }),
 	// Print price list (step 31): postage per order, in pence; 0 is free.
 	postagePence: int('postage_pence', { unsigned: true }).notNull().default(0),
+	// The metadata new albums remove at upload (17 Dec 2026). Null: location only.
+	metadataRemove: metadataKinds('metadata_remove'),
 	...timestamps
 });
 
@@ -287,6 +297,10 @@ export const album = mysqlTable(
 
 		// Off by default: location data is stripped in the browser before upload.
 		keepLocation: boolean('keep_location').notNull().default(false),
+		// The metadata removed from files at upload (17 Dec 2026), copied from the account's
+		// default when the album is made. Null (albums from before): location unless
+		// keepLocation. Set together with keepLocation, which older releases still read.
+		metadataRemove: metadataKinds('metadata_remove'),
 
 		// Clients see copies with this watermark (step 19). Null: no watermark.
 		watermarkId: ref('watermark_id'),
@@ -364,6 +378,9 @@ export const photo = mysqlTable(
 		previewKey: varchar('preview_key', { length: 255 }).notNull(),
 		thumbKey: varchar('thumb_key', { length: 255 }).notNull(),
 		takenAt: utc('taken_at'),
+		// The kinds of metadata removed in the browser before upload (17 Dec 2026). Null: from
+		// before, or nothing recorded.
+		metadataRemoved: metadataKinds('metadata_removed'),
 		uploadStatus: mysqlEnum('upload_status', ['pending', 'ready']).notNull().default('pending'),
 		// When the original was copied to the backup bucket (step 8b). Null: not yet.
 		backedUpAt: utc('backed_up_at'),

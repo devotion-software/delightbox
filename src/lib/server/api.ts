@@ -1,6 +1,7 @@
 import { stripeBilling } from './stripe.ts';
 import type { RequestEvent } from '@sveltejs/kit';
 import { z } from 'zod';
+import { METADATA_KINDS } from '../metadata/kinds.ts';
 import { ConflictError, InvalidInputError, NotFoundError, forPhotographer } from './data/index.ts';
 import { deleteSoon } from './jobs/index.ts';
 import { storage } from './storage/index.ts';
@@ -85,6 +86,8 @@ export const inputs = {
 		title: z.string().optional(),
 		shootDate: z.string().nullable().optional(),
 		keepLocation: z.boolean().optional(),
+		/** The kinds of metadata removed from files at upload (17 Dec 2026). */
+		metadataRemove: z.array(z.enum(METADATA_KINDS)).optional(),
 		favouritesEnabled: z.boolean().optional(),
 		/** Paid needs a price per photo and nothing stopping the photographer selling (step 27). */
 		downloadMode: z.enum(['free', 'paid', 'off']).optional(),
@@ -108,6 +111,8 @@ export const inputs = {
 		brandColour: z.string().nullable().optional()
 	}),
 	emailWording: z.strictObject({ subject: z.string(), message: z.string() }),
+	/** The metadata new albums remove at upload (17 Dec 2026). */
+	uploadSettings: z.strictObject({ metadataRemove: z.array(z.enum(METADATA_KINDS)) }),
 	sendGallery: z.strictObject({
 		recipients: z.array(z.string().max(254)).min(1).max(50),
 		subject: z.string().max(200).optional(),

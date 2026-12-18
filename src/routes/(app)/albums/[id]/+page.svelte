@@ -2,7 +2,7 @@
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { dragHandle, dragHandleZone, SOURCES, TRIGGERS, type DndEvent } from 'svelte-dnd-action';
 	import { Saver } from '#lib/arrange/saver.svelte.ts';
 	import Button from '#lib/components/admin/Button.svelte';
@@ -11,6 +11,7 @@
 	import ExpiryPicker from '#lib/components/admin/ExpiryPicker.svelte';
 	import FavouritesPanel from '#lib/components/admin/FavouritesPanel.svelte';
 	import Field from '#lib/components/admin/Field.svelte';
+	import MetadataChoice from '#lib/components/admin/MetadataChoice.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
 	import PhotoGrid from '#lib/components/admin/PhotoGrid.svelte';
 	import Uploader from '#lib/components/admin/Uploader.svelte';
@@ -141,7 +142,7 @@
 			{#if noticeFor('photos')}<Notice kind="ok"><p>{noticeFor('photos')}</p></Notice>{/if}
 			<Uploader
 				albumId={data.album.id}
-				keepLocation={data.album.keepLocation}
+				metadataRemove={data.album.metadataRemove}
 				folders={data.folders}
 				pendingCount={data.pendingUploads.length}
 			/>
@@ -271,24 +272,28 @@
 			</form>
 		</section>
 
-		<section aria-labelledby="location-heading" class="panel">
-			<h2 id="location-heading">Location data</h2>
-			{#if noticeFor('location')}<Notice kind="ok"><p>{noticeFor('location')}</p></Notice>{/if}
+		<section aria-labelledby="metadata-heading" class="panel">
+			<h2 id="metadata-heading">Metadata</h2>
+			{#if noticeFor('metadata')}<Notice kind="ok"><p>{noticeFor('metadata')}</p></Notice>{/if}
 			<p class="muted">
-				Photos are uploaded without the GPS position the camera or phone saved in them, so clients
-				cannot see where they were taken.
+				Cameras and phones save details in each file: where and when it was taken, the camera, the
+				creator. Choose what is removed from files before they upload to this album. New albums
+				follow your <a href={resolve('/(app)/account/uploads')}>upload settings</a>.
 			</p>
 			<form
 				method="POST"
-				action="?/keepLocation"
-				use:enhance
-				class="toggle"
-				onchange={(e) => e.currentTarget.requestSubmit()}
+				action="?/metadata"
+				use:enhance={() =>
+					({ update }) =>
+						update({ reset: false })}
+				class="stack-tight"
+				onchange={async (e) => {
+					const form = e.currentTarget;
+					await tick();
+					form.requestSubmit();
+				}}
 			>
-				<label>
-					<input type="checkbox" name="keepLocation" checked={data.album.keepLocation} />
-					Keep location data in this album's photos
-				</label>
+				<MetadataChoice value={data.album.metadataRemove} />
 				<noscript><Button type="submit">Save</Button></noscript>
 			</form>
 		</section>
@@ -607,18 +612,9 @@
 	.panel form {
 		width: 100%;
 	}
-	.toggle label {
-		display: flex;
-		gap: 10px;
-		align-items: flex-start;
-		cursor: pointer;
-	}
-	.toggle input {
-		flex: none;
-		width: 24px;
-		height: 24px;
-		margin: 2px 0 0;
-		accent-color: var(--fg);
+	.stack-tight {
+		display: grid;
+		gap: 12px;
 	}
 	.list {
 		margin: 0;

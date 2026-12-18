@@ -1,5 +1,8 @@
 import { displaySize, NotJpegError, readJpeg, TruncatedJpegError } from '#lib/jpeg/read.ts';
-import { removeLocation } from '#lib/jpeg/strip.ts';
+import { applyToBlob } from '#lib/metadata/edits.ts';
+import { analyseMetadata, type MetadataResult } from '#lib/metadata/index.ts';
+import { describeKinds, type MetadataKind } from '#lib/metadata/kinds.ts';
+import { blobSource } from '#lib/metadata/source.ts';
 import {
 	extensionOf,
 	isJpeg,
@@ -12,10 +15,10 @@ import {
 } from './raw.ts';
 
 // Browser side of an upload (docs/SPEC.md "Architecture"): make the preview and thumbnail,
-// and for a JPEG remove location data unless the album keeps it, before anything leaves the
-// computer. Any file may be uploaded (owner, 17 Dec 2026): anything that is not a JPEG goes
-// up exactly as it is, with a preview where this browser can make one, and without one (a
-// file tile in the gallery) where it cannot.
+// and remove the metadata the album's choice says, before anything leaves the computer. Any
+// file may be uploaded (owner, 17 Dec 2026), with a preview where this browser can make one,
+// and without one (a file tile in the gallery) where it cannot. Only metadata is changed:
+// the picture or video itself is never re-saved (src/lib/metadata).
 
 export const PREVIEW_EDGE = 2560;
 export const THUMB_EDGE = 800;
@@ -44,6 +47,10 @@ export type Prepared = {
 	width: number;
 	height: number;
 	takenAt: string | null;
+	/** The kinds of metadata removed. */
+	metadataRemoved: MetadataKind[];
+	/** For the photographer when the choice could not all be applied to this file; else null. */
+	metadataNote: string | null;
 };
 
 export class UnsupportedFileError extends Error {
@@ -56,25 +63,12 @@ export class UnsupportedFileError extends Error {
 /** Same file dropped again (after a reload, say) gets the same fingerprint. */
 export const fingerprintOf = (file: File) => `${file.size}-${file.lastModified}`;
 
-/**
- * Reads the header (the metadata before the picture) and, unless the album keeps location,
- * returns the original with location data removed. Only the header is copied: the rest of the
- * file is passed through as a slice, so a large file is not held twice in memory.
- */
-async function headerAndOriginal(file: File, keepLocation: boolean) {
+/** Reads a JPEG's header (the metadata before the picture): its size and when it was taken. */
+async function jpegInfo(file: File) {
 	for (const length of HEADER_READS) {
 		const head = new Uint8Array(await file.slice(0, length).arrayBuffer());
 		try {
-			const info = readJpeg(head);
-			if (keepLocation) return { info, original: file as Blob };
-			const { bytes, removed } = removeLocation(head);
-			if (!removed) return { info, original: file as Blob };
-			return {
-				info,
-				original: new Blob([bytes as Uint8Array<ArrayBuffer>, file.slice(head.length)], {
-					type: 'image/jpeg'
-				})
-			};
+			return readJpeg(head);
 		} catch (error) {
 			if (error instanceof TruncatedJpegError && length < file.size) continue;
 			if (error instanceof NotJpegError || error instanceof TruncatedJpegError) {
@@ -84,6 +78,28 @@ async function headerAndOriginal(file: File, keepLocation: boolean) {
 		}
 	}
 	throw new UnsupportedFileError(`${file.name} has an unusually long header and cannot be read.`);
+}
+
+/** What the photographer should know when the album's choice could not all be applied. */
+function noteFor(result: MetadataResult, remove: readonly MetadataKind[]): string | null {
+	if (remove.length === 0) return null;
+	if (!result.format) return 'Metadata in this type of file cannot be changed: uploaded as it is.';
+	const kept = remove.filter((k) => result.found.includes(k) && !result.removable.includes(k));
+	if (kept.length === 0) return null;
+	const why = result.removable.length === 1 ? 'videos' : 'raw files';
+	return `${describeKinds(kept)} kept: they cannot be removed from ${why}.`;
+}
+
+/** The file with the chosen metadata removed, without copying the parts that stay. */
+async function withoutMetadata(file: File, remove: readonly MetadataKind[], type: string) {
+	if (remove.length === 0)
+		return { original: file as Blob, removed: [] as MetadataKind[], note: null };
+	const result = await analyseMetadata(blobSource(file), file.name, remove);
+	return {
+		original: applyToBlob(file, result.edits, type),
+		removed: result.removed,
+		note: noteFor(result, remove)
+	};
 }
 
 function scaled(width: number, height: number, edge: number) {
@@ -246,9 +262,10 @@ async function pictureOf(file: File, head: Uint8Array): Promise<Picture | null> 
 	return null;
 }
 
-/** A JPEG, as before: location removed unless the album keeps it, checked, and previewed. */
-async function prepareJpeg(file: File, keepLocation: boolean): Promise<Prepared> {
-	const { info, original } = await headerAndOriginal(file, keepLocation);
+/** A JPEG: checked, its chosen metadata removed, and previewed. */
+async function prepareJpeg(file: File, remove: readonly MetadataKind[]): Promise<Prepared> {
+	const info = await jpegInfo(file);
+	const { original, removed, note } = await withoutMetadata(file, remove, 'image/jpeg');
 	const shown = displaySize(info);
 	const picture = await decodedByBrowser(file);
 	if (!picture)
@@ -264,24 +281,35 @@ async function prepareJpeg(file: File, keepLocation: boolean): Promise<Prepared>
 			thumb: made.thumb,
 			width: shown.width,
 			height: shown.height,
-			takenAt: info.takenAt ? `${info.takenAt}Z` : null
+			takenAt: info.takenAt && !remove.includes('dates') ? `${info.takenAt}Z` : null,
+			metadataRemoved: removed,
+			metadataNote: note
 		};
 	} finally {
 		picture.close();
 	}
 }
 
-export async function prepare(file: File, keepLocation: boolean): Promise<Prepared> {
+/** `remove`: the kinds of metadata the album removes. */
+export async function prepare(file: File, remove: readonly MetadataKind[]): Promise<Prepared> {
 	const head = new Uint8Array(await file.slice(0, 16).arrayBuffer());
-	if (isJpeg(head)) return prepareJpeg(file, keepLocation);
+	if (isJpeg(head)) return prepareJpeg(file, remove);
 
+	const { original, removed, note } = await withoutMetadata(
+		file,
+		remove,
+		'application/octet-stream'
+	);
 	const asIs = {
 		filename: file.name,
 		fingerprint: fingerprintOf(file),
-		original: file,
+		original,
 		contentType: 'application/octet-stream' as const,
-		takenAt: null
+		takenAt: null,
+		metadataRemoved: removed,
+		metadataNote: note
 	};
+	// The preview comes from the file as chosen (metadata never changes the picture).
 	const picture = await pictureOf(file, head).catch(() => null);
 	if (!picture) return { ...asIs, preview: null, thumb: null, width: 0, height: 0 };
 	try {

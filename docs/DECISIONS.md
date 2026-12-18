@@ -1420,3 +1420,50 @@ Step 1, as built:
   preview.
 - **Database:** `photo.has_preview` (boolean, default true), added only; the release still
   running during a deploy ignores it.
+
+## Any file type, step 2: metadata choices (Duet task, 17 Dec 2026)
+
+The owner's decisions: "Metadata choices cover all metadata not just location"; the choice is
+per album, with an account default that new albums copy. Accepted with the plan: raw files
+always keep camera data and maker notes; the server checks location only.
+
+- **Kinds:** location, date and time taken, camera (body, lens, settings, serial numbers),
+  creator (artist, copyright, owner, contact), captions (titles, descriptions, keywords,
+  comments) and everything else (maker notes, software, edit history, embedded thumbnails).
+  Place names (IPTC/XMP city, state, country) count as location.
+- **Choices:** "Remove location" (the default, as before), "Remove everything", "Keep
+  everything", or the kinds one by one. Account → Uploads sets the default for new albums; each
+  album's Metadata panel changes its own. Changing the default leaves existing albums alone.
+- **Always kept:** colour profiles and orientation. The picture or video itself is never
+  re-saved: only metadata changes, in `src/lib/metadata`, the same code on both sides.
+- **What can be removed, by format:**
+  - JPEG, PNG, WebP: every kind. Small blocks are cut out (XMP, IPTC, comments, text chunks);
+    EXIF is edited entry by entry.
+  - TIFF, HEIC, AVIF: every kind, edited in place so no offset in the file moves (an XMP item in
+    HEIC/AVIF is overwritten with an empty packet of the same size).
+  - Raw files (TIFF-based ones such as CR2, NEF, ARW, DNG, ORF, RW2, PEF, and CR3): location,
+    dates, creator and captions, in place, including the JPEG previews inside them.
+  - MP4, MOV and other ISO videos: location only, by renaming the location boxes `free`.
+  - Anything else (PDF, RAF, MKV, …): nothing. The uploader notes it on the file, which goes up
+    as it is.
+- **XMP and IPTC blocks** are removed whole when they hold any kind being removed; the other
+  kinds in them go too, and are recorded as removed.
+- **Recorded** on the photo as `metadata_removed`. With dates removed, the date taken is not
+  kept either (the server drops `takenAt`).
+- **Server check:** when the album removes location and the file is a format location can be
+  removed from, the server reads the file's structure (a few small range reads, even for a
+  100 GB video) and refuses it (`location_data`) if location is still there. JPEGs inside raw
+  files are not read on the server. Other kinds are the photographer's own choice and not
+  checked.
+- **API:** albums gain `metadataRemove` (PATCH and views); `keepLocation` stays, kept in step
+  (it adds location to the choice or takes it out). `GET`/`PUT /api/v1/me/uploads` read and set
+  the account default. Uploads take `metadataRemoved`.
+- **Database:** `photographer.metadata_remove`, `album.metadata_remove` and
+  `photo.metadata_removed`, nullable JSON, added only. Null on an album means its choice comes
+  from `keep_location`, so the release still running during a deploy (which reads and writes
+  only `keep_location`) keeps working.
+- **Tests** build real files with sharp (JPEG, PNG, WebP, AVIF) and by hand (TIFF, raw, CR3,
+  MOV, a 100 GB MP4 read through a fake source), and check results with `exifr` (MIT, test
+  only) and libvips, including that the pixels are unchanged.
+- **Not tested yet:** real camera raw and HEIC files from cameras and phones, and real videos
+  from phones. To do in step 5.

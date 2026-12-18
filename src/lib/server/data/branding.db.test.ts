@@ -2,7 +2,8 @@ import { eq } from 'drizzle-orm';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { ConflictError, InvalidInputError } from './errors.ts';
 import { DEFAULT_EMAIL_SUBJECT } from './photographer.ts';
-import { emailOutbox, photographer, storageDeletion } from './schema.ts';
+import { albumRemoves } from '../../metadata/kinds.ts';
+import { album, emailOutbox, photographer, storageDeletion } from './schema.ts';
 import { makeAccount, testDataLayer } from './test-fixtures.ts';
 
 // Branding and gallery emails (step 14).
@@ -137,5 +138,60 @@ describe('sent gallery emails', () => {
 		]);
 		expect(await a.me.galleryEmails.countSince(since)).toBe(2);
 		expect(await b.me.galleryEmails.countSince(since)).toBe(0);
+	});
+});
+
+describe('upload metadata choices (17 Dec 2026)', () => {
+	it('new albums copy the account default; albums keep their own choice', async () => {
+		const c = await makeAccount(env, 'Metadata Studio');
+		expect(await c.me.photographer.metadataDefault()).toEqual(['location']);
+		const before = await c.me.albums.create({ title: 'Before' });
+		expect(before).toMatchObject({ metadataRemove: ['location'], keepLocation: false });
+
+		expect(await c.me.photographer.setMetadataDefault(['camera', 'location'])).toEqual([
+			'location',
+			'camera'
+		]);
+		await expect(c.me.photographer.setMetadataDefault(['location', 'location'])).rejects.toThrow(
+			InvalidInputError
+		);
+		await expect(c.me.photographer.setMetadataDefault(['gps' as 'location'])).rejects.toThrow(
+			InvalidInputError
+		);
+		const after = await c.me.albums.create({ title: 'After' });
+		expect(after.metadataRemove).toEqual(['location', 'camera']);
+		// Changing the default leaves existing albums alone.
+		expect((await c.me.albums.get(before.id)).metadataRemove).toEqual(['location']);
+
+		await c.me.photographer.setMetadataDefault([]);
+		expect(await c.me.albums.create({ title: 'Keep' })).toMatchObject({
+			metadataRemove: [],
+			keepLocation: true
+		});
+	});
+
+	it('keepLocation and metadataRemove stay in step', async () => {
+		const c = await makeAccount(env, 'Step Studio');
+		const { id } = await c.me.albums.create({ title: 'Album' });
+		let album = await c.me.albums.update(id, { metadataRemove: ['dates', 'location'] });
+		expect(album).toMatchObject({ metadataRemove: ['location', 'dates'], keepLocation: false });
+		album = await c.me.albums.update(id, { keepLocation: true });
+		expect(album).toMatchObject({ metadataRemove: ['dates'], keepLocation: true });
+		album = await c.me.albums.update(id, { keepLocation: false });
+		expect(album).toMatchObject({ metadataRemove: ['location', 'dates'], keepLocation: false });
+		album = await c.me.albums.update(id, { metadataRemove: [] });
+		expect(album).toMatchObject({ metadataRemove: [], keepLocation: true });
+	});
+
+	it('an album from before reads its choice from keepLocation', async () => {
+		const c = await makeAccount(env, 'Old Studio');
+		const { id } = await c.me.albums.create({ title: 'Old' });
+		await env.db
+			.update(album)
+			.set({ metadataRemove: null, keepLocation: true })
+			.where(eq(album.id, id));
+		expect(albumRemoves(await c.me.albums.get(id))).toEqual([]);
+		await env.db.update(album).set({ keepLocation: false }).where(eq(album.id, id));
+		expect(albumRemoves(await c.me.albums.get(id))).toEqual(['location']);
 	});
 });

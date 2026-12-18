@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { displaySize, NotJpegError, readJpeg, TruncatedJpegError } from './read.ts';
-import { removeLocation } from './strip.ts';
+import { applyToBytes } from '../metadata/edits.ts';
+import { analyseMetadata } from '../metadata/index.ts';
+import { bytesSource } from '../metadata/source.ts';
 import { contains, GPS_MARK, testJpeg } from './test-jpeg.ts';
 
 describe('readJpeg', () => {
@@ -38,7 +40,13 @@ describe('readJpeg', () => {
 	});
 });
 
-describe('removeLocation', () => {
+/** Location removed by the metadata code (src/lib/metadata), as uploads do. */
+async function removeLocation(original: Uint8Array) {
+	const r = await analyseMetadata(bytesSource(original), 'a.jpg', ['location']);
+	return { bytes: applyToBytes(original, r.edits), removed: r.removed.includes('location') };
+}
+
+describe('removing location', () => {
 	it.each([
 		['EXIF GPS, little-endian', { little: true }],
 		['EXIF GPS, big-endian', { little: false }],
@@ -46,9 +54,9 @@ describe('removeLocation', () => {
 		['XMP GPS only', { exifGps: false, xmp: 'gps' as const }],
 		['EXIF and XMP GPS', { xmp: 'gps' as const }],
 		['extended XMP', { exifGps: false, extendedXmp: true }]
-	])('%s: removes it and keeps the rest', (_, options) => {
+	])('%s: removes it and keeps the rest', async (_, options) => {
 		const original = testJpeg(options);
-		const { bytes, removed } = removeLocation(original);
+		const { bytes, removed } = await removeLocation(original);
 		expect(removed).toBe(true);
 
 		const info = readJpeg(bytes);
@@ -63,15 +71,15 @@ describe('removeLocation', () => {
 		expect(contains(original, GPS_MARK) || contains(original, 'GPSL')).toBe(true);
 	});
 
-	it('leaves a file without location data byte-for-byte the same', () => {
+	it('leaves a file without location data byte-for-byte the same', async () => {
 		const original = testJpeg({ exifGps: false, xmp: 'plain' });
-		const { bytes, removed } = removeLocation(original);
+		const { bytes, removed } = await removeLocation(original);
 		expect(removed).toBe(false);
 		expect(bytes).toEqual(original);
 	});
 
-	it('keeps orientation and the other EXIF entries readable', () => {
-		const { bytes } = removeLocation(testJpeg({ orientation: 8, little: false }));
+	it('keeps orientation and the other EXIF entries readable', async () => {
+		const { bytes } = await removeLocation(testJpeg({ orientation: 8, little: false }));
 		expect(readJpeg(bytes)).toMatchObject({ orientation: 8, takenAt: '2026-06-14T13:05:00' });
 	});
 });

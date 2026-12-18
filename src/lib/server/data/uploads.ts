@@ -7,7 +7,7 @@ import { owned, type Context, type Executor } from './context.ts';
 import { ConflictError, NotFoundError, parseInput } from './errors.ts';
 import { nextPhotoPosition, requireFolder } from './folders.ts';
 import { queueDeletions } from './housekeeping.ts';
-import { album, photo, photoUpload } from './schema.ts';
+import { album, metadataKindsSchema, photo, photoUpload } from './schema.ts';
 
 // Uploads (step 8). The browser sends files straight to storage; these functions keep the
 // database side: a pending photo row from the start, made ready once the files are checked.
@@ -57,6 +57,11 @@ const startInput = z
 		width: z.number().int().min(0).max(100_000),
 		height: z.number().int().min(0).max(100_000),
 		takenAt: z.iso.datetime({ offset: true }).nullable().optional(),
+		/**
+		 * The kinds of metadata the browser removed (17 Dec 2026). With dates removed, takenAt
+		 * is not kept either.
+		 */
+		metadataRemoved: metadataKindsSchema.optional(),
 		folderId: id.nullable().optional(),
 		fingerprint: z
 			.string()
@@ -207,7 +212,11 @@ export function uploadFunctions(ctx: Context, photographerId: string) {
 					height: values.height,
 					originalBytes: values.originalBytes,
 					...photoKeys(photographerId, albumId, photoId, values.filename),
-					takenAt: values.takenAt ? new Date(values.takenAt) : null,
+					takenAt:
+						values.takenAt && !values.metadataRemoved?.includes('dates')
+							? new Date(values.takenAt)
+							: null,
+					metadataRemoved: values.metadataRemoved ?? null,
 					uploadStatus: 'pending' as const
 				};
 				await tx.insert(photo).values(row);

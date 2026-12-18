@@ -1,3 +1,4 @@
+import type { MetadataKind } from '#lib/metadata/kinds.ts';
 import { UPLOAD_BLOCK_CODES } from '../billing.ts';
 import { AbortedError, apiCall, HttpError, put, withRetries } from './http.ts';
 import { prepare, UnsupportedFileError, type Prepared } from './prepare.ts';
@@ -43,6 +44,8 @@ export class UploadItem {
 	sent = $state(0);
 	total = $state(0);
 	message = $state('');
+	/** About the metadata choice, when it could not all be applied to this file. */
+	note = $state('');
 	/** False when trying again cannot help (an unreadable JPEG, rejected by the server). */
 	canRetry = $state(true);
 	prepared: Prepared | null = null;
@@ -66,7 +69,8 @@ export class UploadItem {
 
 export type QueueOptions = {
 	albumId: string;
-	keepLocation: () => boolean;
+	/** The kinds of metadata the album removes from files (17 Dec 2026). */
+	metadataRemove: () => readonly MetadataKind[];
 	folderId: () => string | null;
 	/** Called after each photo goes live (to refresh the page's photo list). */
 	onUploaded: () => void;
@@ -181,8 +185,9 @@ export class UploadQueue {
 		const { signal } = controller;
 		try {
 			item.status = 'preparing';
-			item.prepared ??= await prepare(item.file, this.options.keepLocation());
+			item.prepared ??= await prepare(item.file, this.options.metadataRemove());
 			const p = item.prepared;
+			item.note = p.metadataNote ?? '';
 			item.total = p.original.size + (p.preview?.size ?? 0) + (p.thumb?.size ?? 0);
 			if (signal.aborted) throw new AbortedError();
 			const { upload } = await withRetries(
@@ -201,6 +206,7 @@ export class UploadQueue {
 							width: p.width,
 							height: p.height,
 							takenAt: p.takenAt,
+							metadataRemoved: p.metadataRemoved,
 							folderId: this.options.folderId()
 						},
 						signal

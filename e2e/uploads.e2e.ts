@@ -162,8 +162,8 @@ test('an upload cut off by a reload carries on when the same file is added again
 
 test('the album can keep location data', async ({ page }) => {
 	const albumId = await albumPage(page);
-	await page.getByLabel("Keep location data in this album's photos").check();
-	await expect(page.getByText('Location data will be kept')).toBeVisible();
+	await page.getByLabel('Keep everything').check();
+	await expect(page.getByText('Files you upload from now on: nothing removed.')).toBeVisible();
 	await fileInput(page).setInputFiles([await makePhoto(page, 'IMG_GPS.jpg', { gps: true })]);
 	await expect(uploads(page).getByRole('status')).toHaveText(/1 photo uploaded/);
 	const [row] = await photoRows(albumId);

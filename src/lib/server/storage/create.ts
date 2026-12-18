@@ -295,6 +295,16 @@ export function createStorage(config: StorageConfig) {
 		describe: (key: string) => head(Bucket, key),
 
 		/** The first `bytes` of a file (for checking its header). */
+		/** `length` bytes from `at` (fewer at the end of the file). */
+		async readRange(key: string, at: number, length: number) {
+			if (length <= 0) return new Uint8Array(0);
+			const res = await client.send(
+				new GetObjectCommand({ Bucket, Key: key, Range: `bytes=${at}-${at + length - 1}` })
+			);
+			if (!res.Body) throw new Error('Storage returned no body');
+			return new Uint8Array(await res.Body.transformToByteArray());
+		},
+
 		async readStart(key: string, bytes: number) {
 			const res = await client.send(
 				new GetObjectCommand({ Bucket, Key: key, Range: `bytes=0-${bytes - 1}` })

@@ -37,6 +37,7 @@
 				<a href={resolve('/(app)/account/billing')}>Billing</a>
 				<a href={resolve('/(app)/account/selling')}>Selling</a>
 				<a href={resolve('/(app)/account/price-list')}>Price list</a>
+				<a href={resolve('/(app)/account/uploads')}>Uploads</a>
 				<a href={resolve('/(app)/account/appearance')}>Appearance</a>
 				<a href={resolve('account/security')}>Security</a>
 				{#if data.isAdmin}<a href={resolve('/admin')}>Admin</a>{/if}

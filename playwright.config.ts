@@ -12,6 +12,8 @@ export default defineConfig({
 	webServer: {
 		command: 'npm run build && npm run preview',
 		port: 4173,
+		// Building takes longer than the 60-second default on a busy machine.
+		timeout: 600_000,
 		env: {
 			DATABASE_URL: E2E.databaseUrl,
 			ORIGIN: E2E.origin,

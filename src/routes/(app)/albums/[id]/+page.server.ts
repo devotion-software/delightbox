@@ -1,4 +1,5 @@
-import { error, redirect } from '@sveltejs/kit';
+import { error, fail, redirect } from '@sveltejs/kit';
+import { describeRemoval, kindsFromForm } from '#lib/metadata/kinds.ts';
 import { forPhotographer, NotFoundError, type PhotographerData } from '#lib/server/data/index.ts';
 import { attempt, optionalDate, text } from '#lib/server/form.ts';
 import { favouriteLists } from '#lib/server/favourite-lists.ts';
@@ -144,17 +145,15 @@ export const actions: Actions = {
 		return { form: 'photos', notice: 'Cover changed.' };
 	},
 
-	keepLocation: async ({ locals, params, request }) => {
-		const form = await request.formData();
-		const keep = text(form, 'keepLocation') === 'on';
+	metadata: async ({ locals, params, request }) => {
+		const kinds = kindsFromForm(await request.formData());
+		if (!kinds) return fail(400, { form: 'metadata', error: 'Choose what to remove.' });
 		await orNotFound(() =>
-			forPhotographer(locals.photographerId!).albums.update(params.id, { keepLocation: keep })
+			forPhotographer(locals.photographerId!).albums.update(params.id, { metadataRemove: kinds })
 		);
 		return {
-			form: 'location',
-			notice: keep
-				? 'Location data will be kept in photos you upload from now on.'
-				: 'Location data will be removed from photos you upload from now on.'
+			form: 'metadata',
+			notice: `Files you upload from now on: ${describeRemoval(kinds)}.`
 		};
 	},
 

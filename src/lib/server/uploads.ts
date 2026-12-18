@@ -13,6 +13,9 @@ import {
 	type PhotographerData,
 	type StartUploadInput
 } from './data/index.ts';
+import { analyseMetadata } from '#lib/metadata/index.ts';
+import { albumRemoves } from '#lib/metadata/kinds.ts';
+import { cachedSource } from '#lib/metadata/source.ts';
 import { TYPE_SNIFF_BYTES, typeFromBytes } from './file-type.ts';
 import type { Storage } from './storage/create.ts';
 
@@ -123,7 +126,7 @@ export function uploadService(
 	const refuse = (reason: string, message: string): Checked => ({ problem: { reason, message } });
 
 	/** Why the stored files are not acceptable, or the original's type if they are. */
-	async function check({ photo, upload }: Pending, keepLocation: boolean): Promise<Checked> {
+	async function check({ photo, upload }: Pending, removesLocation: boolean): Promise<Checked> {
 		const files = [
 			{
 				name: 'original',
@@ -164,30 +167,39 @@ export function uploadService(
 		const mimeType = await typeFromBytes(
 			await storage.readStart(photo.originalKey, Math.min(TYPE_SNIFF_BYTES, photo.originalBytes))
 		);
-		if (mimeType !== JPEG) {
-			if (photo.mimeType === JPEG)
-				return refuse('not_jpeg', `${photo.filename} was sent as a JPEG but is not one.`);
-			// Any other file is accepted as it is: the server does not read it.
-			return { mimeType };
+		if (mimeType !== JPEG && photo.mimeType === JPEG)
+			return refuse('not_jpeg', `${photo.filename} was sent as a JPEG but is not one.`);
+
+		if (mimeType === JPEG) {
+			// A JPEG (however it was sent): it must read as one, at the size declared.
+			let info: JpegInfo;
+			try {
+				info = await readOriginalHeader(photo.originalKey);
+			} catch (error) {
+				if (!(error instanceof NotJpegError)) throw error;
+				return refuse('not_jpeg', `${photo.filename} is not a JPEG.`);
+			}
+			const shown = displaySize(info);
+			if (photo.hasPreview && (shown.width !== photo.width || shown.height !== photo.height)) {
+				return refuse('wrong_dimensions', 'The photo is not the size declared.');
+			}
 		}
 
-		// A JPEG (however it was sent): the checks from before 17 Dec 2026.
-		let info: JpegInfo;
-		try {
-			info = await readOriginalHeader(photo.originalKey);
-		} catch (error) {
-			if (!(error instanceof NotJpegError)) throw error;
-			return refuse('not_jpeg', `${photo.filename} is not a JPEG.`);
-		}
-		const shown = displaySize(info);
-		if (photo.hasPreview && (shown.width !== photo.width || shown.height !== photo.height)) {
-			return refuse('wrong_dimensions', 'The photo is not the size declared.');
-		}
-		if (!keepLocation && (info.exifGps || info.xmpGps)) {
-			return refuse(
-				'location_data',
-				`${photo.filename} still has location data, and this album removes it.`
+		// Location (17 Dec 2026): the browser removes the album's choice of metadata; the
+		// server checks location is gone, in every format it can be removed from. It reads only
+		// the file's structure (a few small reads, even for a huge video), not JPEGs inside raw
+		// files. Other kinds are the photographer's own choice and are not checked.
+		if (removesLocation) {
+			const key = photo.originalKey;
+			const source = cachedSource(photo.originalBytes, (at, length) =>
+				storage.readRange(key, at, length)
 			);
+			const found = await analyseMetadata(source, photo.filename, [], { embedded: false });
+			if (found.removable.includes('location') && found.found.includes('location'))
+				return refuse(
+					'location_data',
+					`${photo.filename} still has location data, and this album removes it.`
+				);
 		}
 		return { mimeType };
 	}
@@ -248,7 +260,7 @@ export function uploadService(
 				}
 			}
 
-			const checked = await check(pending, album.keepLocation);
+			const checked = await check(pending, albumRemoves(album).includes('location'));
 			if ('problem' in checked) {
 				await data.uploads.cancel(photoId);
 				deleteSoon();

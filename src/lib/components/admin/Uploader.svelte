@@ -5,15 +5,18 @@
 	import { formatPence } from '#lib/billing.ts';
 	import { formatBytes, plural } from '#lib/format.ts';
 	import { UploadQueue, type UploadItem } from '#lib/upload/queue.svelte.ts';
+	import { describeRemoval } from '#lib/metadata/kinds.ts';
+	import type { MetadataKind } from '#lib/metadata/kinds.ts';
 	import Button from './Button.svelte';
 
 	type Props = {
 		albumId: string;
-		keepLocation: boolean;
+		/** The kinds of metadata this album removes (17 Dec 2026). */
+		metadataRemove: MetadataKind[];
 		folders: { id: string; name: string }[];
 		pendingCount: number;
 	};
-	let { albumId, keepLocation, folders, pendingCount }: Props = $props();
+	let { albumId, metadataRemove, folders, pendingCount }: Props = $props();
 
 	let folderId = $state('');
 	let dragging = $state(false);
@@ -26,7 +29,7 @@
 		get albumId() {
 			return albumId;
 		},
-		keepLocation: () => keepLocation,
+		metadataRemove: () => metadataRemove,
 		folderId: () => folderId || null,
 		onUploaded: () => {
 			clearTimeout(refresh);
@@ -131,11 +134,9 @@
 		<p class="muted">
 			Any file up to 100 GB. Photos and videos get a preview where this browser can make one.
 		</p>
-		{#if !keepLocation}
-			<p class="muted">
-				Location is removed from JPEG photos. Other files go up exactly as they are.
-			</p>
-		{/if}
+		<p class="muted">
+			Metadata: {describeRemoval(metadataRemove)} (<a href="#metadata-heading">change</a>).
+		</p>
 		<p class="muted">
 			Storage above your free 1 GB costs 5p per GB a month (<a
 				href={resolve('/(app)/account/billing')}
@@ -244,6 +245,7 @@
 					<li class={item.status}>
 						<span class="name">{item.name}</span>
 						<span class="state">{statusText(item)}</span>
+						{#if item.note}<span class="note">{item.note}</span>{/if}
 						{#if item.status === 'uploading' || item.status === 'preparing'}
 							<progress
 								max={Math.max(1, item.total)}
@@ -379,6 +381,11 @@
 		white-space: nowrap;
 	}
 	.state {
+		color: var(--muted);
+		font-size: 13px;
+	}
+	.note {
+		grid-column: 1 / -1;
 		color: var(--muted);
 		font-size: 13px;
 	}
