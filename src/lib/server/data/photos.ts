@@ -1,6 +1,7 @@
 import { and, asc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { z } from 'zod';
 import { requireAlbum } from './albums.ts';
+import { lockPhotographer } from './billing.ts';
 import { owned, type Context } from './context.ts';
 import { ConflictError, InvalidInputError, NotFoundError, parseInput } from './errors.ts';
 import { requireFolder } from './folders.ts';
@@ -199,6 +200,9 @@ export function photoFunctions(ctx: Context, photographerId: string) {
 		async delete(albumId: string, photoIds: string[]) {
 			const list = parseInput(ids.min(1), photoIds);
 			return db.transaction(async (tx) => {
+				// Print JPEG uploads start under this lock: none can begin between reading the
+				// photos' files and deleting them (its file would never be removed).
+				await lockPhotographer(tx, photographerId);
 				const current = await requireAlbum(tx, photographerId, albumId);
 				const scope = and(owned(photo, photographerId), eq(photo.albumId, albumId), ready);
 				const rows = await tx

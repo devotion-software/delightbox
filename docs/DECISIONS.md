@@ -1536,3 +1536,55 @@ patent licence question.
 - **Not tested yet:** Edge and Firefox (Playwright cannot drive the installed Firefox),
   Windows and Android, and photos straight from iPhones and Android phones (step 5). `clap`
   (a crop some cameras store) is ignored; iPhones do not use it.
+
+## Any file type, step 5: phone checks and an independent review (18 Dec 2026)
+
+**Phone checks** (`e2e/file-types-phone.e2e.ts`, 360 px wide: no sideways scrolling,
+accessibility, tap targets, screenshots in `test-results/file-types-phone/`): Account →
+Uploads, the album's Metadata panel, the uploader's notes, the grid with a selection and
+labels, and the client's viewer. Two problems found in the viewer, both older than this work:
+
+- **The viewer had none of the gallery's design.** It is a dialog outside the gallery's
+  element and, unlike the basket, print and download dialogs, was never given the design's
+  variables, so it was see-through with unstyled buttons (since Phase 1). It now gets them.
+- **On phones its buttons fell below the screen.** The photo was sized as if the controls
+  took one row; on a phone they take two or three, so "Add to basket", "Order a print" and
+  "Close" needed scrolling. The photo now takes the height the controls leave.
+
+**Independent review** of steps 1 to 4 (a separate reviewer, given the code and not my
+conclusions). Fixed:
+
+- **A print JPEG could be saved unchecked.** If a second upload started while the first was
+  being checked, finishing saved the second. Finishing now names the upload it checked and
+  refuses another (`print_jpeg_replaced`); every print JPEG change, and deleting photos, takes
+  the photographer's lock, so they happen one at a time.
+- **Print files fell back to any original.** With its print JPEG removed after an order, a
+  video or raw file would have been read whole into memory. Only a JPEG original is used now;
+  otherwise the order sheet says the file needs a print JPEG.
+- **Abandoned print uploads in deleted albums** blocked the clean-up job. They are left for the
+  album's purge, as other uploads are.
+- **The HEIC reader trusted malformed item locations** and could allocate without limit; it
+  now checks every location against the box and the file. Decoders are closed after a time-out
+  or an error, and a file may have at most 16 sets of HEVC settings.
+- **The album page offered print JPEGs only for files that are not JPEGs**; it now offers them
+  for any printable photo, as decided in step 3.
+
+Accepted, not changed:
+
+- During a deploy, the old release (still running) does not know the new columns: a
+  location choice it saves is overwritten by the new release's metadata choice, a photo it
+  deletes leaves its print JPEG (none exist before this release), and a usage sample it takes
+  leaves print JPEGs out for that day. All only while both run, for minutes.
+- Upload links do not fix the file's size, so after an upload is checked the photographer
+  could replace the file with a larger one within the link's hour and pay for the declared
+  size. This was already true of originals; the size is checked again when backed up.
+
+iPhone and iPad (checked in Safari on the iOS Simulator):
+
+- **iOS turns Photo Library picks into JPEGs** before the page gets them. Uploads worked and
+  previews came out turned correctly, but the files were JPEGs, not the HEIC originals. A web
+  page cannot stop this: WebKit decides from settings only the app embedding it can set.
+- **Owner decision: tell them.** On iPhone and iPad the uploader says Photo Library picks become
+  JPEGs and that Choose files, then Choose Files (the Files app) uploads originals. WebKit's
+  source says the Files picker hands over files unchanged; not yet confirmed on a device.
+- iPads say they are Macs, so a "Mac" with a touch screen counts as an iPad. This is advice only.

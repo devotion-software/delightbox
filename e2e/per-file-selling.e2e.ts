@@ -204,11 +204,12 @@ test('the photographer chooses in the album, and adds a print JPEG', async ({ pa
 	await expect(tiles.nth(0).getByText('No prints')).toBeVisible();
 	await expectAccessible(page);
 
-	// A JPEG prints from itself; a print JPEG is offered only for other files, or to replace one.
 	await page.getByLabel('What clients can do with them').selectOption('Order prints');
 	await page.getByRole('button', { name: 'Apply' }).click();
 	await expect(tiles.nth(0).getByText('No prints')).toBeHidden();
-	await expect(page.getByRole('button', { name: 'Add print JPEG' })).toBeHidden();
+	// A JPEG prints from itself; a print JPEG can still be added (an edit for print).
+	await expect(page.getByText('Prints of PJ_1.jpg are made from it.')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Add print JPEG' })).toBeVisible();
 	await query("UPDATE photo SET mime_type = 'image/heic' WHERE id = ?", [a.ids[0]]);
 	await page.reload();
 	await expect(tiles.nth(0).getByText('Needs print JPEG')).toBeVisible();

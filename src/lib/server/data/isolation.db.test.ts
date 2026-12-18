@@ -20,6 +20,7 @@ let aFont: string;
 let aProductId: string;
 let aSizeId: string;
 let bFont: string;
+let aPrintUploadKey: string;
 const fontKey = (id: string, c: string) => `${id}/brand/font-${c.repeat(16)}.woff2`;
 
 beforeAll(async () => {
@@ -51,9 +52,9 @@ beforeAll(async () => {
 	aProductId = list.products[0].id;
 	aSizeId = list.products[0].sizes[0].id;
 	// A's print JPEGs (18 Dec 2026): one finished, one still uploading.
-	await a.me.printJpegs.start(a.photoIds[0], { bytes: 5000 });
-	await a.me.printJpegs.finish(a.photoIds[0], { width: 4000, height: 3000 });
-	await a.me.printJpegs.start(a.photoIds[1], { bytes: 6000 });
+	const kept = await a.me.printJpegs.start(a.photoIds[0], { bytes: 5000 });
+	await a.me.printJpegs.finish(a.photoIds[0], kept.upload.key, { width: 4000, height: 3000 });
+	aPrintUploadKey = (await a.me.printJpegs.start(a.photoIds[1], { bytes: 6000 })).upload.key;
 	const design = startingDesign('studio');
 	await a.me.albums.setDesign(a.albumId, {
 		...design,
@@ -639,7 +640,7 @@ const cases = (): Case[] => [
 	{
 		fn: 'printJpegs.finish',
 		does: "finishes A's print JPEG upload",
-		call: (d) => d.printJpegs.finish(a.photoIds[1], { width: 4000, height: 3000 }),
+		call: (d) => d.printJpegs.finish(a.photoIds[1], aPrintUploadKey, { width: 4000, height: 3000 }),
 		error: NotFoundError
 	},
 	{

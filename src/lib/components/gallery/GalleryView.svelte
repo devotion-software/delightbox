@@ -390,6 +390,7 @@
 
 <Viewer
 	bind:this={viewer}
+	style={vars}
 	{photos}
 	{onimageerror}
 	{favourites}

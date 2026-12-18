@@ -241,12 +241,18 @@ export function housekeepingFunctions(ctx: Context) {
 		/** Print JPEG uploads left unfinished for a day (18 Dec 2026). */
 		abandonedPrintUploads(limit: number) {
 			const cutoff = new Date(ctx.now().getTime() - ABANDONED_UPLOAD_HOURS * 3_600_000);
-			return db
-				.select({ photographerId: printUpload.photographerId, photoId: printUpload.photoId })
-				.from(printUpload)
-				.where(lte(printUpload.createdAt, cutoff))
-				.orderBy(asc(printUpload.createdAt))
-				.limit(limit);
+			return (
+				db
+					.select({ photographerId: printUpload.photographerId, photoId: printUpload.photoId })
+					.from(printUpload)
+					// Those in deleted albums go when the album is purged; cancelling them would fail
+					// (the photo is not in a live album) and keep them first in line for ever.
+					.innerJoin(photo, eq(photo.id, printUpload.photoId))
+					.innerJoin(album, eq(album.id, photo.albumId))
+					.where(and(lte(printUpload.createdAt, cutoff), isNull(album.deletedAt)))
+					.orderBy(asc(printUpload.createdAt))
+					.limit(limit)
+			);
 		},
 
 		/** Print JPEGs not yet copied to the backup bucket (18 Dec 2026). */

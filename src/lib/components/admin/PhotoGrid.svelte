@@ -318,7 +318,7 @@
 					<Button onclick={applySelling} disabled={!selling || busy}>Apply</Button>
 				</span>
 			{/if}
-			{#if printsOn && one && one.printable && one.hasPreview && (one.mimeType !== 'image/jpeg' || one.printJpeg)}
+			{#if printsOn && one && one.printable && one.hasPreview}
 				<input
 					bind:this={printInput}
 					type="file"
@@ -358,6 +358,9 @@
 		<p class="muted">
 			{#if one.printJpeg}
 				Prints of {one.filename} are made from its print JPEG ({pixels(one.printJpeg)}).
+			{:else if one.mimeType === 'image/jpeg'}
+				Prints of {one.filename} are made from it. To print from another version (an edit for print, say),
+				add a print JPEG.
 			{:else if one.needsPrintJpeg}
 				Prints of {one.filename} need a print JPEG: a high-resolution JPEG of the same picture, the same
 				shape. It counts towards your storage.

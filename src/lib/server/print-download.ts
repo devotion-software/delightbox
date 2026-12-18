@@ -56,10 +56,14 @@ export async function printFilesResponse(photographerId: string, orderId: string
 			order.albumId,
 			order.prints.map((p) => p.photoId)
 		)
-	).map((p) =>
+	).flatMap((p) =>
 		p.printKey && p.printWidth && p.printHeight
-			? { id: p.id, originalKey: p.printKey, width: p.printWidth, height: p.printHeight }
-			: { id: p.id, originalKey: p.originalKey, width: p.width, height: p.height }
+			? [{ id: p.id, originalKey: p.printKey, width: p.printWidth, height: p.printHeight }]
+			: // Only a JPEG original prints from itself: any other (a video, a raw file) is never
+				// read, and the print is listed as unavailable until a print JPEG is added again.
+				p.mimeType === 'image/jpeg'
+				? [{ id: p.id, originalKey: p.originalKey, width: p.width, height: p.height }]
+				: []
 	);
 	const studio = (await me.photographer.get()).businessName;
 

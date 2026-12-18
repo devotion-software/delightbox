@@ -10,6 +10,11 @@
 	// The full-screen viewer, in the gallery's colours. Arrow keys step; Escape closes.
 
 	type Props = {
+		/**
+		 * The gallery's design variables. The dialog sits outside the gallery's element, so it
+		 * needs them passed in, like the other gallery dialogs.
+		 */
+		style: string;
 		photos: ClientPhoto[];
 		onimageerror: () => void;
 		favourites?: Favourites | null;
@@ -27,6 +32,7 @@
 		printNotice?: string;
 	};
 	let {
+		style,
 		photos,
 		onimageerror,
 		favourites = null,
@@ -65,6 +71,7 @@
 
 <dialog
 	bind:this={dialog}
+	{style}
 	class="viewer"
 	aria-label={current?.filename ?? 'Photo'}
 	closedby="any"
@@ -148,17 +155,24 @@
 	.viewer::backdrop {
 		background: var(--g-bg);
 	}
+	/* The photo takes whatever height the controls leave: they wrap to more rows on phones. */
+	.viewer[open] {
+		display: flex;
+		flex-direction: column;
+	}
 	img {
 		display: block;
+		flex: 1 1 auto;
 		width: 100%;
-		height: calc(100dvh - 72px);
+		min-height: 0;
 		object-fit: contain;
 	}
 	/* A file without a preview: its type and name, in a square in the middle. */
 	.file {
 		display: grid;
+		flex: 1 1 auto;
 		place-items: center;
-		height: calc(100dvh - 72px);
+		min-height: 0;
 	}
 	.file :global(.file-tile) {
 		inline-size: min(60vmin, 320px);
@@ -172,7 +186,9 @@
 		gap: 8px 16px;
 		align-items: center;
 		justify-content: center;
+		flex: none;
 		min-height: 72px;
+		padding: 8px 8px max(8px, env(safe-area-inset-bottom));
 	}
 	button,
 	.download {

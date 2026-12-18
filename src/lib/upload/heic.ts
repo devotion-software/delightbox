@@ -52,62 +52,71 @@ const configOf = (c: HeicPicture['configs'][number]): VideoDecoderConfig => ({
 	optimizeForLatency: true
 });
 
-/** Decodes the tiles one decoder per settings, drawing each frame as it comes and closing it. */
+/**
+ * Decodes the tiles, one decoder per set of settings, drawing each frame as it comes and
+ * closing it. A decoder error or the time limit stops everything and closes the decoders, so
+ * none is left holding the computer's hardware decoder.
+ */
 async function drawTiles(picture: HeicPicture, context: CanvasRenderingContext2D) {
 	const { configs, tiles, columns } = picture;
 	const tileWidth = configs[tiles[0].config].width;
 	const tileHeight = configs[tiles[0].config].height;
 	let drawn = 0;
 	let failure: Error | null = null;
+	/** Wakes the loop below when it waits for room in a decoder's queue. */
+	let wake = () => {};
+	const fail = (error: Error) => {
+		failure ??= error;
+		wake();
+	};
 
-	await new Promise<void>((resolve, reject) => {
-		const timer = setTimeout(
-			() => reject(new HeifError('Decoding took too long')),
-			DECODE_TIMEOUT_MS
-		);
-		const done = (error?: Error) => {
-			clearTimeout(timer);
-			if (error) reject(error);
-			else resolve();
-		};
-		void (async () => {
-			const decoders = configs.map(
-				() =>
-					new VideoDecoder({
-						output: (frame) => {
-							// The timestamp carries the tile's place in the grid.
-							const index = frame.timestamp;
-							const x = (index % columns) * tileWidth;
-							const y = Math.floor(index / columns) * tileHeight;
-							try {
-								context.drawImage(frame, x, y, tileWidth, tileHeight);
-								drawn++;
-							} finally {
-								frame.close();
-							}
-						},
-						error: (e) => (failure ??= e)
-					})
-			);
-			try {
-				decoders.forEach((d, i) => d.configure(configOf(configs[i])));
-				for (const [index, tile] of tiles.entries()) {
-					const decoder = decoders[tile.config];
-					// Keep the queue short so a big photo does not hold every frame at once.
-					while (decoder.decodeQueueSize > 8 && !failure)
-						await new Promise((r) => decoder.addEventListener('dequeue', r, { once: true }));
-					if (failure) break;
-					decoder.decode(new EncodedVideoChunk({ type: 'key', timestamp: index, data: tile.data }));
-				}
-				if (!failure) await Promise.all(decoders.map((d) => d.flush()));
-				if (failure) throw failure;
-				if (drawn !== tiles.length) throw new HeifError('Some tiles did not decode');
-				done();
-			} catch (error) {
-				done(error instanceof Error ? error : new HeifError('Decoding failed'));
-			} finally {
-				for (const d of decoders) if (d.state !== 'closed') d.close();
-			}
-		})();
-	});
+	const decoders = configs.map(
+		() =>
+			new VideoDecoder({
+				output: (frame) => {
+					// The timestamp carries the tile's place in the grid.
+					const index = frame.timestamp;
+					const x = (index % columns) * tileWidth;
+					const y = Math.floor(index / columns) * tileHeight;
+					try {
+						if (!failure) context.drawImage(frame, x, y, tileWidth, tileHeight);
+						drawn++;
+					} finally {
+						frame.close();
+					}
+				},
+				error: (e) => fail(e)
+			})
+	);
+	const closeAll = () => {
+		for (const d of decoders) if (d.state !== 'closed') d.close();
+	};
+	const timer = setTimeout(() => {
+		fail(new HeifError('Decoding took too long'));
+		// Closing ends any flush still waiting.
+		closeAll();
+	}, DECODE_TIMEOUT_MS);
+
+	try {
+		decoders.forEach((d, i) => d.configure(configOf(configs[i])));
+		for (const [index, tile] of tiles.entries()) {
+			const decoder = decoders[tile.config];
+			// Keep the queue short so a big photo does not hold every frame at once.
+			while (decoder.decodeQueueSize > 8 && !failure)
+				await new Promise<void>((resolve) => {
+					wake = resolve;
+					decoder.addEventListener('dequeue', () => resolve(), { once: true });
+				});
+			if (failure) break;
+			decoder.decode(new EncodedVideoChunk({ type: 'key', timestamp: index, data: tile.data }));
+		}
+		if (!failure) await Promise.all(decoders.map((d) => d.flush()));
+	} catch (error) {
+		fail(error instanceof Error ? error : new HeifError('Decoding failed'));
+	} finally {
+		clearTimeout(timer);
+		closeAll();
+	}
+	if (failure) throw failure as Error;
+	if (drawn !== tiles.length) throw new HeifError('Some tiles did not decode');
 }

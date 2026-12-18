@@ -74,6 +74,40 @@ describe('HEIC structure', () => {
 		expect(() => readHeic(cut)).toThrow(HeifError);
 	});
 
+	it('refuses malformed item locations quickly, without huge allocations', () => {
+		// From the step 5 review: 2000 items, each claiming 65,535 extents of zero-sized fields.
+		const box = (type: string, body: number[]) => {
+			const n = body.length + 8;
+			return [
+				n >>> 24,
+				(n >>> 16) & 255,
+				(n >>> 8) & 255,
+				n & 255,
+				...[...type].map((c) => c.charCodeAt(0)),
+				...body
+			];
+		};
+		const items = 2000;
+		const iloc = [1, 0, 0, 0, 0, 0, items >> 8, items & 255];
+		for (let i = 0; i < items; i++) iloc.push(0, 1, 0, 1, 0, 0, 0xff, 0xff);
+		const meta = box('meta', [
+			0,
+			0,
+			0,
+			0,
+			...box('pitm', [0, 0, 0, 0, 0, 1]),
+			...box('iinf', [0, 0, 0, 0, 0, 0]),
+			...box('iloc', iloc)
+		]);
+		const file = new Uint8Array([
+			...box('ftyp', [...[...'heic'].map((c) => c.charCodeAt(0)), 0, 0, 0, 0]),
+			...meta
+		]);
+		const started = Date.now();
+		expect(() => readHeic(file)).toThrow(HeifError);
+		expect(Date.now() - started).toBeLessThan(200);
+	});
+
 	it('writes codec strings as the standard does', () => {
 		// Main profile, compatibility flags 0x60000000, progressive and frame-only flags (0x90),
 		// level 3.1 (93): "hvc1.1.6.L93.90".

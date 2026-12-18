@@ -178,8 +178,8 @@ describe('prints of each file', () => {
 		const a = await seller('Print JPEG orders');
 		await env.db.update(photo).set({ mimeType: 'image/heic' }).where(eq(photo.id, a.photoIds[0]));
 		expect(await place(a, a.photoIds[0])).toBeInstanceOf(InvalidInputError);
-		await a.me.printJpegs.start(a.photoIds[0], { bytes: 30_000_000 });
-		await a.me.printJpegs.finish(a.photoIds[0], { width: 6000, height: 4000 });
+		const added = await a.me.printJpegs.start(a.photoIds[0], { bytes: 30_000_000 });
+		await a.me.printJpegs.finish(a.photoIds[0], added.upload.key, { width: 6000, height: 4000 });
 		expect(await place(a, a.photoIds[0])).toBeNull();
 		// Removed again: no longer printable.
 		await a.me.printJpegs.remove(a.photoIds[0]);
@@ -193,10 +193,10 @@ describe('print JPEGs', () => {
 		const before = await a.me.albums.storedBytes();
 		const block = () => a.me.billing.uploadBlock(0, { cardRequired: false });
 		expect(await block()).toBeNull();
-		await a.me.printJpegs.start(a.photoIds[0], { bytes: 7_000_000 });
+		const started = await a.me.printJpegs.start(a.photoIds[0], { bytes: 7_000_000 });
 		// Uploads in progress count towards the checks, not yet towards what is stored.
 		expect(await a.me.albums.storedBytes()).toBe(before);
-		await a.me.printJpegs.finish(a.photoIds[0], { width: 6000, height: 4000 });
+		await a.me.printJpegs.finish(a.photoIds[0], started.upload.key, { width: 6000, height: 4000 });
 		expect(await a.me.albums.storedBytes()).toBe(before + 7_000_000);
 		expect(await row(a.photoIds[0])).toMatchObject({
 			printBytes: 7_000_000,
@@ -236,11 +236,17 @@ describe('print JPEGs', () => {
 		const second = await a.me.printJpegs.start(a.photoIds[0], { bytes: 2000 });
 		expect(second.upload.key).not.toBe(first.upload.key);
 		expect(await queued(first.upload.key)).toBe(1);
-		await a.me.printJpegs.finish(a.photoIds[0], { width: 6000, height: 4000 });
+		// The first can no longer be finished: it was never checked as the photo's.
+		expect(
+			await failure(
+				a.me.printJpegs.finish(a.photoIds[0], first.upload.key, { width: 6000, height: 4000 })
+			)
+		).toBeInstanceOf(ConflictError);
+		await a.me.printJpegs.finish(a.photoIds[0], second.upload.key, { width: 6000, height: 4000 });
 		// Replaced: the old print JPEG goes once the new one is in.
 		const third = await a.me.printJpegs.start(a.photoIds[0], { bytes: 3000 });
 		expect(await queued(second.upload.key)).toBe(0);
-		await a.me.printJpegs.finish(a.photoIds[0], { width: 6000, height: 4000 });
+		await a.me.printJpegs.finish(a.photoIds[0], third.upload.key, { width: 6000, height: 4000 });
 		expect(await queued(second.upload.key)).toBe(1);
 		// Cancelled.
 		const fourth = await a.me.printJpegs.start(a.photoIds[0], { bytes: 4000 });
@@ -257,7 +263,7 @@ describe('print JPEGs', () => {
 	it('go with their photo when it is deleted', async () => {
 		const a = await seller('Print JPEG photo deleted');
 		const kept = await a.me.printJpegs.start(a.photoIds[0], { bytes: 1000 });
-		await a.me.printJpegs.finish(a.photoIds[0], { width: 6000, height: 4000 });
+		await a.me.printJpegs.finish(a.photoIds[0], kept.upload.key, { width: 6000, height: 4000 });
 		const uploading = await a.me.printJpegs.start(a.photoIds[0], { bytes: 2000 });
 		await a.me.photos.delete(a.albumId, [a.photoIds[0]]);
 		expect(await queued(kept.upload.key)).toBe(1);
@@ -267,13 +273,13 @@ describe('print JPEGs', () => {
 	it('are backed up once, unless replaced meanwhile', async () => {
 		const a = await seller('Print JPEG backups');
 		const { upload } = await a.me.printJpegs.start(a.photoIds[1], { bytes: 1234 });
-		await a.me.printJpegs.finish(a.photoIds[1], { width: 6000, height: 4000 });
+		await a.me.printJpegs.finish(a.photoIds[1], upload.key, { width: 6000, height: 4000 });
 		const due = async () =>
 			(await env.data.housekeeping.printBackups.due(10_000)).filter((d) => d.id === a.photoIds[1]);
 		expect(await due()).toEqual([{ id: a.photoIds[1], key: upload.key, bytes: 1234 }]);
 		// Copied, but replaced before it was marked: not marked.
 		const next = await a.me.printJpegs.start(a.photoIds[1], { bytes: 99 });
-		await a.me.printJpegs.finish(a.photoIds[1], { width: 6000, height: 4000 });
+		await a.me.printJpegs.finish(a.photoIds[1], next.upload.key, { width: 6000, height: 4000 });
 		await env.data.housekeeping.printBackups.markDone([{ id: a.photoIds[1], key: upload.key }]);
 		expect(await due()).toEqual([{ id: a.photoIds[1], key: next.upload.key, bytes: 99 }]);
 		await env.data.housekeeping.printBackups.markDone([
@@ -292,5 +298,8 @@ describe('print JPEGs', () => {
 		expect(await found()).toEqual([]);
 		env.clock.now = new Date(env.clock.now.getTime() + 2 * 86_400_000);
 		expect(await found()).toEqual([{ photographerId: a.id, photoId: a.photoIds[2] }]);
+		// In a deleted album it waits for the album's purge instead (cancelling would fail).
+		await a.me.albums.delete(a.albumId);
+		expect(await found()).toEqual([]);
 	});
 });

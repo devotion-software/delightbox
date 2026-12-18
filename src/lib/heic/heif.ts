@@ -60,6 +60,8 @@ export type HeicPicture = {
 /** Largest picture read: 200 megapixels (the biggest phone photos are about 50). */
 const MAX_PIXELS = 200_000_000;
 const MAX_TILES = 4096;
+/** Tiles share their HEVC settings; a file with more than a few sets is not a real photo. */
+const MAX_CONFIGS = 16;
 
 /**
  * The codec string for an `hvcC` box's contents (ISO/IEC 14496-15, annex E), such as
@@ -174,6 +176,11 @@ export function readHeic(file: Uint8Array): HeicPicture {
 			const extentCount = u16(b, at);
 			at += 2;
 			const origin = construction === 0 ? 0 : construction === 1 && idat ? idat.body : -1;
+			// Every field must lie inside the box: a malformed one could otherwise ask for 65,535
+			// extents from a few bytes.
+			const extentBytes = indexSize + offsetSize + lengthSize;
+			if (extentBytes === 0 || at + extentCount * extentBytes > iloc.end)
+				throw new HeifError('The item locations are malformed');
 			const extents: { from: number; length: number }[] = [];
 			for (let e = 0; e < extentCount; e++) {
 				at += indexSize;
@@ -182,6 +189,9 @@ export function readHeic(file: Uint8Array): HeicPicture {
 				const length = uint(b, at, lengthSize);
 				at += lengthSize;
 				const from = origin + base + offset;
+				// Length 0 means "to the end of the file", which only makes sense for one extent.
+				if (length === 0 && extentCount !== 1)
+					throw new HeifError('The item locations are malformed');
 				extents.push({ from, length: length || file.length - from });
 			}
 			if (origin >= 0) locations.set(id, extents);
@@ -191,8 +201,10 @@ export function readHeic(file: Uint8Array): HeicPicture {
 		const extents = locations.get(id);
 		if (!extents?.length) throw new HeifError(`Item ${id} has no data`);
 		const total = extents.reduce((n, e) => n + e.length, 0);
-		if (extents.some((e) => e.from < 0 || e.from + e.length > file.length))
+		if (extents.some((e) => e.from < 0 || e.length < 0 || e.from + e.length > file.length))
 			throw new HeifError('The file is cut short');
+		// An item is never bigger than the file it is in.
+		if (total > file.length) throw new HeifError('The item locations are malformed');
 		if (extents.length === 1) return file.subarray(extents[0].from, extents[0].from + total);
 		const out = new Uint8Array(total);
 		let at = 0;
@@ -259,6 +271,7 @@ export function readHeic(file: Uint8Array): HeicPicture {
 		if (!hvcC || !ispe) throw new HeifError('A tile has no HEVC settings or size');
 		let config = configIndex.get(hvcC.start);
 		if (config === undefined) {
+			if (configs.length >= MAX_CONFIGS) throw new HeifError('Too many HEVC settings');
 			const description = file.slice(hvcC.body, hvcC.end);
 			config = configs.length;
 			configs.push({

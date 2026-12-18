@@ -98,7 +98,9 @@ export function orderSheet(
 			`${String(i + 1).padStart(2, '0')}. ${p.quantity} × ${one(p.productName)}, ${sizeText({ label: p.sizeLabel, unit: p.unit, widthTenths: p.widthTenths, heightTenths: p.heightTenths })}: ${one(p.filename)} (${formatPrice(p.pricePence)})`
 		);
 		if (missing.has(p.id) || !photo)
-			lines.push('    File no longer available: the photo was deleted.');
+			lines.push(
+				'    File not available: the photo was deleted, or it needs a print JPEG (add one in the album).'
+			);
 		else {
 			const c = cropPixels(p, photo);
 			lines.push(

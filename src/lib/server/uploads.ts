@@ -339,11 +339,14 @@ export function uploadService(
 				return { size: shown };
 			})();
 			if ('problem' in problem) {
-				await data.printJpegs.cancel(photoId);
+				// Only the upload checked here: a newer one started meanwhile is left alone.
+				await data.printJpegs.cancel(photoId, upload.key).catch((error: unknown) => {
+					if (!(error instanceof ConflictError)) throw error;
+				});
 				deleteSoon();
 				throw new RejectedFileError(problem.problem.reason, problem.problem.message);
 			}
-			const done = await data.printJpegs.finish(photoId, problem.size);
+			const done = await data.printJpegs.finish(photoId, upload.key, problem.size);
 			deleteSoon();
 			return done;
 		},

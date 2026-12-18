@@ -47,13 +47,22 @@ async function requirePhoto(exec: Executor, photographerId: string, photoId: str
 export function printJpegFunctions(ctx: Context, photographerId: string) {
 	const { db } = ctx;
 
-	async function requireUpload(exec: Executor, photoId: string) {
+	/**
+	 * The unfinished upload for a photo. With `key`, it must still be that upload: a newer one
+	 * started meanwhile (another tab, say) has not been checked.
+	 */
+	async function requireUpload(exec: Executor, photoId: string, key?: string) {
 		const p = await requirePhoto(exec, photographerId, photoId);
 		const [upload] = await exec
 			.select()
 			.from(printUpload)
 			.where(and(eq(printUpload.photoId, photoId), owned(printUpload, photographerId)));
 		if (!upload) throw new NotFoundError('Print JPEG upload');
+		if (key !== undefined && upload.key !== key)
+			throw new ConflictError(
+				'print_jpeg_replaced',
+				'Another print JPEG was started for this photo meanwhile. Upload it again.'
+			);
 		return { photo: p, upload };
 	}
 
@@ -103,12 +112,15 @@ export function printJpegFunctions(ctx: Context, photographerId: string) {
 		get: (photoId: string) => requireUpload(db, photoId),
 
 		/**
-		 * Makes the checked print JPEG the photo's, and queues the one it replaces for deletion.
-		 * `width` and `height` are its size as shown (after its orientation).
+		 * Makes the checked print JPEG (`key`) the photo's, and queues the one it replaces for
+		 * deletion. `width` and `height` are its size as shown (after its orientation).
+		 * Conflict `print_jpeg_replaced` when a newer upload was started after the check.
 		 */
-		async finish(photoId: string, size: { width: number; height: number }) {
+		async finish(photoId: string, key: string, size: { width: number; height: number }) {
 			return db.transaction(async (tx) => {
-				const { photo: p, upload } = await requireUpload(tx, photoId);
+				// Every change to a photo's print JPEG takes this lock, so they happen one at a time.
+				await lockPhotographer(tx, photographerId);
+				const { photo: p, upload } = await requireUpload(tx, photoId, key);
 				await tx
 					.update(photo)
 					.set({
@@ -125,10 +137,14 @@ export function printJpegFunctions(ctx: Context, photographerId: string) {
 			});
 		},
 
-		/** Stops an unfinished upload and queues whatever arrived for deletion. */
-		async cancel(photoId: string) {
+		/**
+		 * Stops an unfinished upload and queues whatever arrived for deletion. With `key`, only
+		 * if it is still that upload.
+		 */
+		async cancel(photoId: string, key?: string) {
 			return db.transaction(async (tx) => {
-				const { upload } = await requireUpload(tx, photoId);
+				await lockPhotographer(tx, photographerId);
+				const { upload } = await requireUpload(tx, photoId, key);
 				await tx.delete(printUpload).where(eq(printUpload.photoId, photoId));
 				await queueDeletions(tx, ctx.now(), [{ key: upload.key }]);
 				return [upload.key];
@@ -138,6 +154,7 @@ export function printJpegFunctions(ctx: Context, photographerId: string) {
 		/** Removes the photo's print JPEG; a non-JPEG file can then no longer be printed. */
 		async remove(photoId: string) {
 			return db.transaction(async (tx) => {
+				await lockPhotographer(tx, photographerId);
 				const p = await requirePhoto(tx, photographerId, photoId);
 				if (!p.printKey) throw new NotFoundError('Print JPEG');
 				await tx

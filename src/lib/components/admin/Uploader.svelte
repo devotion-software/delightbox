@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import { enhance } from '$app/forms';
 	import { invalidateAll } from '$app/navigation';
 	import { resolve } from '$app/paths';
@@ -7,6 +8,7 @@
 	import { UploadQueue, type UploadItem } from '#lib/upload/queue.svelte.ts';
 	import { describeRemoval } from '#lib/metadata/kinds.ts';
 	import type { MetadataKind } from '#lib/metadata/kinds.ts';
+	import { isAppleTouchDevice } from '#lib/upload/device.ts';
 	import Button from './Button.svelte';
 
 	type Props = {
@@ -21,6 +23,12 @@
 	let folderId = $state('');
 	let dragging = $state(false);
 	let input = $state<HTMLInputElement>();
+	// iOS turns photos picked from the Photo Library into JPEGs before the page gets them, and
+	// no web page can stop it (18 Dec 2026). Files picked in the Files app arrive as they are.
+	let appleTouch = $state(false);
+	onMount(() => {
+		appleTouch = isAppleTouchDevice(navigator);
+	});
 	const inputId = $props.id();
 
 	// Refresh the photo grid once uploads have been quiet for a moment, not after every file.
@@ -134,6 +142,12 @@
 		<p class="muted">
 			Any file up to 100 GB. Photos and videos get a preview where this browser can make one.
 		</p>
+		{#if appleTouch}
+			<p class="muted" data-testid="ios-originals">
+				On iPhone and iPad, photos picked from your Photo Library are turned into JPEGs. To upload
+				your originals, tap Choose files, then Choose Files, and pick them in the Files app.
+			</p>
+		{/if}
 		<p class="muted">
 			Metadata: {describeRemoval(metadataRemove)} (<a href="#metadata-heading">change</a>).
 		</p>

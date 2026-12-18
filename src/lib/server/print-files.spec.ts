@@ -194,7 +194,7 @@ describe('the print-files zip', () => {
 		expect(sheet).toContain('2 × Lustre print, 10 × 8 in: PR_1.jpg (£30.00)');
 		expect(sheet).toContain('Crop: 300 × 200 px from 0, 0 of 300 × 200, 30 dpi');
 		expect(sheet).toContain('OLD.jpg');
-		expect(sheet).toContain('File no longer available');
+		expect(sheet).toContain('File not available');
 		expect(sheet).toContain('Postage: £3.50');
 		expect((await sharp(entries[1].data!).metadata()).width).toBe(300);
 		expect(most).toBe(1);
