@@ -19,6 +19,8 @@ export type EmailWorkerOptions = {
 	quota: QuotaLimits;
 	now: () => Date;
 	log?: (message: string) => void;
+	/** The worker itself failing (not one email): reported to Sentry (index.ts). */
+	onError?: (error: unknown) => void;
 };
 
 /**
@@ -124,6 +126,7 @@ export function createEmailWorker(o: EmailWorkerOptions) {
 		} catch (error) {
 			const cause = (error as { cause?: Error }).cause;
 			log(`worker error: ${String(error)}${cause ? ` (cause: ${cause.message})` : ''}`);
+			o.onError?.(error);
 		} finally {
 			running = undefined;
 			if (!stopped) timer = setTimeout(() => void tick(intervalMs), intervalMs);

@@ -27,6 +27,7 @@ import { newToken, sha256 } from './secrets.ts';
 import type { CheckoutState, PaymentEvent, SellerGateway } from './seller-gateway.ts';
 import { printSaleOf, saleOf } from './selling.ts';
 import { canPrint } from '../files.ts';
+import { reportError } from './report-error.ts';
 
 // Checkout and orders (step 28). The basket is priced again here from the album's current
 // prices; online orders are paid on Stripe's page on the photographer's own account, others
@@ -375,7 +376,7 @@ export function createOrders(deps: {
 				return { token, number: placed.number, payUrl: session.url };
 			} catch (e) {
 				await data.clientOrders.removeCheckout(placed.id);
-				console.error(`[orders] Checkout for order ${placed.id} failed: ${String(e)}`);
+				reportError(e, { source: 'orders', doing: `checkout for order ${placed.id}` });
 				throw new ConflictError(
 					'payment_unavailable',
 					'Payment could not start. Please try again in a moment.'
@@ -549,7 +550,7 @@ export function createOrders(deps: {
 						})
 					).refundId;
 				} catch (e) {
-					console.error(`[orders] Refund of order ${order.id} failed: ${String(e)}`);
+					reportError(e, { source: 'orders', doing: `refund of order ${order.id}` });
 					throw new ConflictError(
 						'refund_failed',
 						'Stripe did not make the refund. Try again, or refund it in your Stripe Dashboard.'

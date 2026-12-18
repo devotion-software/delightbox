@@ -9,6 +9,7 @@ import { galleryPath, type Gallery } from './gallery-access.ts';
 import { normaliseEmail } from './limits.ts';
 import { checkLimit } from './rate-limit.ts';
 import { digitsOnly, newToken, sha256, sixDigits, verifySecret } from './secrets.ts';
+import { reportError } from './report-error.ts';
 
 // Clients unlocking a protected gallery (step 13). Used by the gallery page's forms and the
 // client API alike, so both follow the same rules. Every guess is rate-limited per album and
@@ -120,7 +121,7 @@ export async function requestCode(
 	// Answer before looking the address up: the lookup, the saved code and the email take
 	// time only for invited addresses, which would show who is invited.
 	void emailCodeIfInvited(gallery, email.data).catch((error: unknown) =>
-		console.error(`[access] code email failed: ${String(error)}`)
+		reportError(error, { source: 'access', doing: 'code email' })
 	);
 	return { ok: true };
 }

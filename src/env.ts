@@ -140,6 +140,24 @@ export const variables = defineEnvVars({
 				.filter(Boolean)
 	},
 
+	// --- Error reporting (Sentry). Public: the browser needs them too, read at start-up so one
+	// image works anywhere. A DSN is not a secret. ---
+	SENTRY_DSN: {
+		public: true,
+		description: 'Sentry DSN. Errors and traces are only sent when this is set.',
+		schema: (v) => v || undefined
+	},
+	SENTRY_ENVIRONMENT: {
+		public: true,
+		description: 'Sentry environment name. Defaults to production (development in dev).',
+		schema: (v) => v || undefined
+	},
+	SENTRY_TRACES_SAMPLE_RATE: {
+		public: true,
+		description: 'Share of requests and page loads traced, 0–1. Defaults to 0.1.',
+		schema: (v) => v || undefined
+	},
+
 	// --- Status endpoint (@devotion/monitor) ---
 	MONITOR_TOKEN: {
 		description:

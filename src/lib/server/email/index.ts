@@ -12,6 +12,8 @@ import { DEFAULT_QUOTA } from './quota.ts';
 import { resendSender } from './resend.ts';
 import type { EmailSender } from './types.ts';
 import { createEmailWorker } from './worker.ts';
+import * as Sentry from '@sentry/sveltekit';
+import { reportError } from '../report-error.ts';
 
 function pickSender(): EmailSender | null {
 	if (RESEND_API_KEY) return resendSender(RESEND_API_KEY);
@@ -27,7 +29,13 @@ const worker = sender
 			sender,
 			from: EMAIL_FROM,
 			quota: { ...DEFAULT_QUOTA, daily: EMAIL_DAILY_LIMIT, monthly: EMAIL_MONTHLY_LIMIT },
-			now: () => new Date()
+			now: () => new Date(),
+			// Logged by the worker already; this sends it to Sentry too.
+			onError: (error) =>
+				Sentry.withScope((scope) => {
+					scope.setTag('source', 'email');
+					Sentry.captureException(error);
+				})
 		})
 	: null;
 
@@ -40,7 +48,7 @@ export async function sendEmail(message: OutboxMessage): Promise<string> {
 	const id = await emailOutbox.enqueue(message);
 	if (message.priority === 0 && worker) {
 		worker.deliverNow(id).catch((error: unknown) => {
-			console.error(`[email] immediate send failed, worker will retry: ${String(error)}`);
+			reportError(error, { source: 'email', doing: 'immediate send (worker will retry)' });
 		});
 	}
 	return id;

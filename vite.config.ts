@@ -1,3 +1,4 @@
+import { sentrySvelteKit } from '@sentry/sveltekit/vite';
 import { loadEnv } from 'vite';
 import { defineConfig } from 'vitest/config';
 import { playwright } from '@vitest/browser-playwright';
@@ -6,6 +7,17 @@ import { sveltekit } from '@sveltejs/kit/vite';
 
 export default defineConfig({
 	plugins: [
+		// Must come before sveltekit(). Uploads source maps only when the build has
+		// SENTRY_AUTH_TOKEN (plus SENTRY_ORG and SENTRY_PROJECT), so stack traces in Sentry point at
+		// our source; the maps are then deleted from the build. See docs/DEPLOY.md.
+		sentrySvelteKit({
+			autoUploadSourceMaps: !!process.env.SENTRY_AUTH_TOKEN,
+			org: process.env.SENTRY_ORG,
+			project: process.env.SENTRY_PROJECT,
+			authToken: process.env.SENTRY_AUTH_TOKEN,
+			telemetry: false,
+			...(process.env.SOURCE_COMMIT ? { release: { name: process.env.SOURCE_COMMIT } } : {})
+		}),
 		sveltekit({
 			compilerOptions: {
 				// Force runes mode for the project, except for libraries. Can be removed in svelte 6.
@@ -13,6 +25,8 @@ export default defineConfig({
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
 			adapter: adapter(),
+			// OpenTelemetry spans for handle, loads and actions, which Sentry picks up as traces.
+			tracing: { server: true },
 			// SvelteKit's own check refuses every body-less POST/DELETE without a matching Origin,
 			// which native apps (bearer tokens, no Origin) cannot send. hooks.server.ts does the
 			// check instead, for requests that carry cookies (see crossSiteRefused in access.ts).

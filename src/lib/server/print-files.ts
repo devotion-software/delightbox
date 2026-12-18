@@ -5,6 +5,7 @@ import { sizeText, tenthsText } from '../price-list.ts';
 import { shippingOf, type OrderPrintRow, type OrderWithItems } from './data/orders.ts';
 import { safeFilename } from './download-name.ts';
 import type { MadeFile } from './print-zip.ts';
+import { reportError } from './report-error.ts';
 
 // Print files (step 34): each print of an order cut from the clean original at full
 // resolution, as the client chose it, for the photographer to print however they like. Made
@@ -144,7 +145,7 @@ export async function* printFiles(
 			const original = await readOriginal(photo.originalKey);
 			if (!original) return null;
 			return renderPrint(original, p, photo).catch((error: unknown) => {
-				console.error(`[print-files] print ${p.id} could not be made: ${String(error)}`);
+				reportError(error, { source: 'print-files', doing: `making print ${p.id}` });
 				return 'failed' as const;
 			});
 		});

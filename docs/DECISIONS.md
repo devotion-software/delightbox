@@ -1809,3 +1809,23 @@ terms forbid automated access.
 - `MONITOR_TOKEN` must be at least 32 characters if set. Unset, the details are never shown.
   `SOURCE_COMMIT` comes from Coolify's "Include Source Commit in Build".
 - Results are reused for 5 seconds, so repeated calls can't flood the database.
+
+## Error reporting with Sentry (owner, 18 Dec 2026)
+
+- **Matches Wrappy's setup**, as asked ("check how wrappy and availabliss use sentry and match
+  that"): `@sentry/sveltekit` (pinned, 11.28.0), started in `src/instrumentation.server.ts` and
+  `src/hooks.client.ts`, `sentryHandle` before the app's own `handle`, `handleErrorWithSentry`
+  for unknown errors only, `reportError` for background and caught failures, browser events
+  through the app's own tunnel, release from `SOURCE_COMMIT`, source maps uploaded only when
+  the build has `SENTRY_AUTH_TOKEN`. Off unless `SENTRY_DSN` is set, and never in tests.
+- **From Availabliss:** Sentry's own `dataCollection` switches are all off (on top of Wrappy's
+  scrubbing), the token is a Docker build secret rather than a build argument (an argument
+  stays readable in the image's history), and trace headers go only to our own server.
+- **Scrubbing for Delightbox:** besides Wrappy's IDs, tokens and query strings, gallery
+  addresses become `:gallery` (the slug often names the client and the key is the secret), bare
+  gallery keys after `/galleries/` and `/report/` become `:key`, and invite codes and email
+  addresses are replaced in messages.
+- **No session replay** (Availabliss records some): galleries are clients' private photos.
+- Background reporting covers the 8 caught-failure logs, failed scheduled tasks and the email
+  worker's own errors (`onError` on the scheduler and worker). A single email that fails is
+  recorded in the outbox, not sent to Sentry.

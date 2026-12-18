@@ -263,6 +263,30 @@ SELECT COUNT(*), MAX(attempts), MAX(last_error) FROM storage_deletion;
 A growing `storage_deletion` count with errors means the app cannot delete from R2: check the
 `delightbox-app` token. Rows are retried every few minutes, up to every six hours, until it works.
 
+### 3.4.2 Error reporting (Sentry)
+
+Errors always go to the container's logs. To have them sent to [Sentry](https://sentry.io) too:
+
+1. In Sentry, make a **SvelteKit** project (the free plan is plenty; choose the EU data region
+   when making the organisation, since galleries are UK clients' photos). Copy its DSN.
+2. In Coolify, set `SENTRY_DSN` to it. It is not a secret. Optionally `SENTRY_ENVIRONMENT`
+   (default `production`) and `SENTRY_TRACES_SAMPLE_RATE` (default `0.1`).
+3. Optional, so browser and server stack traces point at our source: in Sentry → Settings →
+   Auth Tokens, make an organisation token. In Coolify, add `SENTRY_ORG` and `SENTRY_PROJECT` as
+   build variables, and `SENTRY_AUTH_TOKEN` as a **build secret** (the Dockerfile mounts it for
+   the build step only, so it is not kept in the image). Without it the build still works.
+4. Redeploy, with "Include Source Commit in Build" on (3.3), so `SOURCE_COMMIT` names the
+   release and matches the uploaded source maps.
+
+What is sent: unexpected server errors (`handleError` in `src/hooks.server.ts`), browser errors,
+failed background tasks, email worker and caught failures (`src/lib/server/report-error.ts`), and
+10% of requests as performance traces. Browser events go through the app's own address, which
+forwards them to Sentry. Events carry the route and the signed-in user's ID only: no IP
+address, cookies, headers, request bodies, query strings, or database values. Gallery
+addresses, link tokens, IDs, invite codes and email addresses are replaced before sending
+(`src/lib/sentry.ts`). There is no session replay. List Sentry as a processor when the privacy
+terms are written.
+
 ### 3.5 Deploy
 
 Deploy. On start the container applies migrations (`scripts/start.sh`) and then serves. If a

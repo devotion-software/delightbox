@@ -159,10 +159,12 @@ describe('scheduler', () => {
 	});
 
 	it('records the result or the error, and runs again on schedule after a failure', async () => {
+		const reported: [string, string][] = [];
 		const s = createScheduler({
 			housekeeping: env.data.housekeeping,
 			now: () => env.clock.now,
 			log: () => undefined,
+			onError: (error, where) => reported.push([where, String(error)]),
 			tasks: [
 				task('good', () => Promise.resolve('did 3 things')),
 				task('bad', () => Promise.reject(new Error('boom')))
@@ -175,6 +177,8 @@ describe('scheduler', () => {
 		expect(good).toMatchObject({ lastResult: 'did 3 things', lastError: null, lockToken: null });
 		expect(bad.lastError).toContain('boom');
 		expect(bad.nextRunAt.getTime()).toBe(start.getTime() + HOUR);
+		// Reported (to Sentry, in index.ts) once, for the failing task only.
+		expect(reported).toEqual([['bad', 'Error: boom']]);
 	});
 
 	it('works out the next daily run in UTC', () => {

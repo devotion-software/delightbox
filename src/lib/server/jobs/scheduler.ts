@@ -27,6 +27,8 @@ export function createScheduler(o: {
 	tasks: TaskDefinition[];
 	now?: () => Date;
 	log?: (message: string) => void;
+	/** A task that threw, or the scheduler itself failing: reported to Sentry (index.ts). */
+	onError?: (error: unknown, where: string) => void;
 }) {
 	const now = o.now ?? (() => new Date());
 	const log = o.log ?? console.log;
@@ -63,6 +65,7 @@ export function createScheduler(o: {
 				const cause = (e as { cause?: Error }).cause;
 				error = `${String(e)}${cause ? ` (cause: ${cause.message})` : ''}`;
 				log(`[jobs] ${t.name} failed: ${error}`);
+				o.onError?.(e, t.name);
 			}
 			await o.housekeeping.tasks.finish(t.name, token, {
 				nextRunAt: nextRun(t.schedule, now()),
@@ -80,6 +83,7 @@ export function createScheduler(o: {
 			await running;
 		} catch (error) {
 			log(`[jobs] scheduler error: ${String(error)}`);
+			o.onError?.(error, 'scheduler');
 		} finally {
 			running = undefined;
 			if (!stopped) timer = setTimeout(() => void tick(intervalMs), intervalMs);

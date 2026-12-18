@@ -1,6 +1,8 @@
 import { isAdmin, requireAdmin } from '#lib/server/admin.ts';
 import { redirect } from '@sveltejs/kit';
-import type { Handle, ServerInit } from '@sveltejs/kit/hooks';
+import * as Sentry from '@sentry/sveltekit';
+import type { Handle, HandleServerError, ServerInit } from '@sveltejs/kit/hooks';
+import { sequence } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { auth } from '#lib/server/auth/index.ts';
 import { ORIGIN } from '$app/env/private';
@@ -31,7 +33,8 @@ export const init: ServerInit = () => {
 	});
 };
 
-export const handle: Handle = async ({ event, resolve }) => {
+/** CSRF, sign-in and access checks. `handle` wraps it in Sentry's. */
+const appHandle: Handle = async ({ event, resolve }) => {
 	event.locals.user = null;
 	event.locals.photographerId = null;
 	event.locals.isAdmin = false;
@@ -52,6 +55,8 @@ export const handle: Handle = async ({ event, resolve }) => {
 		event.locals.user = { id: found.user.id, email: found.user.email };
 		event.locals.isAdmin = isAdmin(found.user.email);
 		event.locals.photographerId = await signup.photographerForUser(found.user.id, found.user.email);
+		// Just the ID: lib/sentry.ts drops anything else about the user.
+		Sentry.setUser({ id: found.user.id });
 	}
 
 	const access = accessFor(event.url.pathname);
@@ -66,3 +71,22 @@ export const handle: Handle = async ({ event, resolve }) => {
 	}
 	return resolve(event);
 };
+
+/**
+ * Sentry first: it traces the request, and answers the browser SDK's tunnel (hooks.client.ts)
+ * before the checks above see it. Does nothing when SENTRY_DSN is not set.
+ */
+export const handle: Handle = sequence(Sentry.sentryHandle(), appHandle);
+
+/**
+ * Errors thrown by our code or something it calls (not `error(404, …)` and the like, or
+ * SvelteKit's own 404s, which aren't bugs) go to Sentry when SENTRY_DSN is set, and always to the
+ * console. lib/sentry.ts keeps secret links and personal details out of what's sent. Visitors
+ * still see the usual error page.
+ */
+export const handleError: HandleServerError = Sentry.handleErrorWithSentry<HandleServerError>(
+	({ kind, error, event }) => {
+		if (kind !== 'unknown') return;
+		console.error(`[request] ${event.request.method} ${event.route.id ?? '(no route)'}`, error);
+	}
+);

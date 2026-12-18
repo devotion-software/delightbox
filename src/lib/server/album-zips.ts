@@ -14,6 +14,7 @@ import { storage } from './storage/index.ts';
 import { zipChoice, zipEntries, zipFilename, type ZipChoice } from './zip-entries.ts';
 import { createZipSlots } from './zip-slots.ts';
 import { createZip, toStream } from './zip.ts';
+import { reportError } from './report-error.ts';
 
 // Album zips (step 18): the whole album, one folder, or the visitor's favourites, streamed
 // from storage through the app. The caller has passed the gallery's access check
@@ -161,7 +162,7 @@ export function zipResponse(
 			);
 		} catch (error) {
 			// The client sees a download that stopped short, never a broken zip.
-			console.error(`[zip] ${label} stopped: ${String(error)}`);
+			reportError(error, { source: 'zip', doing: `${label} stopped` });
 			throw error;
 		}
 	}

@@ -5,6 +5,8 @@ import { sendExpiryWarning } from '../expiry-warnings.ts';
 import { makeCopies } from '../watermarks.ts';
 import { orders, stripeBilling } from '../stripe.ts';
 import { createTasks } from './tasks.ts';
+import * as Sentry from '@sentry/sveltekit';
+import { reportError } from '../report-error.ts';
 
 // The app's background tasks (step 8b), started from hooks.server.ts.
 
@@ -18,6 +20,13 @@ const tasks = createTasks({
 
 const scheduler = createScheduler({
 	housekeeping: data.housekeeping,
+	// Logged by the scheduler already; this sends it to Sentry too.
+	onError: (error, where) =>
+		Sentry.withScope((scope) => {
+			scope.setTag('source', 'jobs');
+			scope.setTag('task', where);
+			Sentry.captureException(error);
+		}),
 	tasks: [
 		{
 			name: 'delete-queued-files',
@@ -105,7 +114,7 @@ export function deleteSoon() {
 	pending ??= tasks
 		.deleteQueuedFiles()
 		.catch((error: unknown) =>
-			console.error(`[jobs] deletion failed, will retry: ${String(error)}`)
+			reportError(error, { source: 'jobs', doing: 'deletion (will retry)' })
 		)
 		.finally(() => {
 			pending = null;

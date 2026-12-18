@@ -8,6 +8,7 @@ import { checkLimit } from './rate-limit.ts';
 import { storage } from './storage/index.ts';
 import { createZipSlots } from './zip-slots.ts';
 import { toStream } from './zip.ts';
+import { reportError } from './report-error.ts';
 
 // The photographer's "Download print files" (step 34). Cropping a full-size original takes
 // memory (up to a 200 MB file and its decoded pixels), so this container crops one file at a
@@ -75,7 +76,7 @@ export async function printFilesResponse(photographerId: string, orderId: string
 			yield* streamZip(files);
 		} catch (error) {
 			// The photographer sees a download that stopped short, never a broken zip.
-			console.error(`[print-files] order ${order.id} stopped: ${String(error)}`);
+			reportError(error, { source: 'print-files', doing: `print zip for order ${order.id}` });
 			throw error;
 		}
 	}
