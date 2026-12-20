@@ -13,7 +13,7 @@ export function testAuth(origin = 'http://localhost:5173') {
 		database: authDatabase(env.db),
 		secret: 'test-secret-test-secret-test-secret-0000',
 		origin,
-		appName: 'Gallery',
+		appName: 'Delightbox',
 		sendCode(email, code) {
 			codes.set(email, code);
 			return Promise.resolve();

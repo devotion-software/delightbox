@@ -7,7 +7,9 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - No target niche. Nothing school-specific.
 - No commission on sales.
 - Product name **Delightbox**, domain **delightbox.app** (owner, 2026-12-15). Internal names
-  (database, buckets, containers, code folder) keep "gallery": nobody outside sees them.
+  (local database and user, buckets, containers, dev keys) are "delightbox" too (owner,
+  2026-12-18). "Gallery" stays only as the name of the client-facing feature (a client's view of
+  an album: `GalleryView`, `/api/v1/galleries`, `src/lib/gallery`).
 - Sign-up is by invite code until billing ships (Phase 3), then open.
 
 ## Billing and expiry
@@ -157,7 +159,7 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
 - The devices list is built on the server and devices are signed out by ID, so other devices'
   session tokens never reach the page (Better Auth's client list would include them).
 - After sign-in, `?next=` is followed only for paths on this site.
-- Browser tests run against their own `gallery_e2e` database, wiped and migrated each run, and
+- Browser tests run against their own `delightbox_e2e` database, wiped and migrated each run, and
   include an accessibility check (axe) on every page. Passkeys are tested with Chromium's
   virtual authenticator.
 
@@ -210,7 +212,7 @@ Owner answers to the Phase 1 questions, 2026-12-14. Where these differ from `des
   album lookup that only the owner passes (rule 2). Clients get theirs from step 9.
 - Deleting photos removes the rows and queues the files for deletion (step 8b).
 - Local development: `npm run dev` creates the SeaweedFS bucket and sets its CORS rule
-  (`scripts/storage-setup.js`); the browser tests use their own bucket, `gallery-photos-e2e`.
+  (`scripts/storage-setup.js`); the browser tests use their own bucket, `delightbox-photos-e2e`.
 - Not yet checked against R2: presigned links for parts. Cloudflare documents presigned
   whole-file uploads, not parts. They work on SeaweedFS; check once R2 exists (DEPLOY.md).
 

@@ -33,7 +33,7 @@ const worker = (sender: EmailSender, quota: QuotaLimits = DEFAULT_QUOTA) =>
 	createEmailWorker({
 		outbox,
 		sender,
-		from: 'Gallery <hello@example.com>',
+		from: 'Delightbox <hello@example.com>',
 		quota,
 		now: () => env.clock.now,
 		log: () => {}
@@ -60,7 +60,7 @@ describe('email worker', () => {
 		expect(sent[0]).toMatchObject({
 			to: 'client@example.com',
 			idempotencyKey: id,
-			from: 'Gallery <hello@example.com>'
+			from: 'Delightbox <hello@example.com>'
 		});
 		expect(await outbox.get(id)).toMatchObject({ status: 'sent', providerId: 'p', attempts: 1 });
 	});

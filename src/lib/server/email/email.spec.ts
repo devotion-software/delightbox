@@ -75,9 +75,9 @@ describe('templates', () => {
 
 describe('misc', () => {
 	it('parses sender addresses', () => {
-		expect(parseAddress('Gallery <hello@example.com>')).toEqual({
+		expect(parseAddress('Delightbox <hello@example.com>')).toEqual({
 			Email: 'hello@example.com',
-			Name: 'Gallery'
+			Name: 'Delightbox'
 		});
 		expect(parseAddress('"North Light" <a@b.co>')).toEqual({
 			Email: 'a@b.co',

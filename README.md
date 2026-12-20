@@ -14,7 +14,7 @@ npm run db:up        # MariaDB :3315, SeaweedFS (stands in for R2) :8333, Mailpi
 npm run dev          # applies migrations, then http://localhost:5173
 ```
 
-`npm run db:up` also creates the `gallery_test` database and the three buckets the
+`npm run db:up` also creates the `delightbox_test` database and the three buckets the
 first time it runs. `npm run db:down` stops everything; data is kept in Docker volumes.
 
 ## Sign-in
@@ -149,14 +149,14 @@ All limits are in `src/lib/server/limits.ts`.
 
 ## Checks
 
-| Command            | What it runs                                                                    | Needs Docker |
-| ------------------ | ------------------------------------------------------------------------------- | ------------ |
-| `npm run check`    | Svelte and TypeScript type checks                                               | no           |
-| `npm run lint`     | Prettier and ESLint (includes the tenancy rule)                                 | no           |
-| `npm test`         | Unit and component tests                                                        | no           |
-| `npm run test:db`  | Tests against MariaDB (`gallery_test`)                                          | yes          |
-| `npm run test:e2e` | Builds the app and drives it with Playwright, on its own `gallery_e2e` database | yes          |
-| `npm run test:all` | All three test commands                                                         | yes          |
+| Command            | What it runs                                                                       | Needs Docker |
+| ------------------ | ---------------------------------------------------------------------------------- | ------------ |
+| `npm run check`    | Svelte and TypeScript type checks                                                  | no           |
+| `npm run lint`     | Prettier and ESLint (includes the tenancy rule)                                    | no           |
+| `npm test`         | Unit and component tests                                                           | no           |
+| `npm run test:db`  | Tests against MariaDB (`delightbox_test`)                                          | yes          |
+| `npm run test:e2e` | Builds the app and drives it with Playwright, on its own `delightbox_e2e` database | yes          |
+| `npm run test:all` | All three test commands                                                            | yes          |
 
 The first `test:e2e` needs browsers: `npx playwright install chromium`.
 
@@ -171,7 +171,7 @@ npm run db:migrate    # apply migrations to DATABASE_URL (drizzle-kit)
 npm run db:migrate:deploy   # same, with production dependencies only (used at deploy)
 ```
 
-`npm run test:db` empties `gallery_test` and applies every migration before it runs, so the
+`npm run test:db` empties `delightbox_test` and applies every migration before it runs, so the
 tests always use the schema that will be deployed.
 
 Review and commit every generated migration. Do not use `drizzle-kit push`: it has known

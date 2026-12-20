@@ -10,7 +10,7 @@ describe('Mailpit sender', () => {
 	it('delivers a message that Mailpit then holds', async () => {
 		const subject = `Check ${newId()}`;
 		const result = await mailpitSender(url).send({
-			from: 'Gallery <hello@example.com>',
+			from: 'Delightbox <hello@example.com>',
 			to: 'someone@example.com',
 			subject,
 			html: '<p>Hi</p>',

@@ -336,6 +336,6 @@ describe('passkeys (server side; browser flow in step 6b)', () => {
 		const res = await call('/passkey/generate-register-options', undefined, { cookie: a.cookie });
 		expect(res.status).toBe(200);
 		const options = (await res.json()) as { rp: { id: string; name: string } };
-		expect(options.rp).toEqual({ id: 'localhost', name: 'Gallery' });
+		expect(options.rp).toEqual({ id: 'localhost', name: 'Delightbox' });
 	});
 });

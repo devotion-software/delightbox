@@ -2,7 +2,7 @@
 	"identities": [
 		{
 			"name": "dev",
-			"credentials": [{ "accessKey": "gallery-dev", "secretKey": "gallery-dev-secret" }],
+			"credentials": [{ "accessKey": "delightbox-dev", "secretKey": "delightbox-dev-secret" }],
 			"actions": ["Admin", "Read", "Write", "List", "Tagging"]
 		}
 	]

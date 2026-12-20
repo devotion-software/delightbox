@@ -1,15 +1,15 @@
 # Local development services only. Production runs on Coolify.
-name: gallery
+name: delightbox
 
 services:
   mariadb:
     image: mariadb:11.8
-    container_name: gallery-mariadb
+    container_name: delightbox-mariadb
     environment:
       MARIADB_ROOT_PASSWORD: root
-      MARIADB_DATABASE: gallery
-      MARIADB_USER: gallery
-      MARIADB_PASSWORD: gallery
+      MARIADB_DATABASE: delightbox
+      MARIADB_USER: delightbox
+      MARIADB_PASSWORD: delightbox
     ports:
       - '3315:3306'
     volumes:
@@ -23,7 +23,7 @@ services:
   # Stands in for Cloudflare R2 (S3-compatible). MinIO no longer publishes Docker images.
   seaweedfs:
     image: chrislusf/seaweedfs:4.57
-    container_name: gallery-seaweedfs
+    container_name: delightbox-seaweedfs
     command: server -dir=/data -s3 -s3.config=/etc/seaweedfs/s3.json
     ports:
       - '8333:8333'
@@ -34,7 +34,7 @@ services:
   # Creates the buckets once SeaweedFS is up, then exits.
   buckets:
     image: chrislusf/seaweedfs:4.57
-    container_name: gallery-buckets
+    container_name: delightbox-buckets
     depends_on: [seaweedfs]
     entrypoint: /bin/sh
     command: /init-buckets.sh
@@ -44,7 +44,7 @@ services:
   # Catches email in development: web UI at http://localhost:8030.
   mailpit:
     image: axllent/mailpit:v1.35.1
-    container_name: gallery-mailpit
+    container_name: delightbox-mailpit
     ports:
       - '1030:1025'
       - '8030:8025'

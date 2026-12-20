@@ -13,7 +13,7 @@ function nonNegativeInt(value: string | undefined, fallback: number): number {
 
 export const variables = defineEnvVars({
 	DATABASE_URL: {
-		description: 'MariaDB connection string, e.g. mysql://user:pass@host:3306/gallery',
+		description: 'MariaDB connection string, e.g. mysql://user:pass@host:3306/delightbox',
 		schema: z.string().regex(/^mysql:\/\//, 'DATABASE_URL must start with mysql://')
 	},
 
@@ -50,7 +50,7 @@ export const variables = defineEnvVars({
 	EMAIL_FROM: {
 		description:
 			'Sender, e.g. "Delightbox <hello@delightbox.app>". Must be a domain verified in Resend.',
-		schema: (v) => v || 'Gallery <hello@localhost>'
+		schema: (v) => v || 'Delightbox <hello@localhost>'
 	},
 	EMAIL_DAILY_LIMIT: {
 		description: "Resend's daily limit (free plan 100). 0 = no daily limit.",

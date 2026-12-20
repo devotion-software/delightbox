@@ -11,8 +11,8 @@
 set -eu
 
 FILE="${1:?Usage: sh scripts/restore-test.sh <backup.sql[.gz]>}"
-CONTAINER="${RESTORE_CONTAINER:-gallery-mariadb}"
-DB=gallery_restore_test
+CONTAINER="${RESTORE_CONTAINER:-delightbox-mariadb}"
+DB=delightbox_restore_test
 ROOT_PW="${RESTORE_ROOT_PASSWORD:-root}"
 JOURNAL="$(dirname "$0")/../drizzle/meta/_journal.json"
 
