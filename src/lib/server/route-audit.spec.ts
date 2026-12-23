@@ -24,6 +24,15 @@ const ROUTES: Record<string, { kind: Kind; why?: string }> = {
 	'(app)/account/delete/+page.server.ts': { kind: 'photographer' },
 	'(app)/account/security/+page.server.ts': { kind: 'photographer' },
 	'(app)/albums/[id]/+page.server.ts': { kind: 'photographer' },
+	'(app)/account/export/+page.server.ts': { kind: 'photographer' },
+	'(app)/account/api-keys/+page.server.ts': { kind: 'photographer' },
+	'api/v1/me/api-keys/+server.ts': { kind: 'photographer' },
+	'api/v1/me/api-keys/[id]/+server.ts': { kind: 'photographer' },
+	'api/v1/me/export/+server.ts': { kind: 'photographer' },
+	'api/v1/albums/[id]/export/+server.ts': { kind: 'photographer' },
+	'api/v1/albums/[id]/photos/[photoId]/original/+server.ts': { kind: 'photographer' },
+	'+page.server.ts': { kind: 'public', why: 'Home page: the app name, and whether signed in' },
+	'(legal)/+layout.server.ts': { kind: 'public', why: 'The app name for the policy pages' },
 	'(app)/dashboard/+page.server.ts': { kind: 'photographer' },
 	'(app)/albums/import/+page.server.ts': { kind: 'photographer' },
 	'(editor)/albums/[id]/design/+page.server.ts': { kind: 'photographer' },
@@ -190,7 +199,7 @@ const urlOf = (file: string) =>
 
 const source = (file: string) => readFileSync(join(ROOT, file), 'utf8');
 const UNSCOPED =
-	/\b(findGalleryByKey|clientAccess|housekeeping|signup|emailOutbox|rateLimits|createPhotographer|isCurrentLogo|isCurrentFont|stripeRecords|stripeEvents|sellerAccounts|clientOrders|admin|contentReports)\b/;
+	/\b(findGalleryByKey|clientAccess|housekeeping|signup|emailOutbox|rateLimits|createPhotographer|isCurrentLogo|isCurrentFont|findApiKey|stripeRecords|stripeEvents|sellerAccounts|clientOrders|admin|contentReports)\b/;
 
 describe('route audit', () => {
 	const files = serverFiles(ROOT).sort();

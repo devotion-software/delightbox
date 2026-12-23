@@ -41,13 +41,14 @@ export default defineConfig(
 		// else calls data-layer functions, which require a photographer ID.
 		files: ['**/*.{js,ts,svelte}'],
 		// Exceptions work on the schema itself or are tests, never app code: drizzle-kit's
-		// config, the deploy scripts (migrations, invites), the test-database reset, and
+		// config, the deploy scripts (migrations, invites, remaking previews), the test-database reset, and
 		// database tests that check rows directly.
 		ignores: [
 			'src/lib/server/data/**',
 			'drizzle.config.ts',
 			'scripts/migrate.js',
 			'scripts/invite.js',
+			'scripts/remake-previews.js',
 			'**/*.db.test.ts',
 			'src/test/**',
 			'e2e/**'

@@ -998,6 +998,28 @@ export const deletionCode = mysqlTable(
 );
 
 /**
+ * A photographer's API key (owner, 22 Dec 2026), so their own website can list their albums and
+ * fetch photos. Read only. Shown once; only its SHA-256 is stored (CLAUDE.md rule 4).
+ */
+export const apiKey = mysqlTable(
+	'api_key',
+	{
+		id: id(),
+		photographerId: ref('photographer_id')
+			.notNull()
+			.references(() => photographer.id, { onDelete: 'cascade' }),
+		name: varchar('name', { length: 60 }).notNull(),
+		tokenHash: char('token_hash', { length: 64 }).notNull().unique(),
+		/** The key's last four characters, to tell keys apart. */
+		lastFour: char('last_four', { length: 4 }).notNull(),
+		/** Kept to within a few minutes, so a busy site does not write on every request. */
+		lastUsedAt: utc('last_used_at'),
+		createdAt: utc('created_at').notNull()
+	},
+	(t) => [index('api_key_photographer').on(t.photographerId, t.createdAt)]
+);
+
+/**
  * The photographer's own Stripe account for selling to clients (step 26): Stripe Accounts v2,
  * full Stripe Dashboard, the photographer pays Stripe's fees and Stripe carries losses. We take
  * no commission. Status is refreshed from Stripe on every account event and on return from

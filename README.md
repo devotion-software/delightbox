@@ -51,6 +51,12 @@ web pages use form actions that call the same data-layer functions.
 - Requests that change something and carry cookies must come from our own pages (Origin
   header), checked in `src/hooks.server.ts`; bearer-token requests are exempt.
 
+## API keys and export
+
+A photographer's website can read their albums with a key from Account → API keys
+(`src/lib/server/api-keys.ts` lists what a key may read). Account → Export downloads everything
+(`src/lib/server/account-export.ts`). See `docs/DECISIONS.md` (22 Dec 2026).
+
 ## Upload
 
 Browsers (and apps) send photos straight to the private bucket with presigned links; the server

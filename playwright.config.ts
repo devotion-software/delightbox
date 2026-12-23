@@ -10,8 +10,10 @@ export default defineConfig({
 	workers: 1,
 	use: { baseURL: E2E.origin },
 	webServer: {
-		command: 'npm run build && npm run preview',
-		port: 4173,
+		// E2E_BUILT=1 uses the build already there. Vite allows one preview server per project, so
+		// parts (--shard) run one after another here; on GitHub each has its own machine.
+		command: `${process.env.E2E_BUILT ? '' : 'npm run build && '}npm run preview -- --strictPort --port ${E2E.port}`,
+		port: E2E.port,
 		// Building takes longer than the 60-second default on a busy machine.
 		timeout: 600_000,
 		env: {

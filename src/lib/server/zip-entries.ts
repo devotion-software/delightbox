@@ -32,14 +32,14 @@ export type ZipPhoto = {
 };
 
 /** A folder's name as a folder inside the zip. */
-function folderName(name: string) {
+export function folderName(name: string) {
 	// Windows drops dots and spaces at the end of a folder name.
 	const cleaned = name.trim() ? safeFilename(name).replace(/[. ]+$/, '') : '';
 	return cleaned || 'Folder';
 }
 
 /** "name.jpg", then "name (2).jpg", "name (3).jpg"; compared ignoring case, as on Windows and Macs. */
-function unique(name: string, taken: Set<string>) {
+export function unique(name: string, taken: Set<string>) {
 	const dot = name.lastIndexOf('.');
 	const [stem, ext] = dot > 0 ? [name.slice(0, dot), name.slice(dot)] : [name, ''];
 	let candidate = name;

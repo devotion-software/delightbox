@@ -6,6 +6,7 @@ import { createDb } from './db.ts';
 import { createDataLayer } from './layer.ts';
 import {
 	album,
+	apiKey,
 	albumCategory,
 	albumCategoryLink,
 	albumInvite,
@@ -158,9 +159,16 @@ export async function makeAccount(env: ReturnType<typeof testDataLayer>, name: s
 		}
 	});
 
+	const key = await me.apiKeys.create({
+		name: 'Website',
+		tokenHash: `a${id}`.padEnd(64, '0').replace(/[^0-9a-f]/g, '0'),
+		lastFour: id.slice(-4)
+	});
+
 	return {
 		id,
 		me,
+		apiKeyId: key.id,
 		albumId: main.id,
 		urlKey: main.urlKey,
 		secondAlbumId: second.id,
@@ -285,6 +293,7 @@ export async function snapshot(db: Db, photographerId: string) {
 		categories: byId(
 			await db.select().from(albumCategory).where(eq(albumCategory.photographerId, photographerId))
 		),
+		apiKeys: byId(await db.select().from(apiKey).where(eq(apiKey.photographerId, photographerId))),
 		categoryLinks: await db
 			.select()
 			.from(albumCategoryLink)

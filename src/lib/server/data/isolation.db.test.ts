@@ -729,6 +729,14 @@ const cases = (): Case[] => [
 		error: NotFoundError
 	},
 
+	// API keys (22 Dec 2026)
+	{
+		fn: 'apiKeys.delete',
+		does: "deletes A's API key",
+		call: (d) => d.apiKeys.delete(a.apiKeyId),
+		error: NotFoundError
+	},
+
 	// Purge
 	{
 		fn: 'purge.album',
@@ -790,7 +798,10 @@ const SCOPED_WITHOUT_IDS = [
 	'orders.list',
 	'orders.waitingCount',
 	'orders.count',
-	'priceList.get'
+	'priceList.get',
+	'apiKeys.list',
+	'apiKeys.create',
+	'accountExport.rows'
 ];
 
 // Functions that take IDs but skip, rather than refuse, ones the caller does not own.
@@ -844,6 +855,19 @@ describe('isolation between photographers', () => {
 		// Prints come with their own order only (step 33).
 		const prints = (await bData.orders.list()).flatMap((o) => o.prints);
 		expect(prints.map((p) => [p.orderId, p.photographerId])).toEqual([[b.orderId, b.id]]);
+	});
+
+	it("API keys and the account export hold only the caller's own", async () => {
+		const bData = env.data.forPhotographer(b.id);
+		expect((await bData.apiKeys.list()).map((k) => k.id)).toEqual([b.apiKeyId]);
+		const rows = await bData.accountExport.rows();
+		expect(rows.photos.map((p) => p.id).sort()).toEqual([...b.photoIds].sort());
+		expect(rows.folders.map((f) => f.id).sort()).toEqual([...b.folderIds].sort());
+		expect(new Set(rows.favourites.map((f) => f.albumId))).toEqual(new Set([b.albumId]));
+		expect(rows.invites).toEqual([{ albumId: b.albumId, email: `guest@${b.id}.test` }]);
+		const before = await snapshot(env.db, a.id);
+		await bData.apiKeys.create({ name: 'Mine', tokenHash: 'c'.repeat(64), lastFour: 'cccc' });
+		expect(await snapshot(env.db, a.id)).toEqual(before);
 	});
 
 	it("watermark lists and counts show only the caller's own", async () => {

@@ -8,11 +8,15 @@ const required = (name: string) => {
 	return value;
 };
 
+/** Set E2E_PORT when another project's browser tests are using the usual port. */
+const port = Number(process.env.E2E_PORT || 4173);
+
 export const E2E = {
+	port,
 	databaseUrl: required('E2E_DATABASE_URL'),
 	adminUrl: process.env.E2E_DATABASE_ADMIN_URL,
 	mailpitUrl: process.env.MAILPIT_URL ?? 'http://localhost:8030',
-	origin: 'http://localhost:4173',
+	origin: `http://localhost:${port}`,
 	adminEmail: 'admin@e2e.delightbox.test',
 	/** A made-up token for the status endpoint's details (browser tests only). */
 	monitorToken: 'e2e-monitor-token-0123456789abcdef0123456789',

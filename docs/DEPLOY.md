@@ -549,15 +549,44 @@ first and take a fresh backup of the current state.
 
 ### 5.1 Restoring photos
 
-`delightbox-backup` holds a copy of every original (not previews or thumbnails) made the
-night after upload, under the same keys. Deleting a photo, or purging an album, removes its
-backup copy too. To copy originals back, for example one photographer's, with the AWS CLI and
-the `delightbox-app` token:
+`delightbox-backup` holds a copy of every original and print JPEG (not previews or thumbnails),
+made the night after upload, under the same keys. Deleting a photo, or purging an album, removes
+its backup copy too.
+
+To put missing files back, open Coolify → the app → Terminal and run:
 
 ```sh
-aws s3 sync s3://delightbox-backup/<photographerId>/ s3://delightbox/<photographerId>/ \
-  --endpoint-url <R2_ENDPOINT> --exclude '*' --include '*/original.jpg'
+node scripts/remake-previews.js --check --restore
+node scripts/remake-previews.js --restore
 ```
 
-Previews and thumbnails are not backed up. A restored photo shows without them until a tool
-to remake them exists (not built yet: ask before relying on this).
+The first command only lists what it would do. The second copies missing originals and print JPEGs
+back from the backup, remakes missing previews and thumbnails, and clears the mark on missing
+watermarked copies so the app remakes those within a few minutes. Files that are still there are
+never changed, so it is safe to run again. Add `--photographer <id>` or `--album <id>` to do part.
+
+- It works from the photos in the database. Restore the database first if that was lost too.
+- It lists files it can't make a preview for: HEIC and camera raw files, which only a browser can
+  read, and files over 500 MB. Their originals are still restored and can be downloaded.
+- Originals over 5 GB are listed, not copied. Copy those with the AWS CLI and the
+  `delightbox-app` token:
+
+```sh
+aws s3 cp s3://delightbox-backup/<key> s3://delightbox/<key> --endpoint-url <R2_ENDPOINT>
+```
+
+## 6. Tests on GitHub
+
+`.github/workflows/tests.yml` runs the type check, lint and every test on each push to `main` and
+each pull request. Coolify deploys `main` without waiting for it. To make a failed test stop a
+deploy, turn off Coolify's automatic deploy and call its deploy webhook from the workflow's end
+instead (not set up).
+
+## 7. Policy pages
+
+`/terms`, `/privacy` and `/acceptable-use` are drafts, and say so. To publish them:
+
+1. Have a solicitor check them, and the accountant answer the VAT and record-keeping questions.
+2. Replace every `[square bracket]` left in `src/routes/(legal)/`.
+3. Fill in every detail in `src/lib/legal.ts`. The draft notice goes, and links appear on the home
+   page and sign-up.

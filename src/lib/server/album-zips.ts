@@ -29,6 +29,9 @@ const slots = createZipSlots(ZIPS_PER_IP, ZIPS_PER_CONTAINER);
 /** A zip whose stream is never read (the client went before it started) frees its slot. */
 const UNREAD_SLOT_MS = 30_000;
 
+/** A file in a zip: one in storage under `key`, or `data` already in memory (exports). */
+export type StoredEntry = ReturnType<typeof zipEntries>[number] & { data?: Uint8Array };
+
 type Event = Pick<RequestEvent, 'getClientAddress' | 'cookies' | 'url' | 'request'>;
 
 /** The photos a choice covers, in album order, with what the entries need. */
@@ -113,7 +116,7 @@ export function zipResponse(
 		filename,
 		label,
 		head = false
-	}: { entries: ReturnType<typeof zipEntries>; filename: string; label: string; head?: boolean }
+	}: { entries: StoredEntry[]; filename: string; label: string; head?: boolean }
 ) {
 	const ip = event.getClientAddress();
 	const zip = createZip(entries);
@@ -125,7 +128,9 @@ export function zipResponse(
 	let range = null;
 	if (zip.resumable) {
 		// Strong, and changes whenever any byte of the zip would.
-		const etag = `"${sha256(JSON.stringify(entries)).slice(0, 32)}"`;
+		const etag = `"${sha256(
+			JSON.stringify(entries, (name, value: unknown) => (name === 'data' ? undefined : value))
+		).slice(0, 32)}"`;
 		headers.set('etag', etag);
 		headers.set('accept-ranges', 'bytes');
 		range = requestedRange(event.request.headers, zip.size, etag);
@@ -153,7 +158,9 @@ export function zipResponse(
 		try {
 			yield* zip.bytes(
 				async (i, start) => {
-					const file = await storage.readFrom(entries[i].key, start);
+					const { data, key } = entries[i];
+					if (data) return new Blob([data.slice(start)]).stream();
+					const file = await storage.readFrom(key, start);
 					if (!file) throw new Error(`original of entry ${i} is missing`);
 					return file;
 				},

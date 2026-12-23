@@ -69,6 +69,8 @@
 				{/if}
 				<a href={resolve('/(app)/account/uploads')}>Uploads</a>
 				<a href={resolve('/(app)/account/appearance')}>Appearance</a>
+				<a href={resolve('/(app)/account/export')}>Export</a>
+				<a href={resolve('/(app)/account/api-keys')}>API keys</a>
 				<a href={resolve('account/security')}>Security</a>
 				{#if data.isAdmin}<a href={resolve('/admin')}>Admin</a>{/if}
 				<form method="POST" action="/signout">

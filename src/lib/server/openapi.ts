@@ -3188,6 +3188,120 @@ const MY_ORDER_PATHS = {
 	}
 };
 
+/** Endpoints a photographer's API key may read (src/lib/server/api-keys.ts). */
+const KEY_READABLE = [
+	'/api/v1/albums',
+	'/api/v1/albums/{id}',
+	'/api/v1/albums/{id}/folders',
+	'/api/v1/albums/{id}/photos',
+	'/api/v1/albums/{id}/categories',
+	'/api/v1/albums/{id}/photos/{photoId}/original',
+	'/api/v1/categories',
+	'/api/v1/me/portfolio'
+];
+const API_KEY_SCHEMA = {
+	type: 'object',
+	properties: {
+		id: { type: 'string' },
+		name: { type: 'string', maxLength: 60 },
+		lastFour: { type: 'string', description: "The key's last four characters" },
+		lastUsedAt: { type: ['string', 'null'], format: 'date-time' },
+		createdAt: { type: 'string', format: 'date-time' }
+	}
+};
+const exportResponses = {
+	200: { description: 'The zip', content: { 'application/zip': {} } },
+	206: { description: 'The part asked for with Range' },
+	401: unauthorized,
+	429: error('too_many_requests')
+};
+
+/** API keys and the account export (22 Dec 2026). */
+const KEY_AND_EXPORT_PATHS = {
+	'/api/v1/me/api-keys': {
+		get: {
+			tags: ['API keys'],
+			summary: 'Your API keys',
+			responses: {
+				200: okWith('Keys, newest first', {
+					type: 'object',
+					properties: { apiKeys: { type: 'array', items: API_KEY_SCHEMA } }
+				}),
+				401: unauthorized
+			}
+		},
+		post: {
+			tags: ['API keys'],
+			summary: 'Make a read-only API key',
+			description: '`token` is given once: only its hash is stored. Up to 10 keys.',
+			requestBody: body({
+				type: 'object',
+				required: ['name'],
+				properties: { name: { type: 'string', maxLength: 60 } }
+			}),
+			responses: {
+				201: okWith('Made', {
+					type: 'object',
+					properties: { apiKey: API_KEY_SCHEMA, token: { type: 'string' } }
+				}),
+				400: invalid,
+				401: unauthorized,
+				409: error('too_many_api_keys')
+			}
+		}
+	},
+	'/api/v1/me/api-keys/{id}': {
+		parameters: [idParam('id')],
+		delete: {
+			tags: ['API keys'],
+			summary: 'Delete an API key; it stops working at once',
+			responses: { 204: { description: 'Deleted' }, 401: unauthorized, 404: notFound }
+		}
+	},
+	'/api/v1/me/export': {
+		get: {
+			tags: ['Export'],
+			summary: 'Your whole account as a zip',
+			description:
+				'everything: account data and every original. data: records and branding only. prints: ' +
+				'print JPEGs you uploaded. Resumable with Range when accept-ranges is bytes.',
+			parameters: [
+				{
+					name: 'include',
+					in: 'query',
+					schema: { enum: ['everything', 'data', 'prints'], default: 'everything' }
+				}
+			],
+			responses: { ...exportResponses, 400: invalid, 404: error('no_print_jpegs') }
+		}
+	},
+	'/api/v1/albums/{id}/export': {
+		parameters: [idParam('id')],
+		get: {
+			tags: ['Export'],
+			summary: "An album's originals as a zip, for its photographer",
+			responses: {
+				...exportResponses,
+				403: error('taken_down'),
+				404: error('not_found or no_photos')
+			}
+		}
+	},
+	'/api/v1/albums/{id}/photos/{photoId}/original': {
+		parameters: [idParam('id'), idParam('photoId')],
+		get: {
+			tags: ['Photos'],
+			summary: 'The original file, for its photographer',
+			responses: {
+				302: { description: 'To a link that works for 15 minutes' },
+				401: unauthorized,
+				403: error('taken_down'),
+				404: notFound
+			}
+		}
+	}
+};
+
 type OpenApiDoc = {
 	paths?: Record<string, unknown>;
 	components?: Record<string, Record<string, unknown>>;
@@ -3200,6 +3314,34 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			.filter(([path]) => HTTP_PATHS.has(path) && path !== '/open-api/generate-schema')
 			.map(([path, spec]) => [AUTH_BASE_PATH + path, spec])
 	);
+	const paths: Record<string, object> = {
+		...OWN_PATHS,
+		...ALBUM_PATHS,
+		...PRESET_PATHS,
+		...ACCESS_PATHS,
+		...BRANDING_PATHS,
+		...FONT_PATHS,
+		...WATERMARK_PATHS,
+		...BILLING_PATHS,
+		...UPLOAD_PATHS,
+		...KEY_AND_EXPORT_PATHS,
+		...GALLERY_PATHS,
+		...UNLOCK_PATHS,
+		...DOWNLOAD_PATHS,
+		...ZIP_PATHS,
+		...ORDER_PATHS,
+		...MY_ORDER_PATHS,
+		...FAVOURITE_PATHS,
+		...CLIENT_FAVOURITE_PATHS,
+		...authPaths
+	};
+	for (const path of KEY_READABLE) {
+		const item = paths[path] as { get: object };
+		paths[path] = {
+			...item,
+			get: { ...item.get, security: [{ apiKey: [] }, { bearerAuth: [] }, { cookieAuth: [] }] }
+		};
+	}
 	return {
 		openapi: '3.1.0',
 		info: {
@@ -3207,7 +3349,8 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			version: '1',
 			description:
 				'Used by the web app (session cookie) and native apps (Authorization: Bearer <token>; ' +
-				'the token is in the set-auth-token response header after signing in).'
+				'the token is in the set-auth-token response header after signing in). A photographer can also ' +
+				'make a read-only API key for their own website; endpoints that accept one list apiKey.'
 		},
 		servers: [{ url: origin }],
 		components: {
@@ -3215,29 +3358,15 @@ export async function buildOpenApi(auth: Auth, origin: string) {
 			schemas: { ...generated.components?.schemas, ...SCHEMAS },
 			securitySchemes: {
 				bearerAuth: { type: 'http', scheme: 'bearer' },
+				apiKey: {
+					type: 'http',
+					scheme: 'bearer',
+					description: 'A key from Account → API keys (dbx_…). Send it from a server only.'
+				},
 				cookieAuth: { type: 'apiKey', in: 'cookie', name: 'better-auth.session_token' }
 			}
 		},
 		security: [{ bearerAuth: [] }, { cookieAuth: [] }],
-		paths: {
-			...OWN_PATHS,
-			...ALBUM_PATHS,
-			...PRESET_PATHS,
-			...ACCESS_PATHS,
-			...BRANDING_PATHS,
-			...FONT_PATHS,
-			...WATERMARK_PATHS,
-			...BILLING_PATHS,
-			...UPLOAD_PATHS,
-			...GALLERY_PATHS,
-			...UNLOCK_PATHS,
-			...DOWNLOAD_PATHS,
-			...ZIP_PATHS,
-			...ORDER_PATHS,
-			...MY_ORDER_PATHS,
-			...FAVOURITE_PATHS,
-			...CLIENT_FAVOURITE_PATHS,
-			...authPaths
-		}
+		paths
 	};
 }

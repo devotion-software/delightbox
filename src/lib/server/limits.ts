@@ -69,6 +69,12 @@ export const LIMITS = {
 	contentReport: [{ dimension: 'ip', limit: 5, windowMs: HOUR }],
 	/** Photographer opens Stripe Checkout to add a card (step 22): each makes a Stripe session. */
 	cardSetup: [{ dimension: 'photographer', limit: 20, windowMs: HOUR }],
+	/** A wrong API key (22 Dec 2026). */
+	apiKeyGuess: [{ dimension: 'ip', limit: 30, windowMs: 10 * MINUTE }],
+	/** Requests with one API key: a website building its pages, not a scraper. */
+	apiKeyUse: [{ dimension: 'key', limit: 1200, windowMs: 10 * MINUTE }],
+	/** Photographer downloads their own files or data (22 Dec 2026); resuming counts too. */
+	accountExport: [{ dimension: 'account', limit: 60, windowMs: HOUR }],
 	/** Photographer draws a watermark sample (step 19): each is an image made on the server. */
 	watermarkSample: [{ dimension: 'photographer', limit: 300, windowMs: 10 * MINUTE }],
 	/** Invited client asks for an emailed code. */

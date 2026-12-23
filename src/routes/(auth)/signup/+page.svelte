@@ -7,6 +7,7 @@
 	import CodeStep from '#lib/components/admin/CodeStep.svelte';
 	import Field from '#lib/components/admin/Field.svelte';
 	import Notice from '#lib/components/admin/Notice.svelte';
+	import { LEGAL_PUBLISHED } from '#lib/legal.ts';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -119,6 +120,12 @@
 			error={fieldErrors.email}
 			required
 		/>
+		{#if LEGAL_PUBLISHED}
+			<p class="muted">
+				By creating an account you agree to the <a href={resolve('/(legal)/terms')}>terms</a>. The
+				<a href={resolve('/(legal)/privacy')}>privacy notice</a> says how we use your data.
+			</p>
+		{/if}
 		<Button type="submit" variant="primary" wide {busy}>Email me a code</Button>
 
 		<p class="muted footer">Already have an account? <a href={resolve('signin')}>Sign in</a></p>

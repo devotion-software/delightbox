@@ -144,6 +144,7 @@ export const inputs = {
 	folderName: z.strictObject({ name: z.string() }),
 	/** Checked in full by the data layer (imports.ts). */
 	prepareImport: z.record(z.string(), z.unknown()),
+	apiKeyName: z.strictObject({ name: z.string() }),
 	categoryName: z.strictObject({ name: z.string() }),
 	portfolio: z.strictObject({
 		enabled: z.boolean().optional(),

@@ -31,7 +31,7 @@ COPY --from=build /app/package.json ./
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/build ./build
 COPY drizzle ./drizzle
-COPY scripts/migrate.js scripts/invite.js scripts/storage-setup.js scripts/start.sh ./scripts/
+COPY scripts/migrate.js scripts/invite.js scripts/storage-setup.js scripts/remake-previews.js scripts/start.sh ./scripts/
 
 USER node
 EXPOSE 3000

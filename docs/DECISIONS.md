@@ -1831,3 +1831,60 @@ terms forbid automated access.
 - Background reporting covers the 8 caught-failure logs, failed scheduled tasks and the email
   worker's own errors (`onError` on the scheduler and worker). A single email that fails is
   recorded in the outbox, not sent to Sentry.
+
+## API keys, export, policy pages, home page, CI (owner, 22 Dec 2026)
+
+The owner asked for the six open items from a project review. Choices made while building:
+
+### API keys for a photographer's own website
+
+- Account → API keys, and `/api/v1/me/api-keys`. Up to 10. A key (`dbx_` and 32 random
+  characters) is shown once; its SHA-256 and last four characters are stored.
+- **Read only, from a fixed list** (`src/lib/server/api-keys.ts`): albums, one album, its folders,
+  photos and categories, an original, categories and the portfolio. A new endpoint is out of
+  reach until added there. Keys can't reach clients, favourites, orders, bills, access settings
+  or other keys.
+- A key sees **every album, drafts and private ones included**, because it acts for the
+  photographer. The page says so, and says to use it from a server only. No CORS is offered.
+- Albums we have taken down answer 404, and a suspended account's keys stop working.
+- 1,200 requests in 10 minutes for each key; 30 wrong keys in 10 minutes for each IP.
+- New endpoint `GET /api/v1/albums/{id}/photos/{photoId}/original`: the photographer's original,
+  as a redirect to a 15-minute link.
+
+### Account export
+
+- Account → Export, and `GET /api/v1/me/export?include=everything|data|prints`: one zip of every
+  original in its album and folder, with the account's records as JSON and CSV, the logo and
+  uploaded fonts. Print JPEGs are separate. `GET /api/v1/albums/{id}/export` is one album.
+- The same account always gives the same bytes, so a dropped download can resume, once the
+  checksum task has seen every file (print JPEGs have no checksum, so that zip can't).
+- **Left out:** anything stored hashed, albums in Recently deleted, and the photos of albums we
+  took down (their records are included). Suspended accounts can still export.
+- 60 downloads an hour for each account.
+
+### Policy pages
+
+- Drafts at `/terms`, `/privacy` and `/acceptable-use`, written from what the code does. They say
+  "Draft, not in force", are marked noindex and are linked from nowhere until every detail in
+  `src/lib/legal.ts` is filled in (`docs/DEPLOY.md` 7).
+- **For the solicitor:** the liability limit, the processor terms, transfers outside the UK, and
+  the notice periods (30 days for prices and terms, 90 days for closing), which are suggestions.
+- **For the accountant:** VAT, and how long invoices must be kept.
+- **To check:** where R2 keeps the photos. The storage address in use has no `.eu.` in it, so the
+  bucket doesn't look like an EU-only one. That can't be changed after a bucket is made, so
+  decide before the beta whether it matters.
+
+### Home page
+
+- The page is drawn from the same design settings as a gallery. Choosing Editorial, Studio or
+  Cinematic restyles all of it. The sample album is drawn art, not photos of real people.
+- The price slider uses the real billing sums (`src/lib/billing.ts`).
+
+### Remaking previews, and CI
+
+- `scripts/remake-previews.js` restores missing files and previews (`docs/DEPLOY.md` 5.1). The
+  AWS command there before copied only files named `original.jpg`, so it would have missed every
+  other format.
+- `.github/workflows/tests.yml` runs every check and test. It doesn't hold back a deploy.
+- Browser tests take `E2E_PORT`, for when another project's tests are using port 4173, and
+  `E2E_BUILT=1` to use the build already made.

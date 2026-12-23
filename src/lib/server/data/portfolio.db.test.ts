@@ -164,7 +164,7 @@ describe('the public portfolio (step 2)', () => {
 
 		await env.db
 			.update(album)
-			.set({ expiresAt: new Date(Date.now() - 1000) })
+			.set({ expiresAt: new Date(env.clock.now.getTime() - 1000) }) // the data layer's clock, which stands still
 			.where(eq(album.id, extra.id));
 		expect(await ids()).toEqual([a.albumId]);
 		await env.db

@@ -10,8 +10,10 @@ import { createInvite } from '../scripts/invite.js';
 import { E2E } from './env.ts';
 
 let counter = 0;
+/** Parts of the suite run side by side share one Mailpit, so addresses must differ between them. */
+const part = Math.random().toString(36).slice(2, 7);
 export const uniqueEmail = (label = 'e2e') =>
-	`${label}-${Date.now().toString(36)}-${++counter}@example.com`;
+	`${label}-${Date.now().toString(36)}${part}-${++counter}@example.com`;
 
 export async function query<T = unknown>(sql: string, params: unknown[] = []): Promise<T[]> {
 	const connection = await mysql.createConnection({ uri: E2E.databaseUrl, timezone: 'Z' });
@@ -84,9 +86,13 @@ export async function adminAccount() {
 	return { email };
 }
 
-/** The newest sign-in code emailed to this address, read from Mailpit. */
+/** Emails already read: a second code asked for within a second must not find the first. */
+const readEmails = new Set<string>();
+
+/** The newest sign-in code emailed to this address, read from Mailpit. Each is read once. */
 export async function emailedCode(email: string, after = 0): Promise<string> {
 	let code: string | undefined;
+	let id = '';
 	await expect
 		.poll(
 			async () => {
@@ -94,15 +100,19 @@ export async function emailedCode(email: string, after = 0): Promise<string> {
 					`${E2E.mailpitUrl}/api/v1/search?query=${encodeURIComponent(`to:"${email}"`)}`
 				);
 				const body = (await res.json()) as {
-					messages: { Subject: string; Created: string }[];
+					messages: { ID: string; Subject: string; Created: string }[];
 				};
-				const fresh = body.messages.filter((m) => Date.parse(m.Created) >= after);
+				const fresh = body.messages.filter(
+					(m) => Date.parse(m.Created) >= after && !readEmails.has(m.ID)
+				);
+				id = fresh[0]?.ID ?? '';
 				code = fresh[0]?.Subject.match(/^(\d{6}) /)?.[1];
 				return code;
 			},
 			{ message: `code email to ${email}`, timeout: 15_000 }
 		)
 		.toBeTruthy();
+	readEmails.add(id);
 	return code!;
 }
 

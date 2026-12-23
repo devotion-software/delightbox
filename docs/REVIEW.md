@@ -64,6 +64,8 @@ These come from `CLAUDE.md`. Check them, rather than assuming they hold.
 | `src/lib/server/auth/signup.ts`, `data/signup.ts` | Sign-up, which needs an invite code                                |
 | `src/lib/server/admin.ts`                         | Platform admins, set by `ADMIN_EMAILS`                             |
 | `src/lib/server/account-deletion.ts`              | Account deletion                                                   |
+| `src/lib/server/api-keys.ts`, `data/api-keys.ts`  | Read-only API keys, and the fixed list of what they may read       |
+| `src/lib/server/account-export.ts`                | The account export: every original, and the account's records      |
 
 Questions:
 
@@ -71,6 +73,8 @@ Questions:
 - Can a code be guessed, reused, or used for another email?
 - Can a passkey be registered to someone else's account?
 - Do sessions end when they should?
+- Can an API key reach anything outside its list, or change anything?
+- Does the export include anything secret, or anything belonging to someone else?
 
 ### 2. Tenancy
 
@@ -85,7 +89,9 @@ A few entry points are deliberately unscoped, and each says why in a comment at 
 - `data/client-access.ts`: clients have no account;
 - `clientOrders` (from `data/orders.ts`, wired up in `data/layer.ts`);
 - `data/housekeeping.ts`: background tasks;
-- the Stripe records used by webhooks.
+- the Stripe records used by webhooks;
+- `findPortfolio` (`data/portfolio.ts`): the public portfolio page;
+- `findApiKey` (`data/api-keys.ts`): finds the photographer from a key's hash.
 
 Questions:
 
@@ -110,6 +116,24 @@ Questions:
 - Do links expire?
 - Does a draft, expired or deleted album stay closed?
 - Can a client's session for one album open another album?
+- Does the public portfolio at `/{studio}` show only listed, published albums, and never a cover
+  from a private one without its access check?
+
+### 3a. Files people upload
+
+Photographers can upload any type of file, and import whole galleries from other platforms' zips.
+
+| File                                                                  | What it does                                           |
+| --------------------------------------------------------------------- | ------------------------------------------------------ |
+| `src/lib/server/uploads.ts`, `src/lib/files.ts`                       | Checks an upload and works out its type from its bytes |
+| `src/lib/server/data/photos.ts` (`setSelling`), `data/print-jpegs.ts` | View-only files, and separate JPEGs to print from      |
+| `src/lib/import/`, `src/routes/api/v1/imports/`                       | Reads zips in the browser, then uses the normal upload |
+
+Questions:
+
+- Can an uploaded file (HTML or SVG, say) run as a page on our own address?
+- Can a client download a file marked view only, by itself or in a zip?
+- Can a client ever get a print JPEG?
 
 ### 4. Rate limits and the visitor's IP
 
@@ -147,6 +171,11 @@ Questions:
 - Is the price always computed on the server?
 - Can an order skip a status, for example to Sent without being paid, or be refunded twice?
 - Does the buyer's order link give access to anything else?
+
+### 6. Error reports
+
+`src/lib/sentry.ts` removes secrets from error reports before they go to Sentry. Can a gallery
+address, token, PIN or email address get through?
 
 ## Already reviewed and accepted
 

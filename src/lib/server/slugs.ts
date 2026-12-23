@@ -3,6 +3,7 @@
 /** Top-level paths the app uses or may use. A photographer slug must not shadow them. */
 export const RESERVED_SLUGS = new Set([
 	'about',
+	'acceptable-use',
 	'account',
 	'admin',
 	'albums',

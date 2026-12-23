@@ -1,0 +1,89 @@
+# Every check and test, on each push to main and each pull request. It reports only: Coolify
+# deploys main whatever the result (docs/DEPLOY.md).
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Types, lint and unit tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Local settings, with a throwaway secret
+        run: |
+          cp .env.example .env
+          sed -i "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|" .env
+      - run: npx playwright install --with-deps chromium
+      - run: npm run check
+      - run: npm run lint
+      - run: npm test
+
+  database:
+    name: Database tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Local settings, with a throwaway secret
+        run: |
+          cp .env.example .env
+          sed -i "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|" .env
+      - name: Start MariaDB, SeaweedFS and Mailpit
+        run: |
+          docker compose up -d --wait mariadb mailpit seaweedfs
+          timeout 60 sh -c 'until curl -s -o /dev/null http://localhost:8333; do sleep 1; done'
+      - run: npm run test:db
+
+  browser:
+    name: Browser tests (${{ matrix.part }} of 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Local settings, with a throwaway secret
+        run: |
+          cp .env.example .env
+          sed -i "s|^BETTER_AUTH_SECRET=.*|BETTER_AUTH_SECRET=$(openssl rand -base64 32)|" .env
+      - run: npx playwright install --with-deps chromium
+      - name: Start MariaDB, SeaweedFS and Mailpit
+        run: |
+          docker compose up -d --wait mariadb mailpit seaweedfs
+          timeout 60 sh -c 'until curl -s -o /dev/null http://localhost:8333; do sleep 1; done'
+      - run: npm run test:e2e -- --shard=${{ matrix.part }}/3

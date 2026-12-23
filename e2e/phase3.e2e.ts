@@ -1,4 +1,5 @@
 import { mkdirSync } from 'node:fs';
+import { E2E } from './env.ts';
 import { expect, test, type APIRequestContext, type Page } from '@playwright/test';
 import {
 	adminAccount,
@@ -79,7 +80,7 @@ test('every admin screen works on a phone', async ({ page, request }) => {
 	const a = await publishedAlbum(page, request, 'Phone Admin');
 	await request.post(`/report/${a.path.slice(-8)}`, {
 		form: { category: 'other', details: 'Checking the admin screens on a phone.' },
-		headers: { origin: new URL(a.path, 'http://localhost:4173').origin }
+		headers: { origin: new URL(a.path, E2E.origin).origin }
 	});
 	const [{ id: reportId }] = await query<{ id: string }>(
 		'SELECT id FROM content_report WHERE photographer_id = ? ORDER BY created_at DESC LIMIT 1',

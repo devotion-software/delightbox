@@ -6,6 +6,7 @@ import { sequence } from '@sveltejs/kit/hooks';
 import { building } from '$app/env';
 import { auth } from '#lib/server/auth/index.ts';
 import { ORIGIN } from '$app/env/private';
+import { apiKeyIn, photographerForKey } from '#lib/server/api-keys.ts';
 import { accessFor, apiError, crossSiteRefused } from '#lib/server/auth/access.ts';
 import { closeDatabase, signup } from '#lib/server/data/index.ts';
 import { startEmailWorker, stopEmailWorker } from '#lib/server/email/index.ts';
@@ -47,6 +48,16 @@ const appHandle: Handle = async ({ event, resolve }) => {
 	// Better Auth's own routes (/api/v1/auth/*) check sessions themselves.
 	if (isAuthPath(event.url.toString(), auth.options)) {
 		return svelteKitHandler({ event, resolve, auth, building });
+	}
+
+	// A photographer's API key (22 Dec 2026): read only, private API paths only. Any cookie on
+	// the request is ignored. On public paths a key means nothing.
+	const apiKey = apiKeyIn(event.request.headers);
+	if (apiKey && accessFor(event.url.pathname) === 'api') {
+		const found = await photographerForKey(event, apiKey);
+		if (found instanceof Response) return found;
+		event.locals.photographerId = found.photographerId;
+		return resolve(event);
 	}
 
 	// Cookie (web) or Authorization: Bearer (native apps).

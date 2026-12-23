@@ -60,6 +60,12 @@
 		</p>
 	</section>
 
+	<p>
+		Want a copy first? <a href={resolve('/(app)/account/export')}>
+			Export your photos and records
+		</a>.
+	</p>
+
 	<section aria-labelledby="confirm-heading">
 		<h2 id="confirm-heading">Confirm</h2>
 		{#if form && 'error' in form && form.error}

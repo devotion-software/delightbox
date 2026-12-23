@@ -51,10 +51,13 @@ function cell(value: string) {
 	return /[",\n\r]/.test(safe) ? `"${safe.replaceAll('"', '""')}"` : safe;
 }
 
+/** Rows as a CSV file. */
+export const csv = (rows: string[][]) =>
+	rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+
 /** The list as CSV: one row per photo, in the order the client picked them. */
 export function favouritesCsv(list: FavouriteListView) {
-	const rows = [['Filename', 'Folder'], ...list.photos.map((p) => [p.filename, p.folder ?? ''])];
-	return rows.map((r) => r.map(cell).join(',')).join('\r\n') + '\r\n';
+	return csv([['Filename', 'Folder'], ...list.photos.map((p) => [p.filename, p.folder ?? ''])]);
 }
 
 /** File names for pasting into Lightroom's filter (text contains any of: comma-separated). */

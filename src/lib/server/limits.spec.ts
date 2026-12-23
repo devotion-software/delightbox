@@ -4,7 +4,10 @@ import { LIMITS, normaliseEmail, tooManyRequests } from './limits.ts';
 describe('limits', () => {
 	it('limits every code request and guess', () => {
 		expect(Object.keys(LIMITS).sort()).toEqual([
+			'accountExport',
 			'albumSecretGuess',
+			'apiKeyGuess',
+			'apiKeyUse',
 			'authOther',
 			'cardSetup',
 			'contentReport',

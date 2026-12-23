@@ -1,5 +1,7 @@
 import type { Context } from './context.ts';
 import { accessFunctions } from './access.ts';
+import { accountExport } from './export.ts';
+import { apiKeyFunctions, findApiKey } from './api-keys.ts';
 import { albumFunctions } from './albums.ts';
 import { clientAccessFunctions } from './client-access.ts';
 import { categoryFunctions } from './categories.ts';
@@ -62,7 +64,10 @@ export function createDataLayer(ctx: Context) {
 				deletion: deletionFunctions(ctx, photographerId),
 				selling: sellingFunctions(ctx, photographerId),
 				priceList: priceListFunctions(ctx, photographerId),
-				orders: orderFunctions(ctx, photographerId)
+				orders: orderFunctions(ctx, photographerId),
+				apiKeys: apiKeyFunctions(ctx, photographerId),
+				/** Everything for the account export (22 Dec 2026), without secrets. */
+				accountExport: accountExport(ctx, photographerId)
 			};
 		},
 
@@ -96,6 +101,12 @@ export function createDataLayer(ctx: Context) {
 
 		/** Visitors opening a portfolio at /{studio} (18 Dec 2026). Read-only. */
 		findPortfolio: (slug: string, ownerId: string | null) => findPortfolio(ctx, slug, ownerId),
+
+		/**
+		 * Whose API key this is (22 Dec 2026). Unscoped: like a session, it is how the photographer
+		 * ID is found. Used only by src/lib/server/api-keys.ts.
+		 */
+		findApiKey: (tokenHash: string) => findApiKey(ctx, tokenHash),
 
 		/** The public logo route: is this stored file someone's current logo? Read-only. */
 		isCurrentLogo: (key: string) => isCurrentLogo(ctx, key),

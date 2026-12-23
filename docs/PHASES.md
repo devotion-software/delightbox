@@ -5,7 +5,8 @@ About 16 weeks at 10 hours a week; beta after week 12. These are estimates. Fini
 ## 1. Galleries (weeks 1-8)
 
 - [x] Project skeleton, Drizzle schema, tenancy data layer and isolation tests
-- [ ] Coolify deploy, database backups, R2 buckets
+- [x] Coolify deploy and R2 buckets (live at delightbox.app)
+- [ ] Database backups: check they are running, and do the restore test (`docs/DEPLOY.md` 5)
 - [x] Sign-up, emailed codes with resend, passkeys
 - [x] Albums, folders, resumable upload, location-data removal
 - [x] Drag to arrange photos and folders (mouse, touch, keyboard)
@@ -15,8 +16,8 @@ About 16 weeks at 10 hours a week; beta after week 12. These are estimates. Fini
 
 **Done when:** two real shoots look clearly different using only settings, and both work on a phone.
 
-Built and checked in tests (step 15, `docs/DECISIONS.md` "Phase 1 checks"). Still to do: the
-deploy, two real shoots, and real phones.
+Built and checked in tests (step 15, `docs/DECISIONS.md` "Phase 1 checks"). Still to do: two
+real shoots, and real phones.
 
 ## 2. Delivery (weeks 9-10)
 
@@ -40,7 +41,7 @@ large album on R2, on a real phone and on a slow connection.
 
 Built in steps 21-25 and checked in tests against a fake Stripe, with every Phase 3 screen on a
 phone (step 25, `docs/DECISIONS.md` "Phase 3 checks"). Still to do by the owner: a Stripe
-test-mode run with real keys (docs/DEPLOY.md, Stripe billing), the deploy, and inviting the
+test-mode run with real keys (docs/DEPLOY.md, Stripe billing), and inviting the
 beta photographers.
 
 ## 4. Digital sales (weeks 13-14)
